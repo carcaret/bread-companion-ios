@@ -1,0 +1,211 @@
+import Application
+import BreadCoreTesting
+import Domain
+import Presentation
+import RecipeCatalog
+import Testing
+import ViewModels
+
+@MainActor
+@Suite("Nuevo plan")
+struct NewPlanModelTests {
+    // El 2026-10-02 es viernes. Hora de verano (+2 h).
+    private let offset = 7200
+
+    private func at(_ iso: String, _ hour: Int, _ minute: Int = 0) throws -> Instant {
+        let date = try #require(LocalDate(iso: iso))
+        return try #require(Instant(date, hour: hour, minute: minute, utcOffsetSeconds: offset))
+    }
+
+    /// Los datos del 3 de octubre: masa madre de trigo de 15 g refrescada el 23 de septiembre, la
+    /// casa a 24 °C de día y 20 °C de noche, el horno con luz a 27 °C, una olla y el sueño de 23:30
+    /// a 7:30.
+    private func october3(starters: Bool = true) throws -> BreadData {
+        let refreshed = try #require(LocalDate(iso: "2026-09-23"))
+        var data = BreadData.initial
+        data.starters = starters
+            ? [StarterState(id: "trigo", kind: .wheatStarter, grams: 15, hydration: 1,
+                            lastRefreshed: refreshed, factor: 1)]
+            : []
+        data.settings.home = Home(day: 24, night: 20, ovenLight: 27)
+        data.settings.equipment = Equipment(pots: 1, molds: [])
+        return data
+    }
+
+    /// El reloj del viernes 2 de octubre a las 11:20: se puede empezar a las 11:30 y, por defecto,
+    /// el pan es para el sábado a las 14:00.
+    private func clock() throws -> FixedClock {
+        FixedClock(now: try at("2026-10-02", 11, 20), offsets: UTCOffsets(fixed: offset))
+    }
+
+    private func model(_ data: BreadData, store: InMemoryBreadDataStore = InMemoryBreadDataStore()) async throws -> (NewPlanModel, AppModel) {
+        let clock = try clock()
+        try await store.save(data)
+        let app = AppModel(store: store, clock: clock, reminders: nil, recipes: try RecipeCatalog.all(), guide: [])
+        await app.start()
+        return (NewPlanModel(app: app, clock: clock), app)
+    }
+
+    @Test("empieza en el pan, con el borrador por defecto de la primera receta")
+    func initialState() async throws {
+        let data = try october3()
+        let (model, _) = try await model(data)
+        #expect(model.stage == .bread)
+        #expect(model.recipes.map(\.id) == ["wheat", "rye"])
+        #expect(model.draft == PlanDraft(recipe: model.recipes[0], data: data, now: try at("2026-10-02", 11, 20), utcOffsets: UTCOffsets(fixed: offset)))
+        #expect(model.ferments == [.wheatStarter, .yeastPreferment, .freshYeast])
+        #expect(model.result == nil)
+    }
+
+    @Test("elegir otra receta cambia los fermentos que se ofrecen y el borrador")
+    func chooseRecipe() async throws {
+        let (model, _) = try await model(try october3())
+        model.choose(recipeID: "rye")
+        #expect(model.draft.recipeID == "rye")
+        #expect(model.draft.ferment == .ryeStarter)
+        #expect(model.ferments == [.ryeStarter])
+    }
+
+    @Test("siguiente y atrás recorren los tres pasos; de «cuándo» a «plan» calcula el plan")
+    func stages() async throws {
+        let (model, _) = try await model(try october3())
+        model.back()
+        #expect(model.stage == .bread)
+        model.next()
+        #expect(model.stage == .ferment)
+        model.next()
+        #expect(model.stage == .when)
+        #expect(model.result == nil)
+        model.next()
+        #expect(model.stage == .plan)
+        #expect(model.result != nil)
+        model.next()
+        #expect(model.stage == .plan)
+        model.back()
+        #expect(model.stage == .when)
+        model.back()
+        model.back()
+        #expect(model.stage == .bread)
+    }
+
+    // MARK: - Masa madre que falta (Review Focus 5)
+
+    @Test("masa madre sin tener ninguna de ese tipo: dice cuál falta y dónde añadirla")
+    func missingStarter() async throws {
+        let (model, _) = try await model(try october3(starters: false))
+        #expect(model.draft.ferment == .wheatStarter)
+        #expect(model.missingStarter == "No tienes masa madre de trigo. Añádela en Masas madre.")
+        model.draft.ferment = .freshYeast
+        #expect(model.missingStarter == nil)
+        model.choose(recipeID: "rye")
+        #expect(model.missingStarter == "No tienes masa madre de centeno. Añádela en Masas madre.")
+    }
+
+    @Test("con la masa madre de ese tipo no falta nada; la de otro tipo no sirve")
+    func starterPresent() async throws {
+        let (model, _) = try await model(try october3())
+        #expect(model.missingStarter == nil)
+        model.choose(recipeID: "rye")
+        #expect(model.missingStarter == "No tienes masa madre de centeno. Añádela en Masas madre.")
+    }
+
+    @Test("sin la masa madre, el plan dice qué falta y «Empezar» no crea la horneada")
+    func missingStarterBlocksBegin() async throws {
+        let store = InMemoryBreadDataStore()
+        let (model, app) = try await model(try october3(starters: false), store: store)
+        model.compute()
+        #expect(model.result == .noFit(message: "No tienes masa madre de trigo. Añádela en Masas madre.", closest: nil))
+        let saves = await store.storage.saves
+        #expect(await model.begin() == false)
+        #expect(app.data.activeBake == nil)
+        #expect(await store.storage.saves == saves)
+    }
+
+    // MARK: - El 3 de octubre (Review Focus 4)
+
+    @Test("3 oct con el pan para las 16:00: hay plan")
+    func october3AtFour() async throws {
+        let (model, _) = try await model(try october3())
+        model.draft.anchor = .readyBy(try at("2026-10-03", 16))
+        model.compute()
+        guard case .plan(let plan) = try #require(model.result) else {
+            Issue.record("se esperaba un plan: \(String(describing: model.result))")
+            return
+        }
+        #expect(plan.ready <= (try at("2026-10-03", 16)))
+    }
+
+    @Test("3 oct con el pan para las 14:00 (por defecto): no llega, dice por qué y da el plan más cercano")
+    func october3AtTwo() async throws {
+        let (model, _) = try await model(try october3())
+        model.compute()
+        guard case .noFit(let message, let closest) = try #require(model.result) else {
+            Issue.record("se esperaba noFit: \(String(describing: model.result))")
+            return
+        }
+        let plan = try #require(closest)
+        // El más cercano empieza a las 11:30 y aun así llega tarde: el mensaje dice las dos cosas.
+        #expect(message.contains("No llega a la hora: estaría listo el sábado 3 oct a las \(TimeText.hourMinute(plan.ready))."), "\(message)")
+        #expect(plan.ready > (try at("2026-10-03", 14)))
+    }
+
+    @Test("«Empezar» con el plan más cercano crea la horneada con ese plan, la petición del borrador y el id del instante, y la guarda")
+    func beginWithClosest() async throws {
+        let store = InMemoryBreadDataStore()
+        let data = try october3()
+        let (model, app) = try await model(data, store: store)
+        model.compute()
+        guard case .noFit(_, let closest?) = try #require(model.result) else {
+            Issue.record("se esperaba noFit con plan más cercano")
+            return
+        }
+
+        #expect(await model.begin())
+
+        let bake = try #require(app.data.activeBake)
+        let now = try at("2026-10-02", 11, 20)
+        #expect(bake.id == String(now.secondsSinceEpoch))
+        #expect(bake.plan == closest)
+        #expect(bake.request == model.draft.request(recipes: model.recipes, data: data, offsets: try clock().utcOffsets(from: now.localDate, days: 1)))
+        #expect(await store.storage.data?.activeBake == bake)
+    }
+
+    @Test("«Empezar» sin haber calculado calcula antes; con un plan, la horneada lleva ese plan")
+    func beginComputes() async throws {
+        let (model, app) = try await model(try october3())
+        model.draft.anchor = .readyBy(try at("2026-10-03", 16))
+        #expect(await model.begin())
+        guard case .plan(let plan) = try #require(model.result) else {
+            Issue.record("se esperaba un plan")
+            return
+        }
+        #expect(app.data.activeBake?.plan == plan)
+    }
+
+    @Test("si se cambia el borrador después de calcular, «Empezar» usa el borrador nuevo")
+    func beginRecomputesAfterChange() async throws {
+        let (model, app) = try await model(try october3())
+        model.compute()
+        model.draft.anchor = .readyBy(try at("2026-10-03", 16))
+        #expect(await model.begin())
+        #expect(app.data.activeBake?.request.anchor == .readyBy(try at("2026-10-03", 16)))
+        guard case .plan = try #require(model.result) else {
+            Issue.record("se esperaba un plan")
+            return
+        }
+    }
+
+    @Test("con el fichero ilegible no se puede empezar (Review Focus 1)")
+    func unreadableBlocksBegin() async throws {
+        let store = InMemoryBreadDataStore(storage: .init(try october3()))
+        await store.storage.fail(loading: true)
+        let clock = try clock()
+        let app = AppModel(store: store, clock: clock, reminders: nil, recipes: try RecipeCatalog.all(), guide: [])
+        await app.start()
+        let model = NewPlanModel(app: app, clock: clock)
+        model.draft.ferment = .freshYeast
+        #expect(await model.begin() == false)
+        #expect(app.data.activeBake == nil)
+        #expect(await store.storage.saves == 0)
+    }
+}
