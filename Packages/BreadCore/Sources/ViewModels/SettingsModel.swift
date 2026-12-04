@@ -1,0 +1,96 @@
+import Application
+import Domain
+import Observation
+import Presentation
+
+/// «Ajustes»: cuándo no se puede (los huecos), la casa por defecto, el horno con la luz y el equipo.
+@MainActor
+@Observable
+public final class SettingsModel {
+    public struct GapRow: Equatable, Sendable, Identifiable {
+        public let id: String
+        public let name: String
+        /// «Todos los días · 23:30 → 07:30».
+        public let detail: String
+
+        public init(id: String, name: String, detail: String) {
+            self.id = id
+            self.name = name
+            self.detail = detail
+        }
+    }
+
+    /// El tamaño de molde que se propone si aún no hay ninguno.
+    public static let defaultMoldCentimeters = 20
+
+    private let app: AppModel
+
+    public init(app: AppModel) {
+        self.app = app
+    }
+
+    private var settings: Settings { app.data.settings }
+
+    // MARK: - Huecos
+
+    public var gaps: [GapRow] {
+        settings.gaps.map { GapRow(id: $0.id, name: $0.name, detail: GapText.line($0.gap)) }
+    }
+
+    /// El hueco con ese id, para editarlo.
+    public func gap(id: String) -> NamedGap? {
+        settings.gaps.first { $0.id == id }
+    }
+
+    /// Añade un hueco y devuelve su id («gap-1», «gap-2»…, sin repetir).
+    @discardableResult
+    public func addGap(name: String, gap: Gap) async -> String {
+        var number = 1
+        while settings.gaps.contains(where: { $0.id == "gap-\(number)" }) { number += 1 }
+        let id = "gap-\(number)"
+        await app.update { $0.settings.gaps.append(NamedGap(id: id, name: name, gap: gap)) }
+        return id
+    }
+
+    public func editGap(id: String, name: String, gap: Gap) async {
+        guard self.gap(id: id) != nil else { return }
+        await app.update { data in
+            guard let index = data.settings.gaps.firstIndex(where: { $0.id == id }) else { return }
+            data.settings.gaps[index].name = name
+            data.settings.gaps[index].gap = gap
+        }
+    }
+
+    public func deleteGap(id: String) async {
+        guard gap(id: id) != nil else { return }
+        await app.update { $0.settings.gaps.removeAll { $0.id == id } }
+    }
+
+    // MARK: - Casa y equipo
+
+    /// La casa de día y de noche por defecto (cada plan puede cambiarla) y el horno con la luz.
+    public var home: Home { settings.home }
+    public var pots: Int { settings.equipment.pots }
+    public var moldCount: Int { settings.equipment.molds.count }
+    /// El tamaño de los moldes (todos iguales); sin moldes, el de por defecto.
+    public var moldCentimeters: Int { settings.equipment.molds.first ?? Self.defaultMoldCentimeters }
+
+    public func setHome(day: Double, night: Double) async {
+        await app.update { $0.settings.home = Home(day: day, night: night, ovenLight: $0.settings.home.ovenLight) }
+    }
+
+    public func setOvenLight(_ celsius: Double) async {
+        await app.update { $0.settings.home = Home(day: $0.settings.home.day, night: $0.settings.home.night, ovenLight: celsius) }
+    }
+
+    /// Las ollas (nunca menos de 0).
+    public func setPots(_ count: Int) async {
+        await app.update { $0.settings.equipment = Equipment(pots: max(0, count), molds: $0.settings.equipment.molds) }
+    }
+
+    /// `count` moldes de `centimeters` cm (nunca menos de 0).
+    public func setMolds(count: Int, centimeters: Int) async {
+        let molds = Array(repeating: centimeters, count: max(0, count))
+        await app.update { $0.settings.equipment = Equipment(pots: $0.settings.equipment.pots, molds: molds) }
+    }
+}
