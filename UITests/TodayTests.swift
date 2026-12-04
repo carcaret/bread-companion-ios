@@ -119,6 +119,9 @@ final class TodayTests: XCTestCase {
             // iOS repite el identificador en el botón de dentro del botón del aviso: el primero.
             let ok = app.alerts.buttons[AccessibilityID.saveErrorOK].firstMatch
             XCTAssertTrue(ok.appears(timeout: 10), "\(answer): \(app.debugDescription)")
+            // Sigue ahí: no se lo lleva la hoja que se cierra o se cambia.
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertTrue(ok.exists, "\(answer): el aviso desapareció solo")
             if answer == "notYet" { capture(app, "14-no-se-pudo-guardar") }
             ok.tap()
             XCTAssertTrue(ok.waitForNonExistence(timeout: 10))

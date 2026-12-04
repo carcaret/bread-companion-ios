@@ -17,6 +17,9 @@ struct TodayScreen: View {
     /// Cada «Copiar» cuenta: el aviso «Copiado» dura 2 s desde el último.
     @State private var copies = 0
     @State private var showsCopied = false
+    /// La hoja abierta espera a que se cierre el aviso de que no se pudo guardar, que sale encima de
+    /// ella: cerrarla a la vez lo dejaría sin sitio donde salir.
+    @State private var closesAfterSaveError = false
 
     var body: some View {
         // Las filas, la cabecera y «Terminar» dependen de la hora, que no avisa al cambiar: se
@@ -39,6 +42,12 @@ struct TodayScreen: View {
         }
         .overlay(alignment: .bottom) {
             if showsCopied { copiedNotice }
+        }
+        .onChange(of: app.saveError == nil) { _, isClear in
+            if isClear, closesAfterSaveError {
+                closesAfterSaveError = false
+                sheet = nil
+            }
         }
         .task(id: copies) {
             guard copies > 0 else { return }
@@ -178,6 +187,15 @@ struct TodayScreen: View {
         )
     }
 
+    /// Cierra la hoja tras guardar o, si no se pudo, cuando se cierre el aviso.
+    private func close() {
+        if app.saveError != nil {
+            closesAfterSaveError = true
+        } else {
+            sheet = nil
+        }
+    }
+
     @ViewBuilder
     private func sheetContent(_ sheet: TodaySheet) -> some View {
         switch sheet {
@@ -185,7 +203,7 @@ struct TodayScreen: View {
             ControlSheet(row: step) { answer in
                 await model.answer(step.id, answer)
                 // Ya con los cambios en el modelo: si los hay, la hoja pasa a ser la suya.
-                self.sheet = nil
+                close()
             }
         case .changes:
             if let changes = model.changes {
@@ -194,7 +212,7 @@ struct TodayScreen: View {
         case .finish:
             FinishSheet(save: { note in
                 await model.finish(note: note)
-                self.sheet = nil
+                close()
             }, cancel: { self.sheet = nil })
         case .newPlan:
             NewPlanPlaceholder()
