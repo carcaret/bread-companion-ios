@@ -202,6 +202,71 @@ struct PlannerTests {
         }
     }
 
+    /// Comprueba que ningún paso con manos, control ni horno del plan cae en un hueco de la petición.
+    private func expectHandsOutsideGaps(_ plan: Plan, _ request: PlanRequest) throws {
+        let from = try #require(plan.steps.first).start
+        let spans = blockedSpans(request.gaps, extra: request.extraBlocked, from: from, to: from.adding(minutes: 7 * 24 * 60),
+                                 utcOffset: request.utcOffsets.seconds(on:))
+        #expect(!spans.isEmpty)
+        for step in plan.steps where step.attendedMinutes > 0 || step.kind == .control {
+            let presence = Span(start: step.start, end: step.start.adding(minutes: max(step.attendedMinutes, 1)))
+            #expect(!spans.contains { $0.overlaps(presence) }, "\(step.id) cae en un hueco")
+        }
+    }
+
+    /// El fin de semana con otro fermento, el sueño y el trabajo L–V, listo el sábado a las 18:00.
+    private func weekend(_ ferment: FermentKind) throws -> PlanRequest {
+        let base = try weekend(anchor: .readyBy(try at("2026-10-03", 18)), gaps: [sleep, work])
+        return PlanRequest(
+            recipe: base.recipe, ferment: ferment, pieces: base.pieces, pieceWeight: base.pieceWeight, anchor: base.anchor,
+            earliestStart: base.earliestStart, home: base.home, gaps: base.gaps, extraBlocked: [], equipment: base.equipment,
+            starters: [], yeastFactor: 1, utcOffsets: base.utcOffsets)
+    }
+
+    @Test("levadura fresca: elige un plan sin manos en los huecos")
+    func freshYeastPlan() throws {
+        let request = try weekend(.freshYeast)
+        let plan = try chosen(Planner.plan(request))
+        #expect(plan.steps.contains { $0.id == "mix" } && !plan.steps.contains { $0.id.hasPrefix("refresh-") })
+        try expectHandsOutsideGaps(plan, request)
+    }
+
+    @Test("fermento de víspera: elige un plan sin manos en los huecos")
+    func yeastPrefermentPlan() throws {
+        let request = try weekend(.yeastPreferment)
+        let plan = try chosen(Planner.plan(request))
+        #expect(plan.steps.first?.id == "preferment")
+        try expectHandsOutsideGaps(plan, request)
+    }
+
+    @Test("centeno con masa madre: elige un plan sin manos en los huecos, con el escaldado 8 h antes de mezclar")
+    func ryePlan() throws {
+        let rye = StarterState(id: "centeno", kind: .ryeStarter, grams: 200, hydration: 1, lastRefreshed: "2026-10-01", factor: 1)
+        let request = PlanRequest(
+            recipe: try recipe("rye"), ferment: .ryeStarter, pieces: 2, pieceWeight: 740,
+            anchor: .readyBy(try at("2026-10-04", 20)), earliestStart: try at("2026-10-02", 11, 30),
+            home: Home(day: 22, night: 19, ovenLight: 27), gaps: [sleep, work], extraBlocked: [],
+            equipment: Equipment(pots: 1, molds: [20, 20]), starters: [rye], yeastFactor: 1, utcOffsets: UTCOffsets(fixed: offset))
+        let plan = try chosen(Planner.plan(request))
+        let scald = try #require(plan.steps.first { $0.id == "scald" })
+        let mix = try #require(plan.steps.first { $0.id == "mix" })
+        #expect(mix.start - scald.start >= 480)
+        try expectHandsOutsideGaps(plan, request)
+    }
+
+    @Test("regla 4: con la misma puntuación gana el plan con menos pasos con manos; con distinta, la puntuación")
+    func tieBreaksOnHandsSteps() throws {
+        let plan = Plan(options: PlanOptions(fermentRatio: 0.2, lastRefreshInoculum: 0.2, bulkPlace: .ambient, proofPlace: .ambient,
+                                             yeastBoost: false), steps: [], doughCelsius: 25)
+        let fewer = Candidate(plan: plan, conflicts: [], score: 3, handsSteps: 8)
+        let more = Candidate(plan: plan, conflicts: [], score: 3, handsSteps: 9)
+        #expect(fewer.isBetter(than: more))
+        #expect(!more.isBetter(than: fewer))
+        #expect(!fewer.isBetter(than: fewer))
+        let better = Candidate(plan: plan, conflicts: [], score: 2.5, handsSteps: 12)
+        #expect(better.isBetter(than: fewer))
+    }
+
     @Test("listo antes de lo que se puede empezar: noFit con startsBeforeEarliest")
     func readyBeforeEarliestStart() throws {
         let earliest = try at("2026-10-02", 11, 30)

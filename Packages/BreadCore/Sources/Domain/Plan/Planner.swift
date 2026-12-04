@@ -158,7 +158,7 @@ public enum Planner {
 // MARK: - La búsqueda
 
 /// Un plan probado, con lo que falla y su puntuación.
-private struct Candidate {
+struct Candidate {
     let plan: Plan
     let conflicts: [Conflict]
     let score: Double
