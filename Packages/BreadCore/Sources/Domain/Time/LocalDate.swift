@@ -3,7 +3,7 @@
 /// Sustituye a los `string` "YYYY-MM-DD" de la PWA. Se guarda como número de días desde el
 /// 1970-01-01, así que sumar días, comparar o calcular el lunes de la semana no depende de la
 /// zona horaria ni de los cambios de hora (la PWA lo resolvía parseando a las 12:00 UTC).
-public struct LocalDate: Hashable, Comparable, Sendable {
+public struct LocalDate: Hashable, Comparable, Sendable, Codable {
     /// Días transcurridos desde el 1970-01-01 (negativo antes).
     public let daysSinceEpoch: Int
 
@@ -25,6 +25,21 @@ public struct LocalDate: Hashable, Comparable, Sendable {
               let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2])
         else { return nil }
         self.init(year: year, month: month, day: day)
+    }
+
+    /// Se guarda como el texto "YYYY-MM-DD".
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let text = try container.decode(String.self)
+        guard let date = LocalDate(iso: text) else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Fecha inválida: \(text)")
+        }
+        self = date
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(iso)
     }
 
     public var year: Int { civil.year }

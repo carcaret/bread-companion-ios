@@ -1,3 +1,4 @@
+import Foundation
 import Domain
 import Testing
 
@@ -83,5 +84,13 @@ struct LocalDateTests {
         #expect(LocalDate("2026-04-20").weekday == .monday)
         #expect(LocalDate("2026-04-26").weekday == .sunday)
         #expect(LocalDate("2026-01-01").weekday == .thursday)
+    }
+
+    @Test("se codifica como el texto YYYY-MM-DD y rechaza fechas que no existen")
+    func codable() throws {
+        let data = try JSONEncoder().encode([LocalDate("2026-04-20")])
+        #expect(String(decoding: data, as: UTF8.self) == "[\"2026-04-20\"]")
+        #expect(try JSONDecoder().decode([LocalDate].self, from: data) == ["2026-04-20"])
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode([LocalDate].self, from: Data("[\"2026-02-30\"]".utf8)) }
     }
 }
