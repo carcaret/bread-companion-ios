@@ -163,6 +163,56 @@ struct TodayModelTests {
         #expect(laterRows["fold-1"]?.action == .markDone)
     }
 
+    @Test("«Hecho» sale desde 30 min antes de la hora del paso; antes, la fila dice a qué hora toca")
+    func markDoneFromThirtyMinutesBefore() async throws {
+        let (data, bake) = try started { bake in
+            var bake = bake
+            for id in ["refresh-1", "refresh-2", "mix"] {
+                bake = BakeEngine.markDone(bake, stepID: id, at: try self.step(bake, id).start).0
+            }
+            for id in ["control-refresh-1", "control-refresh-2"] {
+                bake = BakeEngine.answer(bake, stepID: id, .ready, at: try self.step(bake, id).start).0
+            }
+            return bake
+        }
+        let fold = try step(bake, "fold-1")
+        #expect(fold.kind == .hands)
+        func row(minutesBefore: Int) async throws -> TodayModel.StepRow {
+            let f = try await fixture(data, now: fold.start.adding(minutes: -minutesBefore))
+            return try #require(stepRows(f.today.rows).first { $0.id == "fold-1" })
+        }
+
+        let soon = try await row(minutesBefore: 29)
+        #expect(soon.state == .now)
+        #expect(soon.action == .markDone)
+        #expect(soon.due == nil)
+
+        let exactly = try await row(minutesBefore: 30)
+        #expect(exactly.action == .markDone)
+
+        let early = try await row(minutesBefore: 31)
+        #expect(early.state == .now)
+        #expect(early.action == nil)
+        #expect(early.due == TodayText.dueAt(TimeText.hourMinute(fold.start)))
+
+        let late = try await row(minutesBefore: -60)
+        #expect(late.action == .markDone)
+        #expect(late.due == nil)
+    }
+
+    @Test("un control de ahora tiene sus respuestas aunque falte para su hora")
+    func controlAnswersAnyTime() async throws {
+        let (data, bake) = try started { bake in
+            let refresh = try self.step(bake, "refresh-1")
+            return BakeEngine.markDone(bake, stepID: refresh.id, at: refresh.start).0
+        }
+        let control = try step(bake, "control-refresh-1")
+        let f = try await fixture(data, now: control.start.adding(minutes: -120))
+        let row = try #require(stepRows(f.today.rows).first { $0.id == control.id })
+        #expect(row.action == .answer)
+        #expect(row.due == nil)
+    }
+
     @Test("la cabecera: receta, piezas, hora de listo y si va a tiempo")
     func header() async throws {
         let (data, bake) = try started()

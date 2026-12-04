@@ -15,6 +15,11 @@ struct TodayTextTests {
         #expect(TodayText.doneAt("07:42") == "Hecho a las 07:42")
     }
 
+    @Test("un paso con manos que aún no toca dice a qué hora toca")
+    func dueAt() {
+        #expect(TodayText.dueAt("07:30") == "Toca a las 07:30")
+    }
+
     @Test("VoiceOver dice en qué punto está un paso y si está desplegado")
     func stepValue() {
         #expect(TodayText.stepValue(TodayText.stateNow, expanded: false) == "Ahora, plegado")

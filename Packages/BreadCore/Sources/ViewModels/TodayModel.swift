@@ -30,7 +30,9 @@ public final class TodayModel {
     }
 
     /// El botón de la fila: «Hecho» en un paso con manos, las tres respuestas en un control. Solo lo
-    /// tiene el paso de «ahora»; las esperas y el horno, nunca.
+    /// tiene el paso de «ahora»; las esperas y el horno, nunca. «Hecho», además, solo desde
+    /// `markDoneLeadMinutes` antes de la hora del paso: un toque sin querer horas antes lo daría por
+    /// hecho sin poder deshacerlo y quitaría su aviso.
     public enum Action: Equatable, Sendable {
         case markDone
         case answer
@@ -48,7 +50,12 @@ public final class TodayModel {
         public let guideEntry: String?
         public let state: State
         public let action: Action?
+        /// En el paso con manos de ahora que aún no toca (sin «Hecho»), a qué hora toca: «Toca a las 07:30».
+        public let due: String?
     }
+
+    /// Cuántos minutos antes de su hora sale «Hecho» en el paso con manos de ahora.
+    public static let markDoneLeadMinutes = 30
 
     /// La cabecera: qué pan, cuánto, cuándo está listo y si va a tiempo.
     public struct Header: Equatable, Sendable {
@@ -172,10 +179,20 @@ public final class TodayModel {
         case .current: state = .now
         case .pending: state = step.kind == .control ? .control : .pending
         }
-        let action: Action? = state == .now ? (step.kind == .control ? .answer : .markDone) : nil
+        var action: Action?
+        var due: String?
+        if state == .now {
+            if step.kind == .control {
+                action = .answer
+            } else if now >= step.start.adding(minutes: -Self.markDoneLeadMinutes) {
+                action = .markDone
+            } else {
+                due = TodayText.dueAt(TimeText.hourMinute(step.start))
+            }
+        }
         return StepRow(id: step.id, time: TimeText.hourMinute(step.start), title: StepText.title(step, in: bake.plan),
                        lines: step.kind == .control ? step.signals : StepText.lines(step), why: StepText.why(step),
-                       guideEntry: StepText.guideEntry(step), state: state, action: action)
+                       guideEntry: StepText.guideEntry(step), state: state, action: action, due: due)
     }
 
     /// Un rato en que no se puede durante el plan, con su texto.

@@ -14,6 +14,11 @@ public enum TodayText {
         "Hecho a las \(time)"
     }
 
+    /// El paso con manos de ahora que aún no toca: «Toca a las 07:30».
+    public static func dueAt(_ time: String) -> String {
+        "Toca a las \(time)"
+    }
+
     // MARK: - La lista
 
     public static let planSection = "Plan"

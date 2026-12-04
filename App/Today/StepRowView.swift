@@ -5,6 +5,7 @@ import ViewModels
 /// Un paso de «Hoy»: la hora, la marca (✔ hecho, ● ahora, ◐ en marcha, ○ pendiente, ◆ control) y
 /// el título. Tocar la cabecera lo despliega con sus líneas, «¿Por qué?» plegado y «Ver en la guía».
 /// El paso de ahora lleva su botón a la vista: «Hecho» si es con manos, «Mirar» si es un control.
+/// Si es con manos y aún no toca, en vez de «Hecho» dice a qué hora toca.
 struct StepRowView: View {
     let row: TodayModel.StepRow
     let isExpanded: Bool
@@ -29,6 +30,7 @@ struct StepRowView: View {
             header
             if isExpanded { details.transition(.opacity) }
             if let action = row.action { actionButton(action) }
+            if let due = row.due { dueLabel(due) }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
@@ -138,6 +140,16 @@ struct StepRowView: View {
             .controlSize(.large)
             .tint(isDone ? Color.accentColor : Theme.control)
             .accessibilityIdentifier(isDone ? AccessibilityID.todayMarkDone : AccessibilityID.todayLook)
+            .padding(.leading, titleInset)
+            .padding(.bottom, 8)
+    }
+
+    /// «Toca a las 07:30», donde iría «Hecho».
+    private func dueLabel(_ due: String) -> some View {
+        Text(due)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier(AccessibilityID.todayDue)
             .padding(.leading, titleInset)
             .padding(.bottom, 8)
     }

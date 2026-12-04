@@ -54,7 +54,7 @@ struct DemoSeedTests {
         #expect(!changes.isEmpty)
     }
 
-    @Test("en la demo, tras «Sí» en el control, el paso de ahora es con manos y marcarlo no cambia el plan")
+    @Test("en la demo, tras «Sí» en el control, el paso de ahora es con manos, ya toca (sale «Hecho»: faltan 30 min o menos) y marcarlo no cambia el plan")
     func readyLeavesAHandsStep() throws {
         let bake = try #require(try data().activeBake)
         let now = try now()
@@ -62,6 +62,7 @@ struct DemoSeedTests {
         #expect(readyChanges.isEmpty)
         let current = try #require(StepState.current(in: answered, now: now))
         #expect(current.kind == .hands)
+        #expect(current.start <= now.adding(minutes: 30))
         let (_, doneChanges) = BakeEngine.markDone(answered, stepID: current.id, at: now)
         #expect(doneChanges.isEmpty)
     }
