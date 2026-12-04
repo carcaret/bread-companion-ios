@@ -94,6 +94,29 @@ struct PlannerTests {
         #expect(late.allSatisfy { (60...120).contains($0) }, "\(late)")
     }
 
+    @Test("pan con levadura para el sábado a las 7:00 con el sueño hasta las 7:30: hay plan, que empieza el viernes")
+    func yeastReadyBeforeWakingUp() throws {
+        // El pan se hace el viernes y se enfría de noche: listo mucho antes de las 7:00 (lo que
+        // penaliza 1 punto por hora), pero ningún paso con manos cae en el sueño.
+        let base = try october3(anchor: .readyBy(try at("2026-10-03", 7)), earliest: try at("2026-10-02", 8))
+        let request = PlanRequest(
+            recipe: base.recipe, ferment: .freshYeast, pieces: base.pieces, pieceWeight: base.pieceWeight, anchor: base.anchor,
+            earliestStart: base.earliestStart, home: base.home, gaps: base.gaps, extraBlocked: [], equipment: base.equipment,
+            starters: [], yeastFactor: 1, utcOffsets: base.utcOffsets)
+        let plan = try chosen(Planner.plan(request))
+        #expect(try #require(plan.steps.first).start.localDate == "2026-10-02")
+        #expect(plan.ready.secondsSinceEpoch <= (try at("2026-10-03", 7)).secondsSinceEpoch)
+    }
+
+    @Test("3 oct con el pan para el sábado a las 20:00: ninguna espera alargada más de un 50 %")
+    func october3AtEightNoLongStretch() throws {
+        let plan = try chosen(Planner.plan(try october3(anchor: .readyBy(try at("2026-10-03", 20)))))
+        for step in plan.steps {
+            guard let ideal = step.idealMinutes else { continue }
+            #expect(Double(step.minutes) <= Double(ideal) * 1.5, "\(step.id): \(step.minutes) min frente a \(ideal)")
+        }
+    }
+
     @Test("refresco de noche con la casa a 19 °C: suma 5 puntos por cada °C de media por debajo de 25")
     func coldRefreshPenalty() throws {
         let start = try at("2026-10-02", 21)
@@ -120,6 +143,22 @@ struct PlannerTests {
         let first = try #require(colder.steps.firstIndex { $0.id == "refresh-1" })
         colder.steps[first].meanCelsius = try #require(colder.steps[first].meanCelsius) - 1
         #expect(isClose(Planner.score(colder, request: request) - Planner.score(plan, request: request), 5, digits: 6))
+    }
+
+    @Test("una espera alargada un 50 % sobre lo ideal suma 60 × (0,5 − 0,25) = 15 puntos")
+    func stretchPenalty() throws {
+        let start = try at("2026-10-02", 12)
+        let request = try october3(home: Home(day: 22, night: 22, ovenLight: 27), anchor: .startAt(start), earliest: start, gaps: [])
+        let options = PlanOptions(fermentRatio: 0.2, lastRefreshInoculum: 0.2, bulkPlace: .ambient, proofPlace: .ambient, yeastBoost: false)
+        let plan = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
+        let index = try #require(plan.steps.firstIndex { $0.id == "proof" })
+        let ideal = try #require(plan.steps[index].idealMinutes)
+        #expect(plan.steps[index].minutes == ideal)
+
+        var stretched = plan
+        stretched.steps[index].minutes = ideal * 3 / 2
+        let excess = Double(ideal * 3 / 2 - ideal) / Double(ideal)
+        #expect(isClose(Planner.score(stretched, request: request) - Planner.score(plan, request: request), 60 * (excess - 0.25), digits: 6))
     }
 
     @Test("con la casa a 25 °C, la fermentación final va a la nevera")

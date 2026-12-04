@@ -28,10 +28,13 @@ public enum Conflict: Sendable, Equatable {
 public enum Planner {
     /// Rejilla de horas de inicio.
     static let startStepMinutes = 15
-    /// Arranques anteriores al más tardío que se prueban por si un hueco cambia el resultado.
+    /// Arranques anteriores al más tardío que se prueban de 15 en 15 min, por si un hueco cambia
+    /// el resultado.
     static let earlierStarts = 12
-    /// Con `readyBy(t)`, un plan vale si está listo en `[t − 3 h, t]`.
-    static let readyWindowMinutes = 180
+    /// Después, hacia atrás de 60 en 60 min hasta `earliestStart`, como mucho estos más: un pan
+    /// que tiene que hacerse la víspera (listo antes de despertarse) sale de ahí.
+    static let hourlyStepMinutes = 60
+    static let hourlyStarts = 24
     /// Pasos de la cantidad de fermento: masa madre y levadura.
     static let starterRatioStep = 0.05
     static let yeastRatioStep = 0.002
@@ -52,9 +55,10 @@ public enum Planner {
     static let refreshPenalty = 5.0
     /// Bloque en el horno con la luz.
     static let ovenLightPenalty = 2.0
-    /// Una espera que se alarga más de esta fracción sobre lo ideal penaliza 20 × el exceso.
+    /// Una espera que se alarga más de esta fracción sobre lo ideal penaliza 60 × el exceso: «muchos»
+    /// puntos (spec §7.5), más que estar listo horas antes.
     static let stretchAllowance = 0.25
-    static let stretchPenalty = 20.0
+    static let stretchPenalty = 60.0
     /// Fermentación final fuera de la nevera con la casa de día a `fridgeProofAbove` o más.
     static let warmProofPenalty = 3.0
     /// Por cada hora que el pan está listo antes de la hora pedida.
@@ -339,7 +343,9 @@ private struct Search {
     }
 
     /// El arranque más tardío (rejilla de 15 min desde `earliestStart`) que acaba a tiempo, por
-    /// búsqueda binaria, y hasta 12 arranques anteriores por si un hueco cambia el resultado.
+    /// búsqueda binaria; los 12 anteriores de 15 en 15 min y, después, hacia atrás de 60 en 60 min
+    /// hasta `earliestStart` (como mucho 24 más). Vale cualquiera que llegue a tiempo: estar listo
+    /// antes solo penaliza (`earlyPenaltyPerHour`).
     mutating func exploreReadyBy(_ options: PlanOptions, target: Instant) {
         let earliest = request.earliestStart
         let lastIndex = (target - earliest) / Planner.startStepMinutes
@@ -368,10 +374,11 @@ private struct Search {
         }
         // El primero que ya no llega, por si ninguno encaja: es de los más cercanos.
         if low < lastIndex { consider(plan(low + 1), mustStartBeforeEarliest: false) }
-        let windowStart = target.adding(minutes: -Planner.readyWindowMinutes)
-        for index in stride(from: low, through: Swift.max(0, low - Planner.earlierStarts), by: -1) {
-            guard let plan = plan(index), plan.ready.secondsSinceEpoch <= target.secondsSinceEpoch,
-                  plan.ready.secondsSinceEpoch >= windowStart.secondsSinceEpoch else { continue }
+        let hourly = Planner.hourlyStepMinutes / Planner.startStepMinutes
+        let fine = Array(stride(from: low, through: Swift.max(0, low - Planner.earlierStarts), by: -1))
+        let coarse = Array(stride(from: low - Planner.earlierStarts - hourly, through: 0, by: -hourly).prefix(Planner.hourlyStarts))
+        for index in fine + coarse {
+            guard let plan = plan(index), plan.ready.secondsSinceEpoch <= target.secondsSinceEpoch else { continue }
             consider(plan, mustStartBeforeEarliest: false)
         }
     }
