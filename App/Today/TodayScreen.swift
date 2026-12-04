@@ -46,7 +46,7 @@ struct TodayScreen: View {
         }
         .navigationDestination(item: $guideEntryID) { id in
             if let entry = guide.entry(id: id) {
-                GuideEntryPreview(entry: entry)
+                GuideEntryView(entry: entry)
             }
         }
         .overlay(alignment: .bottom) {
@@ -283,21 +283,5 @@ private struct HeaderCard: View {
 
     private var statusColor: Color {
         header.status == .onTime ? Theme.ok : Theme.warn
-    }
-}
-
-/// Una entrada de la guía abierta desde un paso. La pantalla de la guía llega en una tarea
-/// siguiente del plan, que la sustituirá por la suya.
-private struct GuideEntryPreview: View {
-    let entry: GuideEntry
-
-    var body: some View {
-        ScrollView {
-            Text(entry.body)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(16)
-        }
-        .navigationTitle(entry.title)
-        .navigationBarTitleDisplayMode(.inline)
     }
 }

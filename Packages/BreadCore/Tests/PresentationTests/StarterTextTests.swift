@@ -20,3 +20,24 @@ struct StarterTextTests {
         #expect(starters.map { StarterText.name($0, among: starters) } == ["Trigo", "Centeno", "Trigo 2"])
     }
 }
+
+@Suite("Textos de la pantalla de masas madre")
+struct StartersScreenTextTests {
+    @Test("el tipo: «Trigo» o «Centeno»")
+    func kind() {
+        #expect(StarterText.kind(.wheatStarter) == "Trigo")
+        #expect(StarterText.kind(.ryeStarter) == "Centeno")
+    }
+
+    @Test("los gramos del editor: «15 g»")
+    func grams() {
+        #expect(StarterText.grams(15) == "15 g")
+        #expect(StarterText.grams(9.6) == "10 g")
+    }
+
+    @Test("el aviso de que no se puede borrar la del pan en marcha")
+    func inUse() {
+        #expect(StarterText.inUseTitle == "No se puede borrar")
+        #expect(StarterText.inUseMessage == "La usa el pan que tienes en marcha. Bórrala cuando lo termines.")
+    }
+}

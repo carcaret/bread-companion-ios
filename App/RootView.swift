@@ -36,22 +36,21 @@ struct RootView: View {
                         .navigationTitle(TabText.today)
                 }
             }
-            Tab(TabText.starters, systemImage: "flask") { stack(TabText.starters) }
-            Tab(TabText.history, systemImage: "book.closed") { stack(TabText.history) }
-            Tab(TabText.guide, systemImage: "book") { stack(TabText.guide) }
-            Tab(TabText.settings, systemImage: "gearshape") { stack(TabText.settings) }
+            Tab(TabText.starters, systemImage: "flask") {
+                NavigationStack { StartersScreen(model: root.starters, app: root.model, today: root.currentDay) }
+            }
+            Tab(TabText.history, systemImage: "book.closed") {
+                NavigationStack { HistoryScreen(model: root.history) }
+            }
+            Tab(TabText.guide, systemImage: "book") {
+                NavigationStack { GuideScreen(model: root.guide) }
+            }
+            Tab(TabText.settings, systemImage: "gearshape") {
+                NavigationStack { SettingsScreen(model: root.settings) }
+            }
         }
         // Si un cambio no se pudo guardar, cualquier pantalla lo dice (las hojas, también: ver
         // `saveErrorAlert`).
         .saveErrorAlert(root.model, isActive: !isTodayPresenting)
-    }
-
-    /// Por ahora, un marcador con el nombre de la pantalla (las pantallas llegan en las tareas
-    /// siguientes del plan).
-    private func stack(_ title: String) -> some View {
-        NavigationStack {
-            ContentUnavailableView(title, systemImage: "hammer", description: Text("En construcción"))
-                .navigationTitle(title)
-        }
     }
 }

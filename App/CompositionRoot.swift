@@ -50,6 +50,11 @@ struct CompositionRoot {
         NewPlanModel(app: model, clock: clock)
     }
 
+    /// El día de hoy en el iPhone (en la demo, el de su reloj).
+    func currentDay() -> LocalDate {
+        clock.now().localDate
+    }
+
     /// El fichero de Application Support del iPhone. Si no se puede ni saber dónde está, nada de
     /// guardar en otro sitio en silencio (se perdería al cerrar): la app enseña el error de los datos.
     private static func store() -> any BreadDataStore {

@@ -44,3 +44,14 @@ struct HistoryTextTests {
         #expect(HistoryText.fullDate(bake) == "2 oct 2026")
     }
 }
+
+@Suite("Textos de la pantalla del historial")
+struct HistoryScreenTextTests {
+    @Test("las secciones del detalle y la lista vacía")
+    func labels() {
+        #expect(HistoryText.noteSection == "Tu nota")
+        #expect(HistoryText.controlsSection == "Previsto y real")
+        #expect(HistoryText.noControls == "No respondiste ningún control.")
+        #expect(HistoryText.empty == "Todavía no hay horneadas")
+    }
+}

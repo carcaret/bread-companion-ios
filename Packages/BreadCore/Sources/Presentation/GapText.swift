@@ -27,6 +27,29 @@ public enum GapText {
     }
 
     private static let initials = ["L", "M", "X", "J", "V", "S", "D"]
+    private static let names = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+
+    /// La inicial de un día (1 = lunes … 7 = domingo): «L», «M», «X»…
+    public static func weekdayInitial(_ weekday: Int) -> String {
+        initials[safe: weekday - 1] ?? ""
+    }
+
+    /// El nombre de un día, para VoiceOver: «lunes».
+    public static func weekdayName(_ weekday: Int) -> String {
+        names[safe: weekday - 1] ?? ""
+    }
+
+    // MARK: - El editor de huecos
+
+    public static let newGap = "Nuevo hueco"
+    public static let nameLabel = "Nombre"
+    public static let namePlaceholder = "Dormir, trabajo…"
+    public static let daysLabel = "Días"
+    public static let startLabel = "Empieza"
+    public static let endLabel = "Termina"
+    /// Debajo de las horas: un hueco que acaba antes de empezar sigue al día siguiente.
+    public static let overnightHint = "Si termina antes de empezar, sigue hasta el día siguiente."
+    public static let save = "Guardar"
 
     private static func clock(_ time: TimeOfDay) -> String {
         (time.hour < 10 ? "0" : "") + "\(time.hour):" + (time.minute < 10 ? "0" : "") + "\(time.minute)"

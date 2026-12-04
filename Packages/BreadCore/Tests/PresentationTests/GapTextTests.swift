@@ -26,3 +26,13 @@ struct GapTextTests {
         #expect(GapText.days([]) == "")
     }
 }
+
+@Suite("Textos del editor de huecos")
+struct GapEditorTextTests {
+    @Test("cada día, su inicial y su nombre (1 = lunes … 7 = domingo)")
+    func weekdays() {
+        #expect((1...7).map(GapText.weekdayInitial) == ["L", "M", "X", "J", "V", "S", "D"])
+        #expect(GapText.weekdayName(1) == "lunes")
+        #expect(GapText.weekdayName(7) == "domingo")
+    }
+}

@@ -69,6 +69,40 @@ final class NewPlanTests: XCTestCase {
         XCTAssertFalse(app.buttons[AccessibilityID.newPlanBegin].exists, app.debugDescription)
     }
 
+    /// Tras añadir en «Masas madre» una de centeno, el centeno con masa madre ya no avisa y deja empezar.
+    @MainActor
+    func testConLaMasaMadreAnadidaYaNoAvisa() {
+        let app = XCUIApplication.launchDemo(.emptyData)
+        app.openTab("Masas madre", timeout: 20)
+        addStarter(app, kind: "ryeStarter", grams: "30")
+        XCTAssertTrue(app.buttons[AccessibilityID.starterRow("centeno")].appears(timeout: 10), app.debugDescription)
+
+        app.openTab("Hoy")
+        let start = app.buttons[AccessibilityID.todayStartBake]
+        XCTAssertTrue(start.appears(timeout: 10), app.debugDescription)
+        start.tap()
+        XCTAssertTrue(app.navigationBars["Nuevo plan"].appears(timeout: 10), app.debugDescription)
+        let rye = app.buttons[AccessibilityID.newPlanRecipe("rye")]
+        XCTAssertTrue(rye.appears(timeout: 5), app.debugDescription)
+        rye.tap()
+        next(app, from: "bread", to: "Pan de centeno con escaldado")
+        XCTAssertTrue(app.buttons[AccessibilityID.newPlanFerment("ryeStarter")].appears(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.descendants(matching: .any)[AccessibilityID.newPlanMissingStarter].exists, app.debugDescription)
+
+        next(app, from: "ferment", to: "¿Cuándo?")
+        next(app, from: "when", to: "Tu plan")
+        let begin = app.buttons[AccessibilityID.newPlanBegin]
+        XCTAssertTrue(begin.appears(timeout: 10), app.debugDescription)
+        // Si no llega a la hora lo puede decir, pero no por la masa madre.
+        let noFit = app.descendants(matching: .any)[AccessibilityID.newPlanNoFit]
+        XCTAssertFalse(noFit.exists && noFit.label.hasPrefix("No tienes masa madre"), noFit.label)
+        capture(app, "25-centeno-con-masa-madre")
+        begin.tap()
+        XCTAssertTrue(begin.waitForNonExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.navigationBars["Hoy"].appears(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.buttons[AccessibilityID.todayStartBake].exists, app.debugDescription)
+    }
+
     /// Con fermento de víspera no llega a las 14:00: el mensaje arriba, el plan más cercano y
     /// «Empezar con este plan».
     @MainActor

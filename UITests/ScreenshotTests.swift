@@ -20,4 +20,27 @@ final class ScreenshotTests: XCTestCase {
             capture(app, name)
         }
     }
+
+    /// El historial y el detalle de la horneada de la demo; la guía y una entrada.
+    @MainActor
+    func testHistorialYGuia() {
+        let app = XCUIApplication.launchDemo()
+        app.openTab("Historial", timeout: 20)
+        let bake = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'history-row-'")).firstMatch
+        XCTAssertTrue(bake.appears(timeout: 5), app.debugDescription)
+        XCTAssertTrue(bake.label.contains("Se aplanó al sacarla"), bake.label)
+        capture(app, "31-historial")
+        bake.tap()
+        // En el detalle, la nota entera en su fila (en la lista va detrás de la fecha).
+        XCTAssertTrue(app.staticTexts["Se aplanó al sacarla"].appears(timeout: 10), app.debugDescription)
+        capture(app, "32-detalle")
+
+        app.openTab("Guía")
+        let entry = app.buttons[AccessibilityID.guideEntry("agua-templada")]
+        XCTAssertTrue(entry.appears(timeout: 5), app.debugDescription)
+        capture(app, "33-guia")
+        entry.tap()
+        XCTAssertTrue(app.navigationBars["Agua templada"].appears(timeout: 10), app.debugDescription)
+        capture(app, "34-entrada")
+    }
 }

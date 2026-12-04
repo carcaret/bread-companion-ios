@@ -3,6 +3,13 @@ import Domain
 /// Los textos del historial: cada horneada pasada y, en su detalle, lo previsto frente a lo real
 /// en cada control.
 public enum HistoryText {
+    public static let empty = "Todavía no hay horneadas"
+    public static let emptyHint = "Cuando termines un pan, saldrá aquí con tu nota."
+    public static let noteSection = "Tu nota"
+    public static let noNote = "Sin nota"
+    public static let controlsSection = "Previsto y real"
+    public static let noControls = "No respondiste ningún control."
+
     /// Un control respondido: la pregunta, «previsto 3 h · real 3 h 30 min» y la respuesta.
     public struct ControlRow: Equatable, Sendable {
         public let step: String

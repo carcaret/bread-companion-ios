@@ -44,4 +44,30 @@ enum AccessibilityID {
     static func newPlanHand(_ stepID: String) -> String { newPlanHandPrefix + stepID }
     static let newPlanHandPrefix = "new-plan-hand-"
     static let newPlanBegin = "new-plan-begin"
+
+    // Masas madre
+    static let startersAdd = "starters-add"
+    /// Una masa madre de la lista (su id).
+    static func starterRow(_ id: String) -> String { "starter-row-\(id)" }
+    /// Un tipo del editor (`FermentKind.rawValue`).
+    static func starterKind(_ kind: String) -> String { "starter-kind-\(kind)" }
+    static let starterGrams = "starter-grams"
+    static let starterSave = "starter-save"
+
+    // Historial
+    /// Una horneada pasada (su id).
+    static func historyRow(_ id: String) -> String { "history-row-\(id)" }
+
+    // Guía
+    /// Una entrada de la guía (su id).
+    static func guideEntry(_ id: String) -> String { "guide-entry-\(id)" }
+
+    // Ajustes
+    static let settingsAddGap = "settings-add-gap"
+    /// Un hueco de la lista (su id).
+    static func gapRow(_ id: String) -> String { "gap-row-\(id)" }
+    static let gapName = "gap-name"
+    /// Un día del editor de huecos (1 = lunes … 7 = domingo).
+    static func gapWeekday(_ weekday: Int) -> String { "gap-weekday-\(weekday)" }
+    static let gapSave = "gap-save"
 }
