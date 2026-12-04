@@ -117,7 +117,8 @@ public struct Plan: Sendable, Equatable, Codable {
         self.doughCelsius = doughCelsius
     }
 
-    /// El pan listo: el final de "cool" (o del último paso si no hay enfriado).
+    /// El pan listo: el final de "cool" (o del último paso si no hay enfriado). Un plan sin pasos
+    /// (que `PlanBuilder` nunca devuelve; solo uno construido o leído a mano) da el instante 0 UTC.
     public var ready: Instant {
         if let cool = steps.last(where: { $0.action == .cool }) { return cool.start.adding(minutes: cool.minutes) }
         let ends = steps.map { $0.start.adding(minutes: $0.minutes) }

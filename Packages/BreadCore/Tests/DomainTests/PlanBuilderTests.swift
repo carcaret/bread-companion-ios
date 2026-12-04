@@ -1,4 +1,4 @@
-import Domain
+@testable import Domain
 import Foundation
 import RecipeCatalog
 import Testing
@@ -21,13 +21,13 @@ struct PlanBuilderTests {
 
     private func request(
         _ recipe: Recipe, ferment: FermentKind, pieces: Int = 2, earliest: Instant,
-        home: Home = Home(day: 22, night: 19, ovenLight: 27), gaps: [Gap] = [],
+        home: Home = Home(day: 22, night: 19, ovenLight: 27), gaps: [Gap] = [], extra: [Span] = [],
         equipment: Equipment = Equipment(pots: 1, molds: [20, 20]), starters: [StarterState] = [],
         yeastFactor: Double = 1
     ) -> PlanRequest {
         PlanRequest(
             recipe: recipe, ferment: ferment, pieces: pieces, pieceWeight: recipe.pieceWeight,
-            anchor: .startAt(earliest), earliestStart: earliest, home: home, gaps: gaps, extraBlocked: [],
+            anchor: .startAt(earliest), earliestStart: earliest, home: home, gaps: gaps, extraBlocked: extra,
             equipment: equipment, starters: starters, yeastFactor: yeastFactor, utcOffset: { _ in 3600 })
     }
 
@@ -48,10 +48,40 @@ struct PlanBuilderTests {
         pieces: Int = 2, home: Home = Home(day: 22, night: 19, ovenLight: 27), options: PlanOptions? = nil,
         starter: StarterState? = nil, resume: ResumePoint? = nil
     ) throws -> Plan? {
+        try? wheatResult(pieces: pieces, home: home, options: options, starter: starter, resume: resume).get()
+    }
+
+    /// Como `wheatPlan`, con la causa si no hay plan.
+    private func wheatResult(
+        pieces: Int = 2, home: Home = Home(day: 22, night: 19, ovenLight: 27), options: PlanOptions? = nil,
+        starter: StarterState? = nil, resume: ResumePoint? = nil
+    ) throws -> Result<Plan, PlanFailure> {
         let start = try at("2026-12-04", 8)
         let request = request(try recipe("wheat"), ferment: .wheatStarter, pieces: pieces, earliest: start, home: home,
                               starters: [starter ?? wheatStarter()])
-        return PlanBuilder.build(request, options: options ?? starterOptions(), start: start, resume: resume)
+        return PlanBuilder.attempt(request, options: options ?? starterOptions(), start: start, resume: resume)
+    }
+
+    private func failure(_ result: Result<Plan, PlanFailure>) -> PlanFailure? {
+        if case .failure(let failure) = result { return failure }
+        return nil
+    }
+
+    /// Trigo con levadura fresca al 1 %, empezando el viernes a las 8:00.
+    private func wheatYeastRequest(extra: [Span] = []) throws -> (PlanRequest, PlanOptions, Instant) {
+        let start = try at("2026-12-04", 8)
+        let options = PlanOptions(fermentRatio: 0.01, lastRefreshInoculum: nil, bulkPlace: .ambient, proofPlace: .ambient,
+                                  yeastBoost: false)
+        return (request(try recipe("wheat"), ferment: .freshYeast, earliest: start, extra: extra), options, start)
+    }
+
+    /// Centeno con 100 g de masa madre de ayer, al 50 % y último refresco 1:5.
+    private func ryeRequest(extra: [Span] = []) throws -> (PlanRequest, PlanOptions, Instant) {
+        let start = try at("2026-12-04", 8)
+        let starter = StarterState(id: "centeno", kind: .ryeStarter, grams: 100, hydration: 1, lastRefreshed: "2026-12-03", factor: 1)
+        let options = PlanOptions(fermentRatio: 0.5, lastRefreshInoculum: 0.2, bulkPlace: .ambient, proofPlace: .ambient,
+                                  yeastBoost: false)
+        return (request(try recipe("rye"), ferment: .ryeStarter, earliest: start, extra: extra, starters: [starter]), options, start)
     }
 
     private func step(_ plan: Plan, _ id: String) throws -> PlannedStep {
@@ -133,7 +163,7 @@ struct PlanBuilderTests {
             for ingredient in step.ingredients { #expect(ingredient.grams >= 0) }
         }
 
-        #expect(try wheatPlan(starter: wheatStarter(grams: 1, lastRefreshed: "2026-11-25")) == nil)
+        #expect(failure(try wheatResult(starter: wheatStarter(grams: 1, lastRefreshed: "2026-11-25"))) == .notEnoughStarter)
     }
 
     @Test("un pliegue que cae a las 2:00 espera a las 7:30 y la espera anterior se alarga")
@@ -201,8 +231,10 @@ struct PlanBuilderTests {
         #expect(isClose(try grams(scald, "Harina"), 0.15 * flour))
         #expect(isClose(try grams(scald, "Agua"), 0.15 * flour * 2.25))
         #expect(isClose(try grams(mix, "Escaldado"), 0.15 * flour * 3.25))
+        // La cadena de refrescos se retrasa para que el pico llegue cuando ya se puede mezclar.
         let refresh = try step(plan, "refresh-1")
-        #expect(refresh.minutes > (try #require(refresh.idealMinutes)))
+        #expect(refresh.start.secondsSinceEpoch > end(scald).secondsSinceEpoch)
+        #expect(Double(refresh.minutes) <= Double(try #require(refresh.idealMinutes)) * 1.25)
         #expect(try #require(mix.waterCelsius) <= 40)
     }
 
@@ -392,18 +424,110 @@ struct PlanBuilderTests {
         #expect(refresh.minutes > (try #require(refresh.idealMinutes)))
     }
 
-    @Test("sin plan si hay gramos negativos o una fermentación pasa de 48 h")
-    func impossiblePlans() throws {
-        // 250 % de masa madre trae más harina que toda la masa.
-        let negative = try wheatPlan(options: starterOptions(ratio: 2.5, inoculum: 1), starter: wheatStarter(grams: 5000))
-        #expect(negative == nil)
+    @Test("sin plan si las partes traen más harina que la masa entera")
+    func negativeGrams() throws {
+        // 250 % de masa madre trae más harina que toda la masa; el tarro sí tiene bastante.
+        let options = starterOptions(ratio: 2.5, inoculum: 1)
+        #expect(failure(try wheatResult(options: options, starter: wheatStarter(grams: 5000))) == .negativeGrams)
+        #expect(try wheatPlan(options: options, starter: wheatStarter(grams: 5000)) == nil)
+    }
 
+    @Test("sin plan si una fermentación pasa de 48 h")
+    func fermentationTooLong() throws {
         // Una levadura 30 veces más lenta de lo normal: el bloque pasa de 48 h.
         let start = try at("2026-12-04", 8)
         let request = request(try recipe("wheat"), ferment: .freshYeast, earliest: start, yeastFactor: 30)
         let options = PlanOptions(fermentRatio: 0.004, lastRefreshInoculum: nil, bulkPlace: .ambient, proofPlace: .ambient,
                                   yeastBoost: false)
+        #expect(failure(PlanBuilder.attempt(request, options: options, start: start, resume: nil)) == .fermentationTooLong)
         #expect(PlanBuilder.build(request, options: options, start: start, resume: nil) == nil)
+    }
+
+    @Test("sin plan si el tarro no tiene la masa madre que pide el único refresco")
+    func notEnoughStarter() throws {
+        // Refrescada hace 2 días: un solo refresco de unos 23 g, y en el tarro hay 10.
+        let starter = wheatStarter(grams: 10, lastRefreshed: "2026-12-02")
+        #expect(failure(try wheatResult(starter: starter)) == .notEnoughStarter)
+        #expect(try wheatPlan(starter: wheatStarter(grams: 30, lastRefreshed: "2026-12-02")) != nil)
+    }
+
+    @Test("un formado que no cabe antes del sueño retrasa el control y alarga el bloque")
+    func controlWaitsWithNextHandsStep() throws {
+        let (free, options, start) = try wheatYeastRequest()
+        let unblocked = try #require(PlanBuilder.build(free, options: options, start: start, resume: nil))
+        let control = try step(unblocked, "control-bulk").start
+        // Un hueco 10 min después del control: el formado (30 min) ya no cabe.
+        let gapEnd = control.adding(minutes: 8 * 60)
+        let (request, _, _) = try wheatYeastRequest(extra: [Span(start: control.adding(minutes: 10), end: gapEnd)])
+        let plan = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
+
+        let bulk = try step(plan, "bulk")
+        #expect(try step(plan, "shape").start == gapEnd)
+        #expect(try step(plan, "control-bulk").start == gapEnd)
+        #expect(end(bulk) == gapEnd)
+        #expect(bulk.minutes > (try #require(bulk.idealMinutes)))
+    }
+
+    @Test("centeno: un horno que no cabe antes de un hueco retrasa el control del molde y alarga la espera")
+    func ryeControlWaitsWithBake() throws {
+        let (free, options, start) = try ryeRequest()
+        let unblocked = try #require(PlanBuilder.build(free, options: options, start: start, resume: nil))
+        let control = try step(unblocked, "control-moldProof").start
+        // Meter dos piezas y hornear 70 min no cabe antes del hueco.
+        let gapEnd = control.adding(minutes: 6 * 60)
+        let (request, _, _) = try ryeRequest(extra: [Span(start: control.adding(minutes: 30), end: gapEnd)])
+        let plan = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
+
+        let proof = try step(plan, "moldProof")
+        #expect(try step(plan, "bake-1").start == gapEnd)
+        #expect(try step(plan, "control-moldProof").start == gapEnd)
+        #expect(end(proof) == gapEnd)
+        #expect(proof.minutes > (try #require(proof.idealMinutes)))
+    }
+
+    @Test("la fermentación final no recibe otras 2 h a la temperatura de la masa")
+    func freshMixWindowFromMix() throws {
+        // Casa a 22 °C y masa a 25 °C: las 2 h desde la mezcla calientan el bloque, no la fermentación final.
+        let plan = try #require(try wheatPlan(home: steadyHome))
+        #expect(try #require(try step(plan, "bulk").meanCelsius) > 22)
+        #expect(try step(plan, "proof").meanCelsius == 22)
+    }
+
+    @Test("un plan de más de 72 h tampoco pone manos en el sueño del tercer día")
+    func gapsBeyondThreeDays() throws {
+        let start = try at("2026-12-04", 18)
+        let sleep = Gap(weekdays: everyDay, start: TimeOfDay(hour: 23, minute: 30), end: TimeOfDay(hour: 7, minute: 30))
+        // Dos refrescos de una masa madre lenta, 14 h en la nevera y 18 piezas con una olla: el
+        // horneado empieza el lunes a las 7:30 y llega a la noche del lunes, pasadas las 72 h.
+        let slow = StarterState(id: "trigo", kind: .wheatStarter, grams: 50, hydration: 1, lastRefreshed: "2026-11-25", factor: 1.5)
+        let request = request(try recipe("wheat"), ferment: .wheatStarter, pieces: 18, earliest: start, gaps: [sleep],
+                              starters: [slow])
+        let options = starterOptions(ratio: 0.15, inoculum: 0.1, proofPlace: .fridge, fridgeProofMinutes: 14 * 60)
+        let result = PlanBuilder.attempt(request, options: options, start: start, resume: nil)
+        let plan = try #require(try? result.get(), "\(String(describing: failure(result)))")
+        #expect(plan.ready - start > 72 * 60, "\(plan.ready - start) min")
+        // La última pieza se hornea tras el sueño del lunes al martes.
+        #expect(try step(plan, "bake-18").start.localDate == "2026-12-08")
+
+        let spans = blockedSpans([sleep], extra: [], from: start, to: start.adding(minutes: 7 * 24 * 60), utcOffset: { _ in 3600 })
+        for step in plan.steps where step.kind != .wait {
+            let presence = Span(start: step.start, end: step.start.adding(minutes: max(step.attendedMinutes, 1)))
+            #expect(!spans.contains { $0.overlaps(presence) }, "\(step.id) cae en un hueco")
+        }
+    }
+
+    @Test("ResumePoint: con la pieza ya en el horno, lo siguiente espera a que salga")
+    func resumeDuringOven() throws {
+        let full = try #require(try wheatPlan(home: steadyHome))
+        let bakeIndex = try #require(full.steps.firstIndex { $0.id == "bake-1" })
+        let oven = try step(full, "oven-1")
+        let point = ResumePoint(done: Array(full.steps[...bakeIndex]), at: oven.start.adding(minutes: 20),
+                                remainingFraction: 1, factorOverride: [:])
+        let resumed = try #require(try wheatPlan(home: steadyHome, resume: point))
+
+        #expect(try step(resumed, "oven-1") == oven)
+        #expect(try step(resumed, "bake-2").start == end(oven).adding(minutes: 10))
+        #expect(resumed.ready == full.ready)
     }
 
     @Test("un plan se guarda y se lee en JSON sin perder nada")

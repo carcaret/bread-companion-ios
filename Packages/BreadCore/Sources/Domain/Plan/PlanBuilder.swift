@@ -4,8 +4,18 @@ public enum PlanBuilder {
     /// `nil` si es imposible: gramos negativos, una fermentación que pasa de 48 h (o con entrada
     /// inválida), masa madre insuficiente, o unas opciones que la receta no admite.
     public static func build(_ request: PlanRequest, options: PlanOptions, start: Instant, resume: ResumePoint?) -> Plan? {
-        guard let builder = try? Builder(request, options: options, start: start, resume: resume) else { return nil }
-        return try? builder.run()
+        try? attempt(request, options: options, start: start, resume: resume).get()
+    }
+
+    /// Como `build`, pero dice por qué no hay plan.
+    static func attempt(_ request: PlanRequest, options: PlanOptions, start: Instant, resume: ResumePoint?) -> Result<Plan, PlanFailure> {
+        do {
+            return .success(try Builder(request, options: options, start: start, resume: resume).run())
+        } catch let failure as PlanFailure {
+            return .failure(failure)
+        } catch {
+            return .failure(.invalidOptions)
+        }
     }
 }
 
@@ -31,6 +41,8 @@ private final class Builder {
     var timeline: Timeline
     /// La mezcla no puede empezar antes (escaldado).
     var mixNotBefore: Instant?
+    /// Cuándo se mezcló la masa final y a qué temperatura quedó.
+    var mixedAt: Instant?
     var doughCelsius: Double?
     var scalded = false
 
@@ -48,7 +60,7 @@ private final class Builder {
             switch template {
             case .scald: try scald()
             case .mix(let minutes):
-                try prepareFerment()
+                try prepareFermentInTime()
                 try mix(minutes: minutes)
             case .rest(let minutes):
                 try timeline.wait("rest", action: .rest, place: .ambient, fermentation: nil, minutes: minutes)
@@ -64,14 +76,14 @@ private final class Builder {
                 try timeline.wait("cool", action: .cool, place: .ambient, fermentation: nil, minutes: minutes)
             }
         }
-        guard let doughCelsius, scalded == (recipe.scald != nil) else { throw Impossible() }
-        return Plan(options: options, steps: timeline.steps, doughCelsius: doughCelsius)
+        guard let doughCelsius, scalded == (recipe.scald != nil) else { throw PlanFailure.invalidOptions }
+        return Plan(options: options, steps: timeline.finish(), doughCelsius: doughCelsius)
     }
 
     // MARK: - Pasos
 
     private func scald() throws {
-        guard let scald = recipe.scald else { throw Impossible() }
+        guard let scald = recipe.scald else { throw PlanFailure.invalidOptions }
         let flour = scald.flourShare * formula.totalFlour
         let minutes = PlannedStep.mixingMinutes
         let step = try timeline.hands("scald", attended: minutes) { start in
@@ -83,7 +95,31 @@ private final class Builder {
         scalded = true
     }
 
-    private func prepareFerment() throws {
+    /// Los refrescos o el fermento de víspera. Con escaldado, la cadena de refrescos se retrasa
+    /// para que el pico del último caiga lo más cerca posible de cuando ya se puede mezclar: se
+    /// simula una vez, se desplaza el inicio lo que sobra y se repite una vez más por si la
+    /// temperatura de la nueva hora cambia la duración.
+    private func prepareFermentInTime() throws {
+        guard let target = mixNotBefore, case .starter = formula.preparation else {
+            try prepareFerment(into: &timeline, notBefore: nil)
+            return
+        }
+        let earliest = timeline.cursor
+        var notBefore: Instant?
+        for _ in 0..<2 {
+            var trial = timeline
+            try prepareFerment(into: &trial, notBefore: notBefore)
+            guard let peak = trial.openWaitEnd else { break }
+            let shift = target - peak
+            if shift == 0 { break }
+            let candidate = (notBefore ?? earliest).adding(minutes: shift)
+            notBefore = candidate.secondsSinceEpoch > earliest.secondsSinceEpoch ? candidate : nil
+            if notBefore == nil { break }
+        }
+        try prepareFerment(into: &timeline, notBefore: notBefore)
+    }
+
+    private func prepareFerment(into timeline: inout Timeline, notBefore: Instant?) throws {
         switch formula.preparation {
         case .starter(let jar, let refreshes):
             let process = FermentationProcess.refresh(jar.kind)
@@ -91,7 +127,7 @@ private final class Builder {
             for (index, refresh) in refreshes.enumerated() {
                 let number = index + 1
                 let id = "refresh-\(number)"
-                try timeline.mixAndWait(id) { start in
+                try timeline.mixAndWait(id, notBefore: index == 0 ? notBefore : nil) { start in
                     let ambient = request.home.celsius(at: start, place: .ambient)
                     let water = WaterTemperature.forDough(
                         target: target, flour: (refresh.flour, ambient),
@@ -110,7 +146,7 @@ private final class Builder {
                         mixCelsius: water.reachedDough, factor: factor(process), coldStartDays: refresh.coldStartDays)
                     return (step, fermentation)
                 }
-                try controlIfDefined(after: "refresh", controlled: id)
+                try controlIfDefined(after: "refresh", controlled: id, into: &timeline)
             }
         case .preferment(let flour, let water, let yeast):
             let process = FermentationProcess.yeastPreferment
@@ -132,7 +168,7 @@ private final class Builder {
                     mixCelsius: temperature.reachedDough, factor: factor(process), coldStartDays: nil)
                 return (step, fermentation)
             }
-            try controlIfDefined(after: "preferment", controlled: "preferment")
+            try controlIfDefined(after: "preferment", controlled: "preferment", into: &timeline)
         case .yeast:
             break
         }
@@ -144,12 +180,14 @@ private final class Builder {
             PlannedStep(id: "mix", action: .mix, kind: .hands, start: start, minutes: minutes,
                         ingredients: ingredients, waterCelsius: doughWater(at: start).celsius)
         }
+        mixedAt = step.start
         doughCelsius = doughWater(at: step.start).reachedDough
     }
 
     private func bulk(folds: Int, every: Int) throws {
         let process = FermentationProcess.bulk(request.ferment)
-        let bulk = try timeline.wait("bulk", action: .bulk, place: options.bulkPlace, fermentation: try doughFermentation(process, place: options.bulkPlace))
+        let bulk = try timeline.wait("bulk", action: .bulk, place: options.bulkPlace,
+                                     fermentation: try doughFermentation(process, place: options.bulkPlace), mixedAt: mixedAt)
         var previous = bulk.start
         for number in stride(from: 1, through: folds, by: 1) {
             let id = "fold-\(number)"
@@ -159,20 +197,20 @@ private final class Builder {
             previous = fold.start
             timeline.extendOpenWait(to: fold.start.adding(minutes: fold.minutes + Self.restAfterLastFold))
         }
-        try controlIfDefined(after: "bulk", controlled: "bulk")
+        try controlIfDefined(after: "bulk", controlled: "bulk", into: &timeline)
     }
 
     private func proof(id: String, action: StepAction) throws {
         let process: FermentationProcess = action == .moldProof ? .moldProof(request.ferment) : .finalProof(request.ferment)
         var fermentation = try doughFermentation(process, place: options.proofPlace)
         if options.proofPlace == .fridge {
-            guard let hours = recipe.rules.fridgeProofHours else { throw Impossible() }
+            guard let hours = recipe.rules.fridgeProofHours else { throw PlanFailure.invalidOptions }
             let minutes = options.fridgeProofMinutes ?? Int((hours.lowerBound * 60).rounded(.up))
-            guard (hours.lowerBound * 60...hours.upperBound * 60).contains(Double(minutes)) else { throw Impossible() }
+            guard (hours.lowerBound * 60...hours.upperBound * 60).contains(Double(minutes)) else { throw PlanFailure.invalidOptions }
             fermentation.fixedMinutes = minutes
         }
-        try timeline.wait(id, action: action, place: options.proofPlace, fermentation: fermentation)
-        try controlIfDefined(after: id, controlled: id)
+        try timeline.wait(id, action: action, place: options.proofPlace, fermentation: fermentation, mixedAt: mixedAt)
+        try controlIfDefined(after: id, controlled: id, into: &timeline)
     }
 
     /// Las piezas van al horno por tandas de tantas como ollas (o moldes); entre tandas se
@@ -183,7 +221,7 @@ private final class Builder {
         case .pot: capacity = request.equipment.pots
         case .mold: capacity = request.equipment.molds.count
         }
-        guard capacity > 0, minutes > 0 else { throw Impossible() }
+        guard capacity > 0, minutes > 0 else { throw PlanFailure.invalidOptions }
 
         var notBefore: Instant?
         var first = 1
@@ -191,20 +229,24 @@ private final class Builder {
             let batch = first...Swift.min(request.pieces, first + capacity - 1)
             // Hay que estar desde que se mete la primera pieza hasta que sale el pan.
             let attended = Self.loadOvenMinutes * batch.count + minutes
+            var loaded = timeline.cursor
             for piece in batch {
                 let id = "bake-\(piece)"
                 let origin: Place = piece <= capacity ? options.proofPlace : .fridge
-                try timeline.hands(
+                let bake = try timeline.hands(
                     id, attended: piece == first ? attended : Self.loadOvenMinutes, inclusiveEnd: piece == first,
                     notBefore: piece == first ? notBefore : nil
                 ) { start in
                     PlannedStep(id: id, action: .bake(piece: piece), kind: .hands, start: start, minutes: Self.loadOvenMinutes, place: origin)
                 }
+                loaded = bake.start.adding(minutes: bake.minutes)
             }
-            var ovenEnd = timeline.cursor
+            // Los hornos empiezan al acabar de meter la tanda, aunque al reanudar el reloj esté ya
+            // a mitad de horno: lo siguiente espera a que salga el pan.
+            var ovenEnd = loaded
             for piece in batch {
                 let id = "oven-\(piece)"
-                let oven = try timeline.atCursor(id) { start in
+                let oven = try timeline.fixed(id, start: loaded) { start in
                     PlannedStep(id: id, action: .bake(piece: piece), kind: .oven, start: start, minutes: minutes, ovenCelsius: ovenCelsius)
                 }
                 let end = oven.start.adding(minutes: oven.minutes)
@@ -214,19 +256,19 @@ private final class Builder {
             notBefore = ovenEnd.adding(minutes: Self.reheatMinutes)
             first = batch.upperBound + 1
         }
-        try controlIfDefined(after: "bake", controlled: "oven-\(request.pieces)")
+        try controlIfDefined(after: "bake", controlled: "oven-\(request.pieces)", into: &timeline)
     }
 
     // MARK: - Ayudas
 
-    private func controlIfDefined(after key: String, controlled id: String) throws {
+    private func controlIfDefined(after key: String, controlled id: String, into timeline: inout Timeline) throws {
         guard let point = recipe.controls.first(where: { $0.after == key }) else { return }
         try timeline.control(of: id, signals: point.signals)
     }
 
     /// Una fermentación de la masa final (bloque, fermentación final o en molde).
     private func doughFermentation(_ process: FermentationProcess, place: Place) throws -> Fermentation {
-        guard let doughCelsius else { throw Impossible() }
+        guard let doughCelsius else { throw PlanFailure.invalidOptions }
         return Fermentation(
             process: process, inoculum: options.fermentRatio, hydration: recipe.hydration, place: place,
             mixCelsius: doughCelsius, factor: factor(process), coldStartDays: nil,

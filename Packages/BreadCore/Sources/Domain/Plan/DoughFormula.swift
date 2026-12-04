@@ -28,7 +28,7 @@ struct DoughFormula {
         let ratio = options.fermentRatio
         guard request.pieces > 0, request.pieceWeight > 0, ratio.isFinite, ratio > 0,
               recipe.ferments.contains(where: { $0.kind == request.ferment })
-        else { throw Impossible() }
+        else { throw PlanFailure.invalidOptions }
 
         // piezas × peso = F × (1 + hidratación + sal + extras)
         let extras = recipe.extras.reduce(0) { $0 + $1.ratio }
@@ -40,13 +40,13 @@ struct DoughFormula {
         switch request.ferment {
         case .wheatStarter, .ryeStarter:
             guard let jar = request.starters.first(where: { $0.kind == request.ferment }),
-                  let inoculum = options.lastRefreshInoculum
-            else { throw Impossible() }
+                  let inoculum = options.lastRefreshInoculum, inoculum.isFinite, inoculum > 0
+            else { throw PlanFailure.invalidOptions }
             let levain = ratio * flour
             guard let refreshes = StarterRefreshes.plan(
                 jar: jar, daysInFridge: jar.lastRefreshed.days(until: start.localDate), levain: levain, lastInoculum: inoculum),
                 let last = refreshes.last
-            else { throw Impossible() }
+            else { throw PlanFailure.notEnoughStarter }
             parts.append(last.result.portion(levain))
             head.append(Ingredient(name: "Masa madre", grams: levain))
             preparation = .starter(jar: jar, refreshes: refreshes)
@@ -76,7 +76,7 @@ struct DoughFormula {
         // Las partes no pueden traer más harina ni más agua que la masa entera.
         let partsFlour = parts.reduce(0) { $0 + $1.flour }
         let partsWater = parts.reduce(0) { $0 + $1.water }
-        guard partsFlour <= flour, partsWater <= flour * recipe.hydration else { throw Impossible() }
+        guard partsFlour <= flour, partsWater <= flour * recipe.hydration else { throw PlanFailure.negativeGrams }
 
         let dough = FinalDough.solve(totalFlour: flour, hydration: recipe.hydration, saltRatio: recipe.saltRatio, parts: parts)
         totalFlour = flour
