@@ -25,6 +25,8 @@ public final class NewPlanModel {
 
     private let app: AppModel
     private let clock: any Clock
+    /// La última hora de listo: «Listo a las» vuelve a ella tras pasar por «Empiezo a las».
+    private var lastReadyBy: Instant?
     /// Con qué se calculó `result`: si el borrador o los datos cambian, «Empezar» vuelve a calcular.
     private var computed: Computed?
 
@@ -49,6 +51,79 @@ public final class NewPlanModel {
     }
 
     public var recipes: [Recipe] { app.recipes }
+
+    /// Las masas madre que hay (para decir cuánta tienes de cada una).
+    public var starters: [StarterState] { app.data.starters }
+
+    /// Los huecos de los ajustes: la pantalla los enseña, sin cambiarlos.
+    public var gaps: [NamedGap] { app.data.settings.gaps }
+
+    /// La petición con que se calculó el resultado (para la barra de tiempo y la cabecera del plan).
+    public var planRequest: PlanRequest? { computed?.request }
+
+    /// «Empezar» se puede tocar: hay un plan o, si no encaja, el más cercano; no falta la masa
+    /// madre, no hay otra horneada en curso y los datos se leyeron.
+    public var canBegin: Bool {
+        guard app.loadError == nil, app.data.activeBake == nil, missingStarter == nil else { return false }
+        return chosenPlan() != nil
+    }
+
+    /// «Listo a las» (`true`) o «Empiezo a las». Al pasar a «Empiezo a las», se empieza desde
+    /// «puedo empezar desde»; al volver, a la hora de listo que había.
+    public var isReadyBy: Bool {
+        get {
+            if case .readyBy = draft.anchor { true } else { false }
+        }
+        set {
+            switch (draft.anchor, newValue) {
+            case (.readyBy(let ready), false):
+                lastReadyBy = ready
+                draft.anchor = .startAt(draft.earliestStart)
+            case (.startAt(let start), true):
+                draft.anchor = .readyBy(lastReadyBy ?? start)
+            default: break
+            }
+        }
+    }
+
+    /// Una hora elegida en la pantalla (segundos desde 1970), al minuto y con la diferencia con UTC
+    /// de su día.
+    public func instant(secondsSinceEpoch: Int) -> Instant {
+        let seconds = secondsSinceEpoch - ((secondsSinceEpoch % 60) + 60) % 60
+        let guess = Instant(secondsSinceEpoch: seconds, utcOffsetSeconds: clock.now().utcOffsetSeconds)
+        let offsets = clock.utcOffsets(from: guess.localDate.adding(days: -1), days: 3)
+        let first = Instant(secondsSinceEpoch: seconds, utcOffsetSeconds: offsets.seconds(on: guess.localDate))
+        return Instant(secondsSinceEpoch: seconds, utcOffsetSeconds: offsets.seconds(on: first.localDate))
+    }
+
+    /// «Añadir un hueco solo para este plan»: de `extraGapMinutes`, `extraGapLeadMinutes` después
+    /// de «puedo empezar desde» (luego se cambian su inicio y su fin).
+    public func addExtraGap() {
+        let start = draft.earliestStart.adding(minutes: Self.extraGapLeadMinutes)
+        draft.extraBlocked.append(Span(start: start, end: start.adding(minutes: Self.extraGapMinutes)))
+    }
+
+    /// El inicio de un hueco solo para este plan: el hueco entero se mueve, con lo que dura.
+    public func setExtraGap(at index: Int, start: Instant) {
+        guard draft.extraBlocked.indices.contains(index) else { return }
+        let span = draft.extraBlocked[index]
+        draft.extraBlocked[index] = Span(start: start, end: start.adding(minutes: span.end - span.start))
+    }
+
+    /// El fin de un hueco solo para este plan; como poco, un minuto después del inicio.
+    public func setExtraGap(at index: Int, end: Instant) {
+        guard draft.extraBlocked.indices.contains(index) else { return }
+        let span = draft.extraBlocked[index]
+        draft.extraBlocked[index] = Span(start: span.start, end: end > span.start ? end : span.start.adding(minutes: 1))
+    }
+
+    public func removeExtraGap(at index: Int) {
+        guard draft.extraBlocked.indices.contains(index) else { return }
+        draft.extraBlocked.remove(at: index)
+    }
+
+    static let extraGapLeadMinutes = 60
+    static let extraGapMinutes = 120
 
     /// Los fermentos que admite la receta del borrador.
     public var ferments: [FermentKind] {

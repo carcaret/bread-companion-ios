@@ -18,13 +18,3 @@ struct EmptyToday: View {
         }
     }
 }
-
-/// «Nuevo plan», por ahora un marcador: la pantalla llega en la tarea siguiente del plan.
-struct NewPlanPlaceholder: View {
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView(TodayText.newPlan, systemImage: "hammer", description: Text("En construcción"))
-                .navigationTitle(TodayText.newPlan)
-        }
-    }
-}

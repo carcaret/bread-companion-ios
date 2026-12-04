@@ -31,7 +31,7 @@ struct RootView: View {
         TabView {
             Tab(TabText.today, systemImage: "oven") {
                 NavigationStack {
-                    TodayScreen(model: root.today, app: root.model, guide: root.guide, isPresenting: $isTodayPresenting)
+                    TodayScreen(model: root.today, app: root.model, guide: root.guide, newPlan: root.newPlan, isPresenting: $isTodayPresenting)
                         .navigationTitle(TabText.today)
                 }
             }

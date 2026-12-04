@@ -26,4 +26,22 @@ enum AccessibilityID {
     static let finishNote = "finish-note"
     static let finishSave = "finish-save"
     static let saveErrorOK = "save-error-ok"
+
+    // Nuevo plan
+    static let newPlanCancel = "new-plan-cancel"
+    /// Una receta de «¿Qué pan?» (`Recipe.id`).
+    static func newPlanRecipe(_ id: String) -> String { "new-plan-recipe-\(id)" }
+    /// Un fermento (`FermentKind.rawValue`).
+    static func newPlanFerment(_ kind: String) -> String { "new-plan-ferment-\(kind)" }
+    static let newPlanMissingStarter = "new-plan-missing-starter"
+    /// «Siguiente» (del pan, `bread`, y del fermento, `ferment`) y «Hacer el plan» (`when`): uno por
+    /// paso, porque los de debajo en la pila siguen ahí.
+    static func newPlanNext(_ stage: String) -> String { "new-plan-next-\(stage)" }
+    static let newPlanAddGap = "new-plan-add-gap"
+    static let newPlanNoFit = "new-plan-no-fit"
+    static let newPlanTimeline = "new-plan-timeline"
+    /// Una fila de la lista corta del plan (el id del paso con manos).
+    static func newPlanHand(_ stepID: String) -> String { newPlanHandPrefix + stepID }
+    static let newPlanHandPrefix = "new-plan-hand-"
+    static let newPlanBegin = "new-plan-begin"
 }

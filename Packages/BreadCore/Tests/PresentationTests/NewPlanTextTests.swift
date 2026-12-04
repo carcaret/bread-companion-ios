@@ -1,0 +1,77 @@
+@testable import Domain
+import Presentation
+import RecipeCatalog
+import Testing
+
+@Suite("Textos de «Nuevo plan»")
+struct NewPlanTextTests {
+    private func recipe(_ id: String) throws -> Recipe {
+        try #require(try RecipeCatalog.all().first { $0.id == id })
+    }
+
+    @Test("cada receta con su agua y su recipiente")
+    func recipeLine() throws {
+        #expect(NewPlanText.recipeLine(try recipe("wheat")) == "65 % de agua · olla")
+        #expect(NewPlanText.recipeLine(try recipe("rye")).hasSuffix(" · molde de 20 cm"))
+    }
+
+    @Test("el nombre de cada fermento")
+    func fermentName() {
+        #expect(NewPlanText.fermentName(.wheatStarter) == "Masa madre de trigo")
+        #expect(NewPlanText.fermentName(.ryeStarter) == "Masa madre de centeno")
+        #expect(NewPlanText.fermentName(.yeastPreferment) == "Fermento de víspera (levadura)")
+        #expect(NewPlanText.fermentName(.freshYeast) == "Levadura fresca")
+        #expect(NewPlanText.fermentName(.dryYeast) == "Levadura seca")
+    }
+
+    @Test("una masa madre dice cuánta tienes; si no hay, que no tienes; la levadura no dice nada")
+    func fermentDetail() {
+        let wheat = StarterState(id: "trigo", kind: .wheatStarter, grams: 15.4, hydration: 1, lastRefreshed: "2026-09-23", factor: 1)
+        #expect(NewPlanText.fermentDetail(.wheatStarter, starters: [wheat]) == "Tienes 15 g en la nevera")
+        #expect(NewPlanText.fermentDetail(.ryeStarter, starters: [wheat]) == "No tienes")
+        #expect(NewPlanText.fermentDetail(.freshYeast, starters: [wheat]) == nil)
+    }
+
+    @Test("gramos y grados redondeados")
+    func amounts() {
+        #expect(NewPlanText.grams(1960.4) == "1.960 g")
+        #expect(NewPlanText.celsius(20.6) == "21 °C")
+    }
+
+    @Test("la cabecera del plan: el pan, cuánto y cuándo está listo")
+    func subtitle() throws {
+        let plan = makePlan([makeStep("cool", .cool, .wait, start: friday(13, 0, plusDays: 1), minutes: 45)])
+        #expect(NewPlanText.subtitle(try request(), plan: plan) == "Pan de trigo · 2 × 960 g · listo sáb 13:45")
+    }
+
+    @Test("los pasos con manos, con día y hora; los pliegues seguidos, en una fila")
+    func handRows() {
+        let plan = makePlan([
+            makeStep("refresh-1", .refresh(1), start: friday(11, 45), minutes: 600),
+            makeStep("mix", .mix, start: friday(8, 0, plusDays: 1), minutes: 20),
+            makeStep("bulk", .bulk, .wait, start: friday(8, 20, plusDays: 1), minutes: 180),
+            makeStep("fold-1", .fold(1), start: friday(8, 30, plusDays: 1), minutes: 5),
+            makeStep("fold-2", .fold(2), start: friday(9, 0, plusDays: 1), minutes: 5),
+            makeStep("fold-3", .fold(3), start: friday(9, 30, plusDays: 1), minutes: 5),
+            makeStep("control-bulk", .control("bulk"), .control, start: friday(11, 0, plusDays: 1), minutes: 0),
+            makeStep("shape", .shape, start: friday(11, 15, plusDays: 1), minutes: 30),
+        ])
+        #expect(NewPlanText.handRows(plan) == [
+            NewPlanText.HandRow(id: "refresh-1", time: "Vie 11:45", title: "Refrescar la masa madre"),
+            NewPlanText.HandRow(id: "mix", time: "Sáb 08:00", title: "Amasar"),
+            NewPlanText.HandRow(id: "fold-1", time: "Sáb 08:30–09:30", title: "3 pliegues"),
+            NewPlanText.HandRow(id: "shape", time: "Sáb 11:15", title: "Formar"),
+        ])
+    }
+
+    @Test("un pliegue suelto se queda con su título")
+    func singleFold() {
+        let plan = makePlan([makeStep("fold-1", .fold(1), start: friday(8, 30), minutes: 5)])
+        #expect(NewPlanText.handRows(plan) == [NewPlanText.HandRow(id: "fold-1", time: "Vie 08:30", title: "Pliegue 1")])
+    }
+
+    @Test("un hueco solo para este plan: «vie 23:00 → sáb 01:00»")
+    func extraGap() {
+        #expect(NewPlanText.span(Span(start: friday(23, 0), end: friday(1, 0, plusDays: 1))) == "vie 23:00 → sáb 01:00")
+    }
+}

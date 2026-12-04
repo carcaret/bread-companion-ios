@@ -265,4 +265,94 @@ struct NewPlanModelTests {
         #expect(app.data.activeBake == nil)
         #expect(await store.storage.saves == 0)
     }
+
+    // MARK: - Lo que enseña la pantalla (Task 8)
+
+    @Test("enseña las masas madre y los huecos de los ajustes; la petición, la del último cálculo")
+    func screenData() async throws {
+        let data = try october3()
+        let (model, _) = try await model(data)
+        #expect(model.starters == data.starters)
+        #expect(model.gaps == data.settings.gaps)
+        #expect(model.planRequest == nil)
+        model.compute()
+        #expect(model.planRequest?.recipe.id == "wheat")
+        #expect(model.planRequest?.earliestStart == (try at("2026-10-02", 11, 30)))
+    }
+
+    @Test("«Listo a las» / «Empiezo a las»: al cambiar, empieza desde «puedo empezar desde» y vuelve a la hora de listo que había")
+    func anchorMode() async throws {
+        let (model, _) = try await model(try october3())
+        #expect(model.isReadyBy)
+        let ready = try at("2026-10-03", 16)
+        model.draft.anchor = .readyBy(ready)
+        model.isReadyBy = false
+        #expect(model.draft.anchor == .startAt(try at("2026-10-02", 11, 30)))
+        #expect(!model.isReadyBy)
+        model.isReadyBy = true
+        #expect(model.draft.anchor == .readyBy(ready))
+    }
+
+    @Test("una hora del selector pasa a instante con la diferencia con UTC de ese día, al minuto")
+    func instantFromPicker() async throws {
+        let (model, _) = try await model(try october3())
+        let saturday = try at("2026-10-03", 9, 15)
+        #expect(model.instant(secondsSinceEpoch: saturday.secondsSinceEpoch + 42) == saturday)
+    }
+
+    @Test("«Añadir un hueco solo para este plan»: de 2 h, una hora después de «puedo empezar desde»")
+    func addExtraGap() async throws {
+        let (model, _) = try await model(try october3())
+        model.addExtraGap()
+        #expect(model.draft.extraBlocked == [Span(start: try at("2026-10-02", 12, 30), end: try at("2026-10-02", 14, 30))])
+    }
+
+    @Test("un hueco solo para este plan: el inicio lo mueve entero, el fin no queda antes del inicio, y se quita")
+    func editExtraGap() async throws {
+        let (model, _) = try await model(try october3())
+        model.addExtraGap()
+        model.setExtraGap(at: 0, start: try at("2026-10-02", 16))
+        #expect(model.draft.extraBlocked == [Span(start: try at("2026-10-02", 16), end: try at("2026-10-02", 18))])
+        model.setExtraGap(at: 0, end: try at("2026-10-02", 19, 30))
+        #expect(model.draft.extraBlocked == [Span(start: try at("2026-10-02", 16), end: try at("2026-10-02", 19, 30))])
+        model.setExtraGap(at: 0, end: try at("2026-10-02", 15))
+        #expect(model.draft.extraBlocked == [Span(start: try at("2026-10-02", 16), end: try at("2026-10-02", 16, 1))])
+        model.setExtraGap(at: 3, start: try at("2026-10-02", 10))
+        model.removeExtraGap(at: 0)
+        #expect(model.draft.extraBlocked.isEmpty)
+    }
+
+    @Test("«Empezar» solo con un plan o con el más cercano; sin masa madre, no")
+    func canBegin() async throws {
+        let (model, _) = try await model(try october3(starters: false))
+        #expect(!model.canBegin)
+        model.compute()
+        #expect(!model.canBegin)
+        model.draft.ferment = .freshYeast
+        model.compute()
+        #expect(model.canBegin)
+    }
+
+    @Test("el primer arranque (los tests de interfaz, «-sin-datos»): con levadura fresca hay plan; con fermento de víspera no llega")
+    func firstRunAtNight() async throws {
+        // Como la demo: vie 2 oct a las 22:55.
+        let store = InMemoryBreadDataStore()
+        try await store.save(.initial)
+        let clock = FixedClock(now: try at("2026-10-02", 22, 55), offsets: UTCOffsets(fixed: offset))
+        let app = AppModel(store: store, clock: clock, reminders: nil, recipes: try RecipeCatalog.all(), guide: [])
+        await app.start()
+        let model = NewPlanModel(app: app, clock: clock)
+        model.draft.ferment = .freshYeast
+        model.compute()
+        guard case .plan = try #require(model.result) else {
+            Issue.record("se esperaba un plan: \(String(describing: model.result))")
+            return
+        }
+        model.draft.ferment = .yeastPreferment
+        model.compute()
+        guard case .noFit(_, .some) = try #require(model.result) else {
+            Issue.record("se esperaba noFit con el más cercano: \(String(describing: model.result))")
+            return
+        }
+    }
 }

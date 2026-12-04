@@ -10,12 +10,16 @@ struct TodayScreen: View {
     /// Para el aviso de guardado dentro de las hojas.
     let app: AppModel
     let guide: GuideModel
+    /// Un «Nuevo plan» nuevo cada vez que se abre (`CompositionRoot.newPlan`).
+    let newPlan: @MainActor () -> NewPlanModel
     /// Si hay una hoja abierta, para que la raíz no enseñe a la vez el aviso de guardado.
     @Binding var isPresenting: Bool
     @State private var expanded: Set<String> = []
     @State private var sheet: TodaySheet?
     /// La entrada de la guía abierta desde un paso («Ver en la guía»).
     @State private var guideEntryID: String?
+    /// El de la hoja de «Nuevo plan» abierta.
+    @State private var newPlanModel: NewPlanModel?
     /// Cada «Copiar» cuenta: el aviso «Copiado» dura 2 s desde el último.
     @State private var copies = 0
     @State private var showsCopied = false
@@ -30,7 +34,10 @@ struct TodayScreen: View {
             if model.bake != nil {
                 content
             } else {
-                EmptyToday { sheet = .newPlan }
+                EmptyToday {
+                    newPlanModel = newPlan()
+                    sheet = .newPlan
+                }
             }
         }
         .background(Color(uiColor: .systemGroupedBackground))
@@ -225,7 +232,9 @@ struct TodayScreen: View {
                 close()
             }, cancel: { self.sheet = nil })
         case .newPlan:
-            NewPlanPlaceholder()
+            if let newPlanModel {
+                NewPlanFlow(model: newPlanModel) { self.sheet = nil }
+            }
         }
     }
 }
