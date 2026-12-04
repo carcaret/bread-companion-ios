@@ -59,16 +59,19 @@ struct PlannerTests {
 
     private struct NoPlan: Error {}
 
-    // En la conversación real del 3 de octubre no se llegó a las 14:00: se amasó a las 9:00 y el
-    // primer pan se cortó hacia las 15:00–16:00. Por eso el plan se pide para las 16:00, y con las
-    // 14:00 lo que toca es `noFit` (test siguiente).
-    @Test("3 oct (casa 24 °C de día y 20 °C de noche, listo sáb 16:00): el plan elegido usa 15–20 % de masa madre y ninguna espera se alarga más de un 25 %")
+    // El 3 de octubre real se pasó: 26 % de masa madre con el bloque en el horno con luz (diseño,
+    // §7.5). Además no se llegó a las 14:00: se amasó a las 9:00 y el primer pan se cortó hacia las
+    // 15:00–16:00. Por eso el plan se pide para las 16:00 y lo que se exige es que no repita lo que
+    // se pasó; con las 14:00 lo que toca es `noFit` (test siguiente).
+    @Test("3 oct (casa 24 °C de día y 20 °C de noche, listo sáb 16:00): no elige el plan que se pasó: fermento ≤ 25 %, bloque a temperatura ambiente, masa ≤ 26 °C y ninguna espera alargada más de un 25 %")
     func october3Plan() throws {
         let ready = try at("2026-10-03", 16)
         let request = try october3(anchor: .readyBy(ready))
         let plan = try chosen(Planner.plan(request))
 
-        #expect((0.15 - 1e-9...0.2 + 1e-9).contains(plan.options.fermentRatio), "fermento \(plan.options.fermentRatio)")
+        #expect(plan.options.fermentRatio <= 0.25 + 1e-9, "fermento \(plan.options.fermentRatio)")
+        #expect(plan.options.bulkPlace == .ambient)
+        #expect(plan.doughCelsius <= 26, "masa a \(plan.doughCelsius) °C")
         for step in plan.steps {
             guard let ideal = step.idealMinutes else { continue }
             #expect(Double(step.minutes) <= Double(ideal) * 1.25, "\(step.id): \(step.minutes) min frente a \(ideal)")
