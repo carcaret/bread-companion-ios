@@ -82,6 +82,22 @@ struct ClaudeTextTests {
         #expect(try !text(0.96).contains("referencia"))
     }
 
+    @Test("una espera en marcha sale como «En curso», con su hora de fin, y no como el paso actual")
+    func runningWait() throws {
+        var bake = try startedBake()
+        let wait = try #require(bake.plan.steps.first { $0.kind == .wait })
+        for step in bake.plan.steps where step.kind == .hands || step.kind == .control {
+            if step.start <= wait.start { bake.done[step.id] = step.start }
+        }
+        let now = wait.start.adding(minutes: 1)
+        let text = ClaudeText.plan(bake, now: now)
+        let end = TimeText.hourMinute(wait.start.adding(minutes: wait.minutes))
+        #expect(text.contains("En curso: \(StepText.title(wait, in: bake.plan)), hasta las \(end)"))
+        let lines = text.split(separator: "\n").map(String.init)
+        let current = try #require(lines.firstIndex { $0.hasPrefix("Ahora (") })
+        #expect(!lines[current + 1].contains(StepText.title(wait, in: bake.plan) + ":"))
+    }
+
     @Test("con todo hecho, ahora dice que no queda nada")
     func allDone() throws {
         var bake = try startedBake()

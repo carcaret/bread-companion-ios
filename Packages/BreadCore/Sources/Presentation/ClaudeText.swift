@@ -19,26 +19,36 @@ public enum ClaudeText {
         }
 
         let steps = bake.plan.steps
-        let done = steps.filter { bake.done[$0.id] != nil && $0.kind != .control }
+        let states = steps.map { StepState.of($0, in: bake, now: now) }
+        let done = zip(steps, states).compactMap { step, state -> String? in
+            guard step.kind != .control, case .done(let time?) = state else { return nil }
+            return stepLine(step, in: bake.plan, at: time)
+        }
         if !done.isEmpty {
             lines.append("")
             lines.append("Hecho:")
-            lines.append(contentsOf: done.map { stepLine($0, in: bake.plan, at: bake.done[$0.id] ?? $0.start) })
+            lines.append(contentsOf: done)
         }
 
-        let open = steps.filter { bake.done[$0.id] == nil && !isPassedWait($0, now: now) }
         lines.append("")
-        if let current = open.first {
+        let running = zip(steps, states).filter { $0.1 == .running }.map(\.0)
+        let pending = zip(steps, states).filter { $0.1 == .pending }.map(\.0)
+        if let current = StepState.current(in: bake, now: now) {
             lines.append("Ahora (\(day(now)) \(TimeText.hourMinute(now))):")
             lines.append(stepLine(current, in: bake.plan, at: current.start))
-            let pending = open.dropFirst()
-            if !pending.isEmpty {
-                lines.append("")
-                lines.append("Pendiente:")
-                lines.append(contentsOf: pending.map { stepLine($0, in: bake.plan, at: $0.start) })
-            }
-        } else {
+        } else if running.isEmpty, pending.isEmpty {
             lines.append("Ahora: no queda nada por hacer.")
+        } else {
+            lines.append("Ahora (\(day(now)) \(TimeText.hourMinute(now))): nada con las manos.")
+        }
+        for step in running {
+            let end = step.start.adding(minutes: step.minutes)
+            lines.append("En curso: \(StepText.title(step, in: bake.plan)), hasta las \(TimeText.hourMinute(end))")
+        }
+        if !pending.isEmpty {
+            lines.append("")
+            lines.append("Pendiente:")
+            lines.append(contentsOf: pending.map { stepLine($0, in: bake.plan, at: $0.start) })
         }
 
         if !bake.controls.isEmpty {
@@ -125,11 +135,6 @@ public enum ClaudeText {
     private static func controlLine(_ record: ControlRecord, in plan: Plan) -> String {
         let title = plan.steps.first { $0.id == record.stepID }.map { StepText.title($0, in: plan) } ?? "Comprobar"
         return "\(TimeText.hourMinute(record.at)) · \(title) · \(ControlText.answerLabel(record.answer))"
-    }
-
-    /// Una espera que ya terminó y nadie marca: no es ni lo de ahora ni lo pendiente.
-    private static func isPassedWait(_ step: PlannedStep, now: Instant) -> Bool {
-        step.kind == .wait && step.start.adding(minutes: step.minutes) <= now
     }
 
     // MARK: - Números
