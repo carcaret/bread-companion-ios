@@ -20,11 +20,15 @@ struct CompositionRoot {
     /// iPhone, con sus cambios de hora; en la demo, la diferencia fija de su reloj.
     let timeZone: TimeZone
     private let clock: any Clock
+    /// El delegado que enseña los avisos con la app abierta; se guarda aquí porque el centro de
+    /// notificaciones no lo retiene. En la demo no hay avisos.
+    private let reminderPresenter: ForegroundReminderPresenter?
 
     init(demo: DemoEnvironment = DemoEnvironment()) {
         let recipes = Self.bundled("las recetas", RecipeCatalog.all)
         let clock: any Clock = demo.isDemo ? demo.clock : SystemClock(timeZone: .autoupdatingCurrent)
         self.clock = clock
+        reminderPresenter = demo.isDemo ? nil : ForegroundReminderPresenter()
         timeZone = demo.isDemo ? TimeZone(secondsFromGMT: DemoData.now.utcOffsetSeconds) ?? .autoupdatingCurrent : .autoupdatingCurrent
         model = AppModel(
             store: demo.isDemo ? demo.store(recipes: recipes) : Self.store(),
