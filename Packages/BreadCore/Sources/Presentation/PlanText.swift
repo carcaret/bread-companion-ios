@@ -11,14 +11,26 @@ public enum PlanText {
     public static let lateThresholdMinutes = 10
 
     /// Qué decir cuando ningún plan encaja: una frase por conflicto, sin repetir, en el orden dado.
-    /// `closest` es el plan más cercano (da la hora a la que quedaría listo); `request`, lo que se pidió.
+    /// Si llega tarde, eso va primero y no se dice que habría que empezar antes (con la hora de
+    /// listo ya basta). Sin conflictos, que no hay plan posible. `closest` es el plan más cercano
+    /// (da la hora a la que quedaría listo); `request`, lo que se pidió.
     public static func noFit(_ conflicts: [Conflict], closest: Plan?, request: PlanRequest) -> String {
+        let isLate = conflicts.contains { if case .lateBy = $0 { true } else { false } }
+        let ordered = isLate
+            ? conflicts.filter { if case .lateBy = $0 { true } else { false } }
+                + conflicts.filter { if case .lateBy = $0 { false } else { $0 != .startsBeforeEarliest } }
+            : conflicts
         var sentences: [String] = []
-        for conflict in conflicts {
+        for conflict in ordered {
             let sentence = sentence(conflict, closest: closest, request: request)
             if !sentences.contains(sentence) { sentences.append(sentence) }
         }
-        return sentences.joined(separator: " ")
+        return sentences.isEmpty ? "No hay ningún plan posible con estos datos." : sentences.joined(separator: " ")
+    }
+
+    /// Falta la masa madre de ese tipo: «No tienes masa madre de trigo. Añádela en Masas madre.»
+    public static func missingStarter(_ kind: FermentKind) -> String {
+        "No tienes masa madre de \(kind == .ryeStarter ? "centeno" : "trigo"). Añádela en Masas madre."
     }
 
     /// «Listo sáb 15:55».

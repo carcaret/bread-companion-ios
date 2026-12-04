@@ -38,12 +38,28 @@ struct PlanTextTests {
         #expect(PlanText.noFit([.lateBy(minutes: 60)], closest: nil, request: start) == "No llega a la hora.")
     }
 
-    @Test("varios conflictos se juntan, sin repetir, y ninguno no dice nada")
+    @Test("varios conflictos se juntan, sin repetir; sin ninguno, que no hay plan posible")
     func severalConflicts() throws {
         let req = try request()
         let text = PlanText.noFit([.handsInGap(stepID: "a"), .handsInGap(stepID: "b"), .invalidInput], closest: nil, request: req)
         #expect(text == "Un paso cae en un momento en que no puedes. Revisa los datos del plan.")
-        #expect(PlanText.noFit([], closest: nil, request: req).isEmpty)
+        #expect(PlanText.noFit([], closest: nil, request: req) == "No hay ningún plan posible con estos datos.")
+    }
+
+    @Test("si llega tarde, eso va primero y no se dice que habría que empezar antes (la hora de listo ya basta)")
+    func lateFirst() throws {
+        let req = try request()
+        let closest = makePlan([makeStep("cool", .cool, .wait, start: friday(15, 0, plusDays: 1), minutes: 30)])
+        let text = PlanText.noFit([.startsBeforeEarliest, .handsInGap(stepID: "mix"), .lateBy(minutes: 90)], closest: closest, request: req)
+        #expect(text == "No llega a la hora: estaría listo el sábado 3 oct a las 15:30. Un paso cae en un momento en que no puedes.")
+        #expect(PlanText.noFit([.startsBeforeEarliest, .handsInGap(stepID: "mix")], closest: closest, request: req)
+                == "Habría que empezar antes de las 11:30 del viernes 2 oct. Un paso cae en un momento en que no puedes.")
+    }
+
+    @Test("sin masa madre de ese tipo: cuál falta y dónde añadirla")
+    func missingStarter() {
+        #expect(PlanText.missingStarter(.wheatStarter) == "No tienes masa madre de trigo. Añádela en Masas madre.")
+        #expect(PlanText.missingStarter(.ryeStarter) == "No tienes masa madre de centeno. Añádela en Masas madre.")
     }
 
     @Test("a tiempo o con retraso respecto a la hora de listo con que empezó")

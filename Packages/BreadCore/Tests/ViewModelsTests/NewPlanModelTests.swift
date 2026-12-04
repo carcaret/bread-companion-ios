@@ -144,8 +144,9 @@ struct NewPlanModelTests {
             return
         }
         let plan = try #require(closest)
-        // El más cercano empieza a las 11:30 y aun así llega tarde: el mensaje dice las dos cosas.
-        #expect(message.contains("No llega a la hora: estaría listo el sábado 3 oct a las \(TimeText.hourMinute(plan.ready))."), "\(message)")
+        // El más cercano empieza a las 11:30 y aun así llega tarde: basta con la hora de listo.
+        #expect(message.hasPrefix("No llega a la hora: estaría listo el sábado 3 oct a las \(TimeText.hourMinute(plan.ready))."), "\(message)")
+        #expect(!message.contains("Habría que empezar antes"), "\(message)")
         #expect(plan.ready > (try at("2026-10-03", 14)))
     }
 
@@ -193,6 +194,20 @@ struct NewPlanModelTests {
             Issue.record("se esperaba un plan")
             return
         }
+    }
+
+    @Test("con una horneada en curso, «Empezar» no hace nada")
+    func beginWithActiveBake() async throws {
+        let store = InMemoryBreadDataStore()
+        var data = try october3()
+        let active = try #require(BreadDataStoreContract.sample.activeBake)
+        data.start(active)
+        let (model, app) = try await model(data, store: store)
+        model.draft.anchor = .readyBy(try at("2026-10-03", 16))
+        let saves = await store.storage.saves
+        #expect(await model.begin() == false)
+        #expect(app.data.activeBake == active)
+        #expect(await store.storage.saves == saves)
     }
 
     @Test("con el fichero ilegible no se puede empezar (Review Focus 1)")

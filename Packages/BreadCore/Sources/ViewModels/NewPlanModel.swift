@@ -59,8 +59,7 @@ public final class NewPlanModel {
     public var missingStarter: String? {
         let ferment = draft.ferment
         guard ferment.isStarter, !app.data.starters.contains(where: { $0.kind == ferment }) else { return nil }
-        let name = ferment == .ryeStarter ? "centeno" : "trigo"
-        return "No tienes masa madre de \(name). Añádela en Masas madre."
+        return PlanText.missingStarter(ferment)
     }
 
     /// Elige el pan: cambian el fermento, las piezas y el peso por pieza (`PlanDraft.choose`).
@@ -111,10 +110,11 @@ public final class NewPlanModel {
         }
     }
 
-    /// «Empezar»: crea la horneada con el plan (o con el más cercano) y la guarda. `false` si falta
-    /// la masa madre, no hay ningún plan o los datos no se pudieron leer.
+    /// «Empezar»: crea la horneada con el plan (o con el más cercano) y la guarda. `false` (y no
+    /// toca nada) si ya hay una horneada en curso, falta la masa madre, no hay ningún plan o los
+    /// datos no se pudieron leer.
     public func begin() async -> Bool {
-        guard app.loadError == nil, missingStarter == nil else { return false }
+        guard app.loadError == nil, app.data.activeBake == nil, missingStarter == nil else { return false }
         if computed?.draft != draft || computed?.data != app.data { compute() }
         guard let request = computed?.request else { return false }
         let plan: Plan
