@@ -53,7 +53,9 @@ public struct Span: Codable, Sendable, Equatable {
 /// La hora local de cada día se convierte a `Instant` con el `utcOffset` de ese día; el final de
 /// un hueco que cruza la medianoche usa el offset del día siguiente, así que la noche del cambio
 /// de hora sigue siendo 23:30–7:30 en hora local.
-func blockedSpans(
+///
+/// Pública para que las pantallas dibujen los huecos del plan; solo lee.
+public func blockedSpans(
     _ gaps: [Gap],
     extra: [Span],
     from: Instant,

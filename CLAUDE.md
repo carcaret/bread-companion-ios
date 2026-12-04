@@ -15,22 +15,55 @@ App nativa de iOS (SwiftUI) para planificar y seguir horneadas de pan, gemela de
 Packages/BreadCore/          paquete Swift, un módulo por capa (las dependencias las impone el compilador)
   Sources/Domain/            modelo y reglas puras (porcentaje del panadero, fermentos, tiempo y
                              temperatura, planificador, aprendizaje); Time/ tiene LocalDate e Instant. No importa Foundation
-  Sources/RecipeCatalog/     las recetas de la primera versión, como JSON en Resources/. Depende de Domain
+  Sources/RecipeCatalog/     las recetas y la guía, como JSON en Resources/. Depende de Domain
+  Sources/Application/       los datos de la app (BreadData, PlanDraft, DemoSeed: los de la demo) y los puertos (Ports/: almacén, reloj, avisos, portapapeles)
+  Sources/Presentation/      los textos de las pantallas, en español
+  Sources/ViewModels/        el estado de cada pantalla (@Observable): AppModel, TodayModel, NewPlanModel…
+  Sources/Adapters/          el fichero JSON y el reloj del sistema (SystemClock)
+  Sources/AppleAdapters/     avisos locales y portapapeles, tras `#if canImport` (en Linux compila vacío)
+  Sources/BreadCoreTesting/  dobles de los puertos y tests de contrato
   Tests/<Módulo>Tests/       Swift Testing
   test.sh                    los tests en Linux (Docker)
+App/                         la app SwiftUI: BreadCompanionApp, CompositionRoot (el único sitio que conoce
+                             los adaptadores), RootView (las pestañas), Demo/ (datos y reloj de la demo), Shared/
+UITests/                     tests de interfaz (XCUITest) y capturas
+project.yml                  el proyecto de Xcode, con XcodeGen (el .xcodeproj y App/Info.plist no se versionan)
+scripts/                     los del CI (copiados de gym) y app_icon.py (el icono provisional)
 docs/superpowers/specs/      el diseño; docs/superpowers/plans/, los planes
 maqueta/                     la maqueta HTML de referencia
 ```
 
 - `Domain` no depende de nada y **no importa Foundation** (ni Apple ni Linux): así sus reglas son puras y los tests corren igual en Linux. Lo que necesite Foundation va en un adaptador.
-- Las capas que faltan (`Application` con los puertos, `ViewModels`, `Presentation`, adaptadores) se añaden como en gym, cada una con las dependencias mínimas; solo las apps conocen los adaptadores concretos.
+- Cada capa con las dependencias mínimas (ver `Package.swift`); solo la app (`CompositionRoot`) conoce los adaptadores concretos. UIKit y UserNotifications, solo en `AppleAdapters`; SwiftUI, solo en `App/`.
 - Sin reloj: el "ahora" y las fechas llegan como parámetro (`Instant`, `LocalDate`), nunca se leen dentro del dominio.
 
 ## Tests
 
 `Packages/BreadCore/test.sh` (Docker, imagen `swift:6.3.3`; admite los argumentos de `swift test`, p. ej. `--filter InstantTests`; el filtro es por nombre de tipo o función, no por el texto del `@Test`). El `swift test` nativo del Mac puede no compilar el manifiesto (`.v26`) con las Command Line Tools, así que el camino fiable es Docker.
 
-En CI (`.github/workflows/build.yml`), en cada PR y en `master`: el job `core-linux` con la misma imagen. Si cambia la versión de Swift, cambiarla en `test.sh` y en `build.yml`.
+### La app
+
+La referencia es el CI de GitHub: la app, `AppleAdapters` y los tests de interfaz se dan por buenos cuando el job `app` está en verde, y **todo tiene que funcionar sin Xcode en el Mac** (nada puede depender de él). Se hace push a la rama de la PR y se espera el resultado (`gh run list --branch <rama> --limit 1` para el id y `gh run watch <id> --exit-status`; si falla, `gh run view <id> --log-failed`). Las capturas: `gh run download <id> -n capturas -D <carpeta>`; el log entero y el `.xcresult` (con el vídeo de los fallos), en el artefacto `diagnostico-app`.
+
+Si el Mac tiene Xcode, se puede usar para iterar más rápido (compilar, pasar los tests de interfaz en el simulador del iPhone Air), siempre con `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` delante de cada comando (`xcodebuild`, `xcrun simctl`), sin cambiar `xcode-select` ni usar `sudo`. Es opcional: cada cambio se sigue verificando en el CI.
+
+### CI
+
+`.github/workflows/build.yml`, en cada PR y en `master`:
+
+- `core-linux`: los tests del paquete con la misma imagen que `test.sh`. Si cambia la versión de Swift, cambiarla en `test.sh` y en `build.yml`.
+- `app` (`macos-26`): XcodeGen (`scripts/ci-xcodegen.sh`), el simulador del iPhone Air, el del usuario (o el primer iPhone si el runner no lo tiene, con un aviso en el log; de la caché si ya está migrado, `scripts/ci-simulator.sh`), `build-for-testing` y `test-without-building` (un test que falla se repite una vez). Sube las capturas de los tests (`capture(app, "nombre")` en `UITests`) como artefacto `capturas`.
+- `release-build`: la app en Release sin firmar, `BreadCompanion.ipa` y su `.sha256`.
+- `publish`: solo en `push` a `master` y con todo lo anterior en verde, la release `latest` («Build N»), que firma e instala el NAS.
+
+### Arranques de demo
+
+Los tests de interfaz arrancan la app con argumentos (`App/Shared/LaunchArgument.swift`, compartido con `UITests`):
+
+- `-demo`: el reloj parado el vie 2 oct 2026 a las 22:55 (+2 h) y datos de ejemplo en una carpeta temporal (`Application/DemoSeed.swift`, con su test en Linux; la app los pide en `App/Demo/DemoData.swift`): masas madre de trigo (15 g, 23 sep) y de centeno (10 g, 29 sep), el pan de trigo para el sáb 3 a las 16:00 en curso, hecho con el planificador y con `refresh-1` marcado, y una horneada en el historial con la nota «Se aplanó al sacarla». Sin avisos del iPhone. Si el test arranca con la variable `PAN_DEMO_COPIADO` (`LaunchEnvironment`), lo que copia «Copiar plan para Claude» va también a ese fichero (`App/Demo/DemoClipboard.swift`): los tests de interfaz no pueden leer el portapapeles (en iOS 26.4 se quedan esperando el permiso de pegar).
+- `-demo -sin-datos`: el primer arranque, sin nada guardado.
+- `-demo -datos-ilegibles`: el fichero de datos estropeado (la pantalla de error).
+- `-demo -guardar-falla`: ningún cambio se guarda (el aviso «No se pudo guardar», que sale también encima de una hoja: `App/Shared/SaveErrorAlert.swift`). Sin test de interfaz: en iOS 26.4 el aviso se ve, pero XCUITest no consigue tocar su «Vale» (pendiente).
 
 ## Reglas
 

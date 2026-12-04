@@ -33,6 +33,9 @@ public struct Bake: Codable, Sendable, Equatable {
     /// Lo que se pidió al planificador; los replanes de la horneada la vuelven a usar.
     public internal(set) var request: PlanRequest
     public internal(set) var plan: Plan
+    /// La hora de listo del plan con que empezó la horneada: no cambia al replanificar; sirve para
+    /// decir si el pan va a tiempo o tarde.
+    public let firstReady: Instant
     /// Cuándo marcó el usuario cada paso (los controles, al responder «Sí» o «Se ha pasado»).
     public internal(set) var done: [String: Instant]
     public internal(set) var controls: [ControlRecord]
@@ -50,11 +53,30 @@ public struct Bake: Codable, Sendable, Equatable {
         self.id = id
         self.request = request
         self.plan = plan
+        firstReady = plan.ready
         done = [:]
         controls = []
         note = nil
         factorOverride = [:]
         overdone = false
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, request, plan, firstReady, done, controls, note, factorOverride, overdone
+    }
+
+    /// Una horneada guardada sin `firstReady` (de antes de añadirlo) usa la hora de listo de su plan.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        request = try container.decode(PlanRequest.self, forKey: .request)
+        plan = try container.decode(Plan.self, forKey: .plan)
+        firstReady = try container.decodeIfPresent(Instant.self, forKey: .firstReady) ?? plan.ready
+        done = try container.decode([String: Instant].self, forKey: .done)
+        controls = try container.decode([ControlRecord].self, forKey: .controls)
+        note = try container.decodeIfPresent(String.self, forKey: .note)
+        factorOverride = try container.decode([FermentationProcess: Double].self, forKey: .factorOverride)
+        overdone = try container.decode(Bool.self, forKey: .overdone)
     }
 }
 

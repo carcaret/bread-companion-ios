@@ -631,4 +631,27 @@ struct BakeEngineTests {
         #expect(decoded == noted)
         #expect(decoded.request.utcOffsets.seconds(on: "2026-10-25") == 3600)
     }
+
+    @Test("la horneada guarda la hora de listo con que empezó y no cambia al replanificar")
+    func firstReadyStaysFixed() throws {
+        let bake = try october3WithFirstRefresh()
+        #expect(bake.firstReady == bake.plan.ready)
+        let first = bake.plan.ready
+        let control = try step(bake.plan, "control-refresh-1")
+        let (after, _) = BakeEngine.answer(bake, stepID: "control-refresh-1", .notYet, at: control.start)
+        #expect(after.plan.ready != first)
+        #expect(after.firstReady == first)
+    }
+
+    @Test("una horneada guardada sin hora de listo inicial usa la del plan al leerla")
+    func firstReadyMissingInJSON() throws {
+        let bake = try october3WithFirstRefresh()
+        let data = try JSONEncoder().encode(bake)
+        var object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(object["firstReady"] != nil)
+        object["firstReady"] = nil
+        let old = try JSONSerialization.data(withJSONObject: object)
+        let decoded = try JSONDecoder().decode(Bake.self, from: old)
+        #expect(decoded.firstReady == bake.plan.ready)
+    }
 }

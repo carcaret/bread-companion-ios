@@ -1,0 +1,1733 @@
+{
+  "data" : {
+    "activeBake" : {
+      "controls" : [
+
+      ],
+      "done" : {
+        "refresh-1" : {
+          "secondsSinceEpoch" : 1790932200,
+          "utcOffsetSeconds" : 7200
+        }
+      },
+      "factorOverride" : [
+
+      ],
+      "firstReady" : {
+        "secondsSinceEpoch" : 1791034800,
+        "utcOffsetSeconds" : 7200
+      },
+      "id" : "1790928000",
+      "overdone" : false,
+      "plan" : {
+        "doughCelsius" : 25,
+        "options" : {
+          "bulkPlace" : "ovenLight",
+          "fermentRatio" : 0.3,
+          "firstRefreshInoculum" : 0.2,
+          "lastRefreshInoculum" : 0.2,
+          "proofPlace" : "ambient",
+          "yeastBoost" : false
+        },
+        "steps" : [
+          {
+            "action" : {
+              "refresh" : {
+                "_0" : 1
+              }
+            },
+            "factor" : 1,
+            "id" : "refresh-1",
+            "idealMinutes" : 660,
+            "ingredients" : [
+              {
+                "grams" : 5,
+                "name" : "Masa madre"
+              },
+              {
+                "grams" : 25,
+                "name" : "Harina"
+              },
+              {
+                "grams" : 25,
+                "name" : "Agua"
+              }
+            ],
+            "kind" : {
+              "hands" : {
+
+              }
+            },
+            "meanCelsius" : 22,
+            "minutes" : 660,
+            "ovenCelsius" : [
+
+            ],
+            "place" : "ambient",
+            "process" : {
+              "refresh" : {
+                "_0" : "wheatStarter"
+              }
+            },
+            "signals" : [
+
+            ],
+            "start" : {
+              "secondsSinceEpoch" : 1790931600,
+              "utcOffsetSeconds" : 7200
+            },
+            "waterCelsius" : 31.901913875598076
+          },
+          {
+            "action" : {
+              "control" : {
+                "_0" : "refresh-1"
+              }
+            },
+            "id" : "control-refresh-1",
+            "ingredients" : [
+
+            ],
+            "kind" : {
+              "control" : {
+
+              }
+            },
+            "minutes" : 0,
+            "ovenCelsius" : [
+
+            ],
+            "signals" : [
+              "Crece 2× o más",
+              "Techo abombado",
+              "Burbujas en el cristal",
+              "Huele a yogur"
+            ],
+            "start" : {
+              "secondsSinceEpoch" : 1790971200,
+              "utcOffsetSeconds" : 7200
+            }
+          },
+          {
+            "action" : {
+              "refresh" : {
+                "_0" : 2
+              }
+            },
+            "factor" : 1,
+            "id" : "refresh-2",
+            "idealMinutes" : 465,
+            "ingredients" : [
+              {
+                "grams" : 33.877789874795866,
+                "name" : "Refresco 1"
+              },
+              {
+                "grams" : 169.38894937397933,
+                "name" : "Harina"
+              },
+              {
+                "grams" : 169.38894937397933,
+                "name" : "Agua"
+              }
+            ],
+            "kind" : {
+              "hands" : {
+
+              }
+            },
+            "meanCelsius" : 20.57894736842105,
+            "minutes" : 570,
+            "ovenCelsius" : [
+
+            ],
+            "place" : "ambient",
+            "process" : {
+              "refresh" : {
+                "_0" : "wheatStarter"
+              }
+            },
+            "signals" : [
+
+            ],
+            "start" : {
+              "secondsSinceEpoch" : 1790971200,
+              "utcOffsetSeconds" : 7200
+            },
+            "waterCelsius" : 30.605263157894733
+          },
+          {
+            "action" : {
+              "control" : {
+                "_0" : "refresh-2"
+              }
+            },
+            "id" : "control-refresh-2",
+            "ingredients" : [
+
+            ],
+            "kind" : {
+              "control" : {
+
+              }
+            },
+            "minutes" : 0,
+            "ovenCelsius" : [
+
+            ],
+            "signals" : [
+              "Crece 2× o más",
+              "Techo abombado",
+              "Burbujas en el cristal",
+              "Huele a yogur"
+            ],
+            "start" : {
+              "secondsSinceEpoch" : 1791005400,
+              "utcOffsetSeconds" : 7200
+            }
+          },
+          {
+            "action" : {
+              "mix" : {
+
+              }
+            },
+            "id" : "mix",
+            "ingredients" : [
+              {
+                "grams" : 344.9101796407186,
+                "name" : "Masa madre"
+              },
+              {
+                "grams" : 977.245508982036,
+                "name" : "Harina"
+              },
+              {
+                "grams" : 574.8502994011976,
+                "name" : "Agua"
+              },
+              {
+                "grams" : 22.994011976047904,
+                "name" : "Sal"
+              }
+            ],
+            "kind" : {
+              "hands" : {
+
+              }
+            },
+            "minutes" : 20,
+            "ovenCelsius" : [
+
+            ],
+            "signals" : [
+
+            ],
+            "start" : {
+              "secondsSinceEpoch" : 1791005400,
+              "utcOffsetSeconds" : 7200
+            },
+            "waterCelsius" : 29.566985645933016
+          },
+          {
+            "action" : {
+              "rest" : {
+
+              }
+            },
+            "id" : "rest",
+            "ingredients" : [
+
+            ],
+            "kind" : {
+              "wait" : {
+
+              }
+            },
+            "minutes" : 25,
+            "ovenCelsius" : [
+
+            ],
+            "place" : "ambient",
+            "signals" : [
+
+            ],
+            "start" : {
+              "secondsSinceEpoch" : 1791006600,
+              "utcOffsetSeconds" : 7200
+            }
+          },
+          {
+            "action" : {
+              "bulk" : {
+
+              }
+            },
+            "factor" : 1,
+            "id" : "bulk",
+            "idealMinutes" : 165,
+            "ingredients" : [
+
+            ],
+            "kind" : {
+              "wait" : {
+
+              }
+            },
+            "meanCelsius" : 26.09090909090909,
+            "minutes" : 165,
+            "ovenCelsius" : [
+
+            ],
+            "place" : "ovenLight",
+            "process" : {
+              "bulk" : {
+                "_0" : "wheatStarter"
+              }
+            },
+            "signals" : [
+
+            ],
+            "start" : {
+              "secondsSinceEpoch" : 1791008100,
+              "utcOffsetSeconds" : 7200
+            }
+          },
+          {
+            "action" : {
+              "fold" : {
+                "_0" : 1
+              }
+            },
+            "id" : "fold-1",
+            "ingredients" : [
+
+            ],
+            "kind" : {
+              "hands" : {
+
+              }
+            },
+            "minutes" : 5,
+            "ovenCelsius" : [
+
+            ],
+            "signals" : [
+
+            ],
+            "start" : {
+              "secondsSinceEpoch" : 1791009900,
+              "utcOffsetSeconds" : 7200
+            }
+          },
+          {
+            "action" : {
+              "fold" : {
+                "_0" : 2
+              }
+            },
+            "id" : "fold-2",
+            "ingredients" : [
+
+            ],
+            "kind" : {
+              "hands" : {
+
+              }
+            },
+            "minutes" : 5,
+            "ovenCelsius" : [
+
+            ],
+            "signals" : [
+
+            ],
+            "start" : {
+              "secondsSinceEpoch" : 1791011700,
+              "utcOffsetSeconds" : 7200
+            }
+          },
+          {
+            "action" : {
+              "fold" : {
+                "_0" : 3
+              }
+            },
+            "id" : "fold-3",
+            "ingredients" : [
+
+            ],
+            "kind" : {
+              "hands" : {
+
+              }
+            },
+            "minutes" : 5,
+            "ovenCelsius" : [
+
+            ],
+            "signals" : [
+
+            ],
+            "start" : {
+              "secondsSinceEpoch" : 1791013500,
+              "utcOffsetSeconds" : 7200
+            }
+          },
+          {
+            "action" : {
+              "fold" : {
+                "_0" : 4
+              }
+            },
+            "id" : "fold-4",
+            "ingredients" : [
+
+            ],
+            "kind" : {
+              "hands" : {
+
+              }
+            },
+            "minutes" : 5,
+            "ovenCelsius" : [
+
+            ],
+            "signals" : [
+
+            ],
+            "start" : {
+              "secondsSinceEpoch" : 1791015300,
+              "utcOffsetSeconds" : 7200
+            }
+          },
+          {
+            "action" : {
+              "control" : {
+                "_0" : "bulk"
+              }
+            },
+            "id" : "control-bulk",
+            "ingredients" : [
+
+            ],
+            "kind" : {
+              "control" : {
+
+              }
+            },
+            "minutes" : 0,
+            "ovenCelsius" : [
+
+            ],
+            "signals" : [
+              "Crece un 50–75 %",
+              "Bordes abombados",
+              "Burbujas",
+              "Tiembla al mover el recipiente"
+            ],
+            "start" : {
+              "secondsSinceEpoch" : 1791018000,
+              "utcOffsetSeconds" : 7200
+            }
+          },
+          {
+            "action" : {
+              "shape" : {
+
+              }
+            },
+            "id" : "shape",
+            "ingredients" : [
+
+            ],
+            "kind" : {
+              "hands" : {
+
+              }
+            },
+            "minutes" : 30,
+            "ovenCelsius" : [
+
+            ],
+            "signals" : [
+
+            ],
+            "start" : {
+              "secondsSinceEpoch" : 1791018000,
+              "utcOffsetSeconds" : 7200
+            }
+          },
+          {
+            "action" : {
+              "proof" : {
+
+              }
+            },
+            "factor" : 1,
+            "id" : "proof",
+            "idealMinutes" : 90,
+            "ingredients" : [
+
+            ],
+            "kind" : {
+              "wait" : {
+
+              }
+            },
+            "meanCelsius" : 21,
+            "minutes" : 90,
+            "ovenCelsius" : [
+
+            ],
+            "place" : "ambient",
+            "process" : {
+              "finalProof" : {
+                "_0" : "wheatStarter"
+              }
+            },
+            "signals" : [
+
+            ],
+            "start" : {
+              "secondsSinceEpoch" : 1791019800,
+              "utcOffsetSeconds" : 7200
+            }
+          },
+          {
+            "action" : {
+              "bake" : {
+                "piece" : 1
+              }
+            },
+            "id" : "bake-1",
+            "ingredients" : [
+
+            ],
+            "kind" : {
+              "hands" : {
+
+              }
+            },
+            "minutes" : 5,
+            "ovenCelsius" : [
+
+            ],
+            "place" : "ambient",
+            "signals" : [
+
+            ],
+            "start" : {
+              "secondsSinceEpoch" : 1791025200,
+              "utcOffsetSeconds" : 7200
+            }
+          },
+          {
+            "action" : {
+              "bake" : {
+                "piece" : 1
+              }
+            },
+            "id" : "oven-1",
+            "ingredients" : [
+
+            ],
+            "kind" : {
+              "oven" : {
+
+              }
+            },
+            "minutes" : 45,
+            "ovenCelsius" : [
+              250,
+              230
+            ],
+            "signals" : [
+
+            ],
+            "start" : {
+              "secondsSinceEpoch" : 1791025500,
+              "utcOffsetSeconds" : 7200
+            }
+          },
+          {
+            "action" : {
+              "bake" : {
+                "piece" : 2
+              }
+            },
+            "id" : "bake-2",
+            "ingredients" : [
+
+            ],
+            "kind" : {
+              "hands" : {
+
+              }
+            },
+            "minutes" : 5,
+            "ovenCelsius" : [
+
+            ],
+            "place" : "fridge",
+            "signals" : [
+
+            ],
+            "start" : {
+              "secondsSinceEpoch" : 1791028800,
+              "utcOffsetSeconds" : 7200
+            }
+          },
+          {
+            "action" : {
+              "bake" : {
+                "piece" : 2
+              }
+            },
+            "id" : "oven-2",
+            "ingredients" : [
+
+            ],
+            "kind" : {
+              "oven" : {
+
+              }
+            },
+            "minutes" : 45,
+            "ovenCelsius" : [
+              250,
+              230
+            ],
+            "signals" : [
+
+            ],
+            "start" : {
+              "secondsSinceEpoch" : 1791029100,
+              "utcOffsetSeconds" : 7200
+            }
+          },
+          {
+            "action" : {
+              "cool" : {
+
+              }
+            },
+            "id" : "cool",
+            "ingredients" : [
+
+            ],
+            "kind" : {
+              "wait" : {
+
+              }
+            },
+            "minutes" : 50,
+            "ovenCelsius" : [
+
+            ],
+            "place" : "ambient",
+            "signals" : [
+
+            ],
+            "start" : {
+              "secondsSinceEpoch" : 1791031800,
+              "utcOffsetSeconds" : 7200
+            }
+          }
+        ]
+      },
+      "request" : {
+        "anchor" : {
+          "readyBy" : {
+            "_0" : {
+              "secondsSinceEpoch" : 1791036000,
+              "utcOffsetSeconds" : 7200
+            }
+          }
+        },
+        "earliestStart" : {
+          "secondsSinceEpoch" : 1790928000,
+          "utcOffsetSeconds" : 7200
+        },
+        "equipment" : {
+          "molds" : [
+            20,
+            20
+          ],
+          "pots" : 1
+        },
+        "extraBlocked" : [
+
+        ],
+        "ferment" : "wheatStarter",
+        "gaps" : [
+          {
+            "end" : {
+              "hour" : 7,
+              "minute" : 30
+            },
+            "start" : {
+              "hour" : 23,
+              "minute" : 30
+            },
+            "weekdays" : [
+              5,
+              4,
+              6,
+              7,
+              1,
+              2,
+              3
+            ]
+          }
+        ],
+        "home" : {
+          "day" : 21,
+          "night" : 19,
+          "ovenLight" : 27
+        },
+        "pieceWeight" : 960,
+        "pieces" : 2,
+        "recipe" : {
+          "controls" : [
+            {
+              "after" : "refresh",
+              "signals" : [
+                "Crece 2× o más",
+                "Techo abombado",
+                "Burbujas en el cristal",
+                "Huele a yogur"
+              ]
+            },
+            {
+              "after" : "bulk",
+              "signals" : [
+                "Crece un 50–75 %",
+                "Bordes abombados",
+                "Burbujas",
+                "Tiembla al mover el recipiente"
+              ]
+            }
+          ],
+          "extras" : [
+
+          ],
+          "ferments" : [
+            {
+              "allowed" : [
+                0.1,
+                0.3
+              ],
+              "hydration" : 1,
+              "kind" : "wheatStarter",
+              "preferred" : [
+                0.15,
+                0.2
+              ]
+            },
+            {
+              "allowed" : [
+                0.642,
+                0.642
+              ],
+              "hydration" : 0.6,
+              "kind" : "yeastPreferment",
+              "preferred" : [
+                0.642,
+                0.642
+              ]
+            },
+            {
+              "allowed" : [
+                0.004,
+                0.02
+              ],
+              "hydration" : 0,
+              "kind" : "freshYeast",
+              "preferred" : [
+                0.004,
+                0.01
+              ]
+            }
+          ],
+          "hydration" : 0.65,
+          "id" : "wheat",
+          "name" : "Pan de trigo",
+          "pieceWeight" : 960,
+          "rules" : {
+            "doughCelsius" : [
+              24,
+              26
+            ],
+            "fridgeProofAbove" : 23,
+            "fridgeProofHours" : [
+              8,
+              14
+            ],
+            "maxWaterCelsius" : 35,
+            "refreshCelsius" : [
+              25,
+              28
+            ]
+          },
+          "saltRatio" : 0.02,
+          "steps" : [
+            {
+              "minutes" : 20,
+              "step" : "mix"
+            },
+            {
+              "minutes" : 25,
+              "step" : "rest"
+            },
+            {
+              "foldEvery" : 30,
+              "folds" : 4,
+              "step" : "bulk"
+            },
+            {
+              "minutes" : 30,
+              "step" : "shape"
+            },
+            {
+              "step" : "proof"
+            },
+            {
+              "minutes" : 45,
+              "ovenCelsius" : [
+                250,
+                230
+              ],
+              "step" : "bake"
+            },
+            {
+              "minutes" : 50,
+              "step" : "cool"
+            }
+          ],
+          "vessel" : {
+            "type" : "pot"
+          }
+        },
+        "starters" : [
+          {
+            "factor" : 1,
+            "grams" : 15,
+            "hydration" : 1,
+            "id" : "trigo",
+            "kind" : "wheatStarter",
+            "lastRefreshed" : "2026-09-23"
+          },
+          {
+            "factor" : 1,
+            "grams" : 10,
+            "hydration" : 1,
+            "id" : "centeno",
+            "kind" : "ryeStarter",
+            "lastRefreshed" : "2026-09-29"
+          }
+        ],
+        "utcOffsets" : {
+          "changes" : [
+            {
+              "from" : "1970-01-01",
+              "seconds" : 7200
+            }
+          ]
+        },
+        "yeastFactor" : 1
+      }
+    },
+    "history" : [
+      {
+        "controls" : [
+          {
+            "answer" : "ready",
+            "at" : {
+              "secondsSinceEpoch" : 1790351100,
+              "utcOffsetSeconds" : 7200
+            },
+            "elapsedMinutes" : 555,
+            "predictedMinutes" : 555,
+            "process" : {
+              "refresh" : {
+                "_0" : "wheatStarter"
+              }
+            },
+            "stepID" : "control-refresh-1"
+          },
+          {
+            "answer" : "ready",
+            "at" : {
+              "secondsSinceEpoch" : 1790369100,
+              "utcOffsetSeconds" : 7200
+            },
+            "elapsedMinutes" : 255,
+            "predictedMinutes" : 255,
+            "process" : {
+              "bulk" : {
+                "_0" : "wheatStarter"
+              }
+            },
+            "stepID" : "control-bulk"
+          }
+        ],
+        "done" : {
+          "bake-1" : {
+            "secondsSinceEpoch" : 1790411100,
+            "utcOffsetSeconds" : 7200
+          },
+          "bake-2" : {
+            "secondsSinceEpoch" : 1790414700,
+            "utcOffsetSeconds" : 7200
+          },
+          "control-bulk" : {
+            "secondsSinceEpoch" : 1790369100,
+            "utcOffsetSeconds" : 7200
+          },
+          "control-refresh-1" : {
+            "secondsSinceEpoch" : 1790351100,
+            "utcOffsetSeconds" : 7200
+          },
+          "fold-1" : {
+            "secondsSinceEpoch" : 1790356200,
+            "utcOffsetSeconds" : 7200
+          },
+          "fold-2" : {
+            "secondsSinceEpoch" : 1790358000,
+            "utcOffsetSeconds" : 7200
+          },
+          "fold-3" : {
+            "secondsSinceEpoch" : 1790359800,
+            "utcOffsetSeconds" : 7200
+          },
+          "fold-4" : {
+            "secondsSinceEpoch" : 1790361600,
+            "utcOffsetSeconds" : 7200
+          },
+          "mix" : {
+            "secondsSinceEpoch" : 1790351700,
+            "utcOffsetSeconds" : 7200
+          },
+          "refresh-1" : {
+            "secondsSinceEpoch" : 1790318400,
+            "utcOffsetSeconds" : 7200
+          },
+          "shape" : {
+            "secondsSinceEpoch" : 1790369700,
+            "utcOffsetSeconds" : 7200
+          }
+        },
+        "factorOverride" : [
+
+        ],
+        "firstReady" : {
+          "secondsSinceEpoch" : 1790420100,
+          "utcOffsetSeconds" : 7200
+        },
+        "id" : "1790316000",
+        "note" : "Se aplanó al sacarla",
+        "overdone" : false,
+        "plan" : {
+          "doughCelsius" : 25,
+          "options" : {
+            "bulkPlace" : "ovenLight",
+            "fermentRatio" : 0.1,
+            "fridgeProofMinutes" : 660,
+            "lastRefreshInoculum" : 0.2,
+            "proofPlace" : "fridge",
+            "yeastBoost" : false
+          },
+          "steps" : [
+            {
+              "action" : {
+                "refresh" : {
+                  "_0" : 1
+                }
+              },
+              "factor" : 1,
+              "id" : "refresh-1",
+              "idealMinutes" : 555,
+              "ingredients" : [
+                {
+                  "grams" : 11.928960261295593,
+                  "name" : "Masa madre"
+                },
+                {
+                  "grams" : 59.644801306477966,
+                  "name" : "Harina"
+                },
+                {
+                  "grams" : 59.644801306477966,
+                  "name" : "Agua"
+                }
+              ],
+              "kind" : {
+                "hands" : {
+
+                }
+              },
+              "meanCelsius" : 22.18918918918919,
+              "minutes" : 555,
+              "ovenCelsius" : [
+
+              ],
+              "place" : "ambient",
+              "process" : {
+                "refresh" : {
+                  "_0" : "wheatStarter"
+                }
+              },
+              "signals" : [
+
+              ],
+              "start" : {
+                "secondsSinceEpoch" : 1790317800,
+                "utcOffsetSeconds" : 7200
+              },
+              "waterCelsius" : 31.90191387559809
+            },
+            {
+              "action" : {
+                "control" : {
+                  "_0" : "refresh-1"
+                }
+              },
+              "id" : "control-refresh-1",
+              "ingredients" : [
+
+              ],
+              "kind" : {
+                "control" : {
+
+                }
+              },
+              "minutes" : 0,
+              "ovenCelsius" : [
+
+              ],
+              "signals" : [
+                "Crece 2× o más",
+                "Techo abombado",
+                "Burbujas en el cristal",
+                "Huele a yogur"
+              ],
+              "start" : {
+                "secondsSinceEpoch" : 1790351100,
+                "utcOffsetSeconds" : 7200
+              }
+            },
+            {
+              "action" : {
+                "mix" : {
+
+                }
+              },
+              "id" : "mix",
+              "ingredients" : [
+                {
+                  "grams" : 114.97005988023953,
+                  "name" : "Masa madre"
+                },
+                {
+                  "grams" : 1092.2155688622754,
+                  "name" : "Harina"
+                },
+                {
+                  "grams" : 689.8203592814372,
+                  "name" : "Agua"
+                },
+                {
+                  "grams" : 22.994011976047904,
+                  "name" : "Sal"
+                }
+              ],
+              "kind" : {
+                "hands" : {
+
+                }
+              },
+              "minutes" : 20,
+              "ovenCelsius" : [
+
+              ],
+              "signals" : [
+
+              ],
+              "start" : {
+                "secondsSinceEpoch" : 1790351100,
+                "utcOffsetSeconds" : 7200
+              },
+              "waterCelsius" : 26.28349282296651
+            },
+            {
+              "action" : {
+                "rest" : {
+
+                }
+              },
+              "id" : "rest",
+              "ingredients" : [
+
+              ],
+              "kind" : {
+                "wait" : {
+
+                }
+              },
+              "minutes" : 25,
+              "ovenCelsius" : [
+
+              ],
+              "place" : "ambient",
+              "signals" : [
+
+              ],
+              "start" : {
+                "secondsSinceEpoch" : 1790352300,
+                "utcOffsetSeconds" : 7200
+              }
+            },
+            {
+              "action" : {
+                "bulk" : {
+
+                }
+              },
+              "factor" : 1,
+              "id" : "bulk",
+              "idealMinutes" : 255,
+              "ingredients" : [
+
+              ],
+              "kind" : {
+                "wait" : {
+
+                }
+              },
+              "meanCelsius" : 26.41176470588235,
+              "minutes" : 255,
+              "ovenCelsius" : [
+
+              ],
+              "place" : "ovenLight",
+              "process" : {
+                "bulk" : {
+                  "_0" : "wheatStarter"
+                }
+              },
+              "signals" : [
+
+              ],
+              "start" : {
+                "secondsSinceEpoch" : 1790353800,
+                "utcOffsetSeconds" : 7200
+              }
+            },
+            {
+              "action" : {
+                "fold" : {
+                  "_0" : 1
+                }
+              },
+              "id" : "fold-1",
+              "ingredients" : [
+
+              ],
+              "kind" : {
+                "hands" : {
+
+                }
+              },
+              "minutes" : 5,
+              "ovenCelsius" : [
+
+              ],
+              "signals" : [
+
+              ],
+              "start" : {
+                "secondsSinceEpoch" : 1790355600,
+                "utcOffsetSeconds" : 7200
+              }
+            },
+            {
+              "action" : {
+                "fold" : {
+                  "_0" : 2
+                }
+              },
+              "id" : "fold-2",
+              "ingredients" : [
+
+              ],
+              "kind" : {
+                "hands" : {
+
+                }
+              },
+              "minutes" : 5,
+              "ovenCelsius" : [
+
+              ],
+              "signals" : [
+
+              ],
+              "start" : {
+                "secondsSinceEpoch" : 1790357400,
+                "utcOffsetSeconds" : 7200
+              }
+            },
+            {
+              "action" : {
+                "fold" : {
+                  "_0" : 3
+                }
+              },
+              "id" : "fold-3",
+              "ingredients" : [
+
+              ],
+              "kind" : {
+                "hands" : {
+
+                }
+              },
+              "minutes" : 5,
+              "ovenCelsius" : [
+
+              ],
+              "signals" : [
+
+              ],
+              "start" : {
+                "secondsSinceEpoch" : 1790359200,
+                "utcOffsetSeconds" : 7200
+              }
+            },
+            {
+              "action" : {
+                "fold" : {
+                  "_0" : 4
+                }
+              },
+              "id" : "fold-4",
+              "ingredients" : [
+
+              ],
+              "kind" : {
+                "hands" : {
+
+                }
+              },
+              "minutes" : 5,
+              "ovenCelsius" : [
+
+              ],
+              "signals" : [
+
+              ],
+              "start" : {
+                "secondsSinceEpoch" : 1790361000,
+                "utcOffsetSeconds" : 7200
+              }
+            },
+            {
+              "action" : {
+                "control" : {
+                  "_0" : "bulk"
+                }
+              },
+              "id" : "control-bulk",
+              "ingredients" : [
+
+              ],
+              "kind" : {
+                "control" : {
+
+                }
+              },
+              "minutes" : 0,
+              "ovenCelsius" : [
+
+              ],
+              "signals" : [
+                "Crece un 50–75 %",
+                "Bordes abombados",
+                "Burbujas",
+                "Tiembla al mover el recipiente"
+              ],
+              "start" : {
+                "secondsSinceEpoch" : 1790369100,
+                "utcOffsetSeconds" : 7200
+              }
+            },
+            {
+              "action" : {
+                "shape" : {
+
+                }
+              },
+              "id" : "shape",
+              "ingredients" : [
+
+              ],
+              "kind" : {
+                "hands" : {
+
+                }
+              },
+              "minutes" : 30,
+              "ovenCelsius" : [
+
+              ],
+              "signals" : [
+
+              ],
+              "start" : {
+                "secondsSinceEpoch" : 1790369100,
+                "utcOffsetSeconds" : 7200
+              }
+            },
+            {
+              "action" : {
+                "proof" : {
+
+                }
+              },
+              "factor" : 1,
+              "id" : "proof",
+              "idealMinutes" : 660,
+              "ingredients" : [
+
+              ],
+              "kind" : {
+                "wait" : {
+
+                }
+              },
+              "meanCelsius" : 4,
+              "minutes" : 660,
+              "ovenCelsius" : [
+
+              ],
+              "place" : "fridge",
+              "process" : {
+                "finalProof" : {
+                  "_0" : "wheatStarter"
+                }
+              },
+              "signals" : [
+
+              ],
+              "start" : {
+                "secondsSinceEpoch" : 1790370900,
+                "utcOffsetSeconds" : 7200
+              }
+            },
+            {
+              "action" : {
+                "bake" : {
+                  "piece" : 1
+                }
+              },
+              "id" : "bake-1",
+              "ingredients" : [
+
+              ],
+              "kind" : {
+                "hands" : {
+
+                }
+              },
+              "minutes" : 5,
+              "ovenCelsius" : [
+
+              ],
+              "place" : "fridge",
+              "signals" : [
+
+              ],
+              "start" : {
+                "secondsSinceEpoch" : 1790410500,
+                "utcOffsetSeconds" : 7200
+              }
+            },
+            {
+              "action" : {
+                "bake" : {
+                  "piece" : 1
+                }
+              },
+              "id" : "oven-1",
+              "ingredients" : [
+
+              ],
+              "kind" : {
+                "oven" : {
+
+                }
+              },
+              "minutes" : 45,
+              "ovenCelsius" : [
+                250,
+                230
+              ],
+              "signals" : [
+
+              ],
+              "start" : {
+                "secondsSinceEpoch" : 1790410800,
+                "utcOffsetSeconds" : 7200
+              }
+            },
+            {
+              "action" : {
+                "bake" : {
+                  "piece" : 2
+                }
+              },
+              "id" : "bake-2",
+              "ingredients" : [
+
+              ],
+              "kind" : {
+                "hands" : {
+
+                }
+              },
+              "minutes" : 5,
+              "ovenCelsius" : [
+
+              ],
+              "place" : "fridge",
+              "signals" : [
+
+              ],
+              "start" : {
+                "secondsSinceEpoch" : 1790414100,
+                "utcOffsetSeconds" : 7200
+              }
+            },
+            {
+              "action" : {
+                "bake" : {
+                  "piece" : 2
+                }
+              },
+              "id" : "oven-2",
+              "ingredients" : [
+
+              ],
+              "kind" : {
+                "oven" : {
+
+                }
+              },
+              "minutes" : 45,
+              "ovenCelsius" : [
+                250,
+                230
+              ],
+              "signals" : [
+
+              ],
+              "start" : {
+                "secondsSinceEpoch" : 1790414400,
+                "utcOffsetSeconds" : 7200
+              }
+            },
+            {
+              "action" : {
+                "cool" : {
+
+                }
+              },
+              "id" : "cool",
+              "ingredients" : [
+
+              ],
+              "kind" : {
+                "wait" : {
+
+                }
+              },
+              "minutes" : 50,
+              "ovenCelsius" : [
+
+              ],
+              "place" : "ambient",
+              "signals" : [
+
+              ],
+              "start" : {
+                "secondsSinceEpoch" : 1790417100,
+                "utcOffsetSeconds" : 7200
+              }
+            }
+          ]
+        },
+        "request" : {
+          "anchor" : {
+            "readyBy" : {
+              "_0" : {
+                "secondsSinceEpoch" : 1790420400,
+                "utcOffsetSeconds" : 7200
+              }
+            }
+          },
+          "earliestStart" : {
+            "secondsSinceEpoch" : 1790316000,
+            "utcOffsetSeconds" : 7200
+          },
+          "equipment" : {
+            "molds" : [
+              20,
+              20
+            ],
+            "pots" : 1
+          },
+          "extraBlocked" : [
+
+          ],
+          "ferment" : "wheatStarter",
+          "gaps" : [
+            {
+              "end" : {
+                "hour" : 7,
+                "minute" : 30
+              },
+              "start" : {
+                "hour" : 23,
+                "minute" : 30
+              },
+              "weekdays" : [
+                5,
+                4,
+                6,
+                7,
+                1,
+                2,
+                3
+              ]
+            }
+          ],
+          "home" : {
+            "day" : 21,
+            "night" : 19,
+            "ovenLight" : 27
+          },
+          "pieceWeight" : 960,
+          "pieces" : 2,
+          "recipe" : {
+            "controls" : [
+              {
+                "after" : "refresh",
+                "signals" : [
+                  "Crece 2× o más",
+                  "Techo abombado",
+                  "Burbujas en el cristal",
+                  "Huele a yogur"
+                ]
+              },
+              {
+                "after" : "bulk",
+                "signals" : [
+                  "Crece un 50–75 %",
+                  "Bordes abombados",
+                  "Burbujas",
+                  "Tiembla al mover el recipiente"
+                ]
+              }
+            ],
+            "extras" : [
+
+            ],
+            "ferments" : [
+              {
+                "allowed" : [
+                  0.1,
+                  0.3
+                ],
+                "hydration" : 1,
+                "kind" : "wheatStarter",
+                "preferred" : [
+                  0.15,
+                  0.2
+                ]
+              },
+              {
+                "allowed" : [
+                  0.642,
+                  0.642
+                ],
+                "hydration" : 0.6,
+                "kind" : "yeastPreferment",
+                "preferred" : [
+                  0.642,
+                  0.642
+                ]
+              },
+              {
+                "allowed" : [
+                  0.004,
+                  0.02
+                ],
+                "hydration" : 0,
+                "kind" : "freshYeast",
+                "preferred" : [
+                  0.004,
+                  0.01
+                ]
+              }
+            ],
+            "hydration" : 0.65,
+            "id" : "wheat",
+            "name" : "Pan de trigo",
+            "pieceWeight" : 960,
+            "rules" : {
+              "doughCelsius" : [
+                24,
+                26
+              ],
+              "fridgeProofAbove" : 23,
+              "fridgeProofHours" : [
+                8,
+                14
+              ],
+              "maxWaterCelsius" : 35,
+              "refreshCelsius" : [
+                25,
+                28
+              ]
+            },
+            "saltRatio" : 0.02,
+            "steps" : [
+              {
+                "minutes" : 20,
+                "step" : "mix"
+              },
+              {
+                "minutes" : 25,
+                "step" : "rest"
+              },
+              {
+                "foldEvery" : 30,
+                "folds" : 4,
+                "step" : "bulk"
+              },
+              {
+                "minutes" : 30,
+                "step" : "shape"
+              },
+              {
+                "step" : "proof"
+              },
+              {
+                "minutes" : 45,
+                "ovenCelsius" : [
+                  250,
+                  230
+                ],
+                "step" : "bake"
+              },
+              {
+                "minutes" : 50,
+                "step" : "cool"
+              }
+            ],
+            "vessel" : {
+              "type" : "pot"
+            }
+          },
+          "starters" : [
+            {
+              "factor" : 1,
+              "grams" : 15,
+              "hydration" : 1,
+              "id" : "trigo",
+              "kind" : "wheatStarter",
+              "lastRefreshed" : "2026-09-23"
+            },
+            {
+              "factor" : 1,
+              "grams" : 10,
+              "hydration" : 1,
+              "id" : "centeno",
+              "kind" : "ryeStarter",
+              "lastRefreshed" : "2026-09-29"
+            }
+          ],
+          "utcOffsets" : {
+            "changes" : [
+              {
+                "from" : "1970-01-01",
+                "seconds" : 7200
+              }
+            ]
+          },
+          "yeastFactor" : 1
+        }
+      }
+    ],
+    "settings" : {
+      "equipment" : {
+        "molds" : [
+          20,
+          20
+        ],
+        "pots" : 1
+      },
+      "gaps" : [
+        {
+          "gap" : {
+            "end" : {
+              "hour" : 7,
+              "minute" : 30
+            },
+            "start" : {
+              "hour" : 23,
+              "minute" : 30
+            },
+            "weekdays" : [
+              5,
+              4,
+              6,
+              7,
+              1,
+              2,
+              3
+            ]
+          },
+          "id" : "sleep",
+          "name" : "Dormir"
+        }
+      ],
+      "home" : {
+        "day" : 21,
+        "night" : 19,
+        "ovenLight" : 27
+      }
+    },
+    "starters" : [
+      {
+        "factor" : 1,
+        "grams" : 15,
+        "hydration" : 1,
+        "id" : "trigo",
+        "kind" : "wheatStarter",
+        "lastRefreshed" : "2026-09-23"
+      },
+      {
+        "factor" : 1,
+        "grams" : 10,
+        "hydration" : 1,
+        "id" : "centeno",
+        "kind" : "ryeStarter",
+        "lastRefreshed" : "2026-09-29"
+      }
+    ],
+    "yeastFactor" : 1
+  },
+  "version" : 1
+}

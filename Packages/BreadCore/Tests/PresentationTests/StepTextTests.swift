@@ -1,0 +1,116 @@
+@testable import Domain
+import Presentation
+import RecipeCatalog
+import Testing
+
+@Suite("Textos de los pasos")
+struct StepTextTests {
+    private func title(_ action: StepAction, _ kind: StepKind = .hands, in plan: Plan? = nil) -> String {
+        let step = makeStep("x", action, kind)
+        return StepText.title(step, in: plan ?? makePlan([step]))
+    }
+
+    @Test("el título de cada paso")
+    func titles() {
+        #expect(title(.refresh(1)) == "Refrescar la masa madre")
+        #expect(title(.refresh(2)) == "Refrescar otra vez")
+        #expect(title(.refresh(3)) == "Refrescar otra vez")
+        #expect(title(.scald) == "Escaldar el centeno")
+        #expect(title(.preferment) == "Preparar el fermento")
+        #expect(title(.mix) == "Amasar")
+        #expect(title(.rest, .wait) == "Reposo")
+        #expect(title(.bulk, .wait) == "Primera fermentación")
+        #expect(title(.fold(1)) == "Pliegue 1")
+        #expect(title(.fold(4)) == "Pliegue 4")
+        #expect(title(.shape) == "Formar")
+        #expect(title(.proof, .wait) == "Fermentación final")
+        #expect(title(.moldProof, .wait) == "Fermentación en el molde")
+        #expect(title(.cool, .wait) == "Enfriar")
+    }
+
+    @Test("meter al horno lleva el número del pan solo si hay más de uno; el horno es «En el horno»")
+    func bakeTitles() throws {
+        let two = ovenPlan(pieces: 2)
+        #expect(StepText.title(try #require(two.steps.first { $0.id == "bake-1" }), in: two) == "Meter al horno el pan 1")
+        #expect(StepText.title(try #require(two.steps.first { $0.id == "bake-2" }), in: two) == "Meter al horno el pan 2")
+        #expect(StepText.title(try #require(two.steps.first { $0.id == "oven-2" }), in: two) == "En el horno")
+        let one = ovenPlan(pieces: 1)
+        #expect(StepText.title(one.steps[0], in: one) == "Meter al horno")
+        #expect(StepText.title(one.steps[1], in: one) == "En el horno")
+    }
+
+    @Test("el título de un control es la pregunta del paso que controla")
+    func controlTitle() {
+        let refresh = makeStep("refresh-1", .refresh(1))
+        let control = makeStep("control-refresh-1", .control("refresh-1"), .control, minutes: 0)
+        #expect(StepText.title(control, in: makePlan([refresh, control])) == "¿Está lista la masa madre?")
+        #expect(StepText.title(control, in: makePlan([control])) == "Comprobar")
+    }
+
+    @Test("las líneas de una mezcla real: ingredientes y agua redondeados")
+    func mixLines() throws {
+        guard case .plan(let plan) = Planner.plan(try request()) else { throw Failure() }
+        let mix = try #require(plan.steps.first { $0.id == "mix" })
+        let lines = StepText.lines(mix)
+        for ingredient in mix.ingredients where ingredient.grams.rounded() > 0 {
+            let name = ingredient.name.prefix(1).lowercased() + ingredient.name.dropFirst()
+            #expect(lines.contains("\(Int(ingredient.grams.rounded())) g de \(name)"), "falta \(ingredient.name) en \(lines)")
+        }
+        let water = try #require(mix.waterCelsius)
+        #expect(lines.contains("Agua a \(Int(water.rounded())) °C"))
+        #expect(lines.allSatisfy { !$0.contains(".") }, "sin decimales: \(lines)")
+        // Los ingredientes van primero y el agua después de ellos.
+        let waterIndex = try #require(lines.firstIndex { $0.hasPrefix("Agua a") })
+        #expect(lines[..<waterIndex].allSatisfy { $0.contains(" g de ") })
+    }
+
+    @Test("un ingrediente con gramos sin redondear")
+    func roundedIngredient() {
+        let step = makeStep("x", .mix, ingredients: [Ingredient(name: "Masa madre", grams: 299.6), Ingredient(name: "Sal", grams: 0.2)])
+        #expect(StepText.lines(step) == ["300 g de masa madre"])
+    }
+
+    @Test("sitio, horno y espera")
+    func placeOvenWait() {
+        let refresh = makeStep("refresh-1", .refresh(1), place: .ambient, water: 29.6, ideal: 195)
+        #expect(StepText.lines(refresh) == ["Agua a 30 °C", "A temperatura ambiente", "Espera: 3 h 15 min"])
+        #expect(StepText.lines(makeStep("b", .bulk, .wait, minutes: 240, place: .fridge)) == ["En la nevera", "Espera: 4 h"])
+        #expect(StepText.lines(makeStep("p", .proof, .wait, place: .ovenLight, ideal: 90))
+                == ["En el horno con la luz encendida", "Espera: 1 h 30 min"])
+        #expect(StepText.lines(makeStep("oven-1", .bake(piece: 1), .oven, minutes: 45, oven: [250, 230])) == ["250 °C → 230 °C"])
+        #expect(StepText.lines(makeStep("oven-1", .bake(piece: 1), .oven, minutes: 45, oven: [240])) == ["240 °C"])
+        #expect(StepText.lines(makeStep("bake-1", .bake(piece: 1), place: .fridge)) == ["Sale de la nevera"])
+        #expect(StepText.lines(makeStep("bake-1", .bake(piece: 1), place: .ambient)).isEmpty)
+        #expect(StepText.lines(makeStep("f", .fold(1))).isEmpty)
+    }
+
+    @Test("cada acción tiene su porqué y el sitio cambia el de las fermentaciones")
+    func why() {
+        let actions: [StepAction] = [.refresh(1), .scald, .preferment, .mix, .rest, .bulk, .fold(2), .shape, .proof, .moldProof,
+                                     .bake(piece: 1), .cool, .control("x")]
+        let texts = actions.map { StepText.why(makeStep("x", $0)) }
+        #expect(texts.allSatisfy { $0 != nil && !$0!.isEmpty })
+        #expect(Set(texts.compactMap { $0 }).count == actions.count, "un porqué distinto por acción")
+        #expect(StepText.why(makeStep("x", .refresh(1))) == "La masa madre necesita comer y templarse para estar en su punto al amasar.")
+        #expect(StepText.why(makeStep("x", .fold(3))) == "Los pliegues dan fuerza a la masa sin amasar más.")
+        #expect(StepText.why(makeStep("x", .bake(piece: 1), .oven)) != StepText.why(makeStep("x", .bake(piece: 1))))
+        let fridge = StepText.why(makeStep("x", .bulk, .wait, place: .fridge))
+        #expect(fridge == "En frío la masa casi no fermenta y luego guarda mejor la forma.")
+        #expect(StepText.why(makeStep("x", .proof, .wait, place: .fridge)) == fridge)
+        let light = StepText.why(makeStep("x", .proof, .wait, place: .ovenLight))
+        #expect(light != fridge && light != StepText.why(makeStep("x", .proof, .wait)))
+        // Un pan que sale de la nevera para el horno no cambia su porqué.
+        #expect(StepText.why(makeStep("x", .bake(piece: 1), place: .fridge)) == StepText.why(makeStep("x", .bake(piece: 1))))
+    }
+
+    @Test("la entrada de la guía, solo donde la hay")
+    func guideEntry() {
+        #expect(StepText.guideEntry(makeStep("x", .refresh(1))) == "masa-madre")
+        #expect(StepText.guideEntry(makeStep("x", .bulk)) == "temperatura-tiempo-fermento")
+        #expect(StepText.guideEntry(makeStep("x", .bake(piece: 1), .oven)) == "horno")
+        #expect(StepText.guideEntry(makeStep("x", .shape)) == nil)
+        #expect(StepText.guideEntry(makeStep("x", .control("a"), .control)) == nil)
+    }
+
+    private struct Failure: Error {}
+}

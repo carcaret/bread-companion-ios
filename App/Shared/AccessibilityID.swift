@@ -1,0 +1,76 @@
+/// Los identificadores de accesibilidad que buscan los tests de interfaz. Los comparten la app y
+/// `UITests` (`project.yml`): cambiar uno aquí cambia los dos lados, y un nombre que ya no existe no
+/// compila.
+enum AccessibilityID {
+    // Los datos no se pueden leer
+    static let dataRetry = "data-retry"
+
+    // Hoy
+    static let todayStatus = "today-status"
+    /// La cabecera de un paso (se toca para desplegarlo); su valor dice en qué punto está.
+    static func todayStep(_ id: String) -> String { "today-step-\(id)" }
+    /// «¿Por qué?» y «Ver en la guía» de un paso desplegado.
+    static func todayWhy(_ id: String) -> String { "today-why-\(id)" }
+    static func todayGuide(_ id: String) -> String { "today-guide-\(id)" }
+    static let todayMarkDone = "today-mark-done"
+    static let todayDue = "today-due"
+    static let todayLook = "today-look"
+    static let todayCopy = "today-copy"
+    static let todayCopied = "today-copied"
+    static let todayFinish = "today-finish"
+    static let todayStartBake = "today-start-bake"
+
+    // Hojas de Hoy
+    /// Una respuesta a un control: «ready», «notYet» u «overdone» (`ControlAnswer.rawValue`).
+    static func controlAnswer(_ answer: String) -> String { "control-answer-\(answer)" }
+    static let changesOK = "changes-ok"
+    static let finishNote = "finish-note"
+    static let finishSave = "finish-save"
+    static let saveErrorOK = "save-error-ok"
+
+    // Nuevo plan
+    static let newPlanCancel = "new-plan-cancel"
+    /// Una receta de «¿Qué pan?» (`Recipe.id`).
+    static func newPlanRecipe(_ id: String) -> String { "new-plan-recipe-\(id)" }
+    /// Un fermento (`FermentKind.rawValue`).
+    static func newPlanFerment(_ kind: String) -> String { "new-plan-ferment-\(kind)" }
+    static let newPlanMissingStarter = "new-plan-missing-starter"
+    /// «Siguiente» (del pan, `bread`, y del fermento, `ferment`) y «Hacer el plan» (`when`): uno por
+    /// paso, porque los de debajo en la pila siguen ahí.
+    static func newPlanNext(_ stage: String) -> String { "new-plan-next-\(stage)" }
+    static let newPlanAddGap = "new-plan-add-gap"
+    /// «Quitar» de un hueco solo para este plan.
+    static let newPlanRemoveGap = "new-plan-remove-gap"
+    static let newPlanNoFit = "new-plan-no-fit"
+    static let newPlanTimeline = "new-plan-timeline"
+    /// Una fila de la lista corta del plan (el id del paso con manos).
+    static func newPlanHand(_ stepID: String) -> String { newPlanHandPrefix + stepID }
+    static let newPlanHandPrefix = "new-plan-hand-"
+    static let newPlanBegin = "new-plan-begin"
+
+    // Masas madre
+    static let startersAdd = "starters-add"
+    /// Una masa madre de la lista (su id).
+    static func starterRow(_ id: String) -> String { "starter-row-\(id)" }
+    /// Un tipo del editor (`FermentKind.rawValue`).
+    static func starterKind(_ kind: String) -> String { "starter-kind-\(kind)" }
+    static let starterGrams = "starter-grams"
+    static let starterSave = "starter-save"
+
+    // Historial
+    /// Una horneada pasada (su id).
+    static func historyRow(_ id: String) -> String { "history-row-\(id)" }
+
+    // Guía
+    /// Una entrada de la guía (su id).
+    static func guideEntry(_ id: String) -> String { "guide-entry-\(id)" }
+
+    // Ajustes
+    static let settingsAddGap = "settings-add-gap"
+    /// Un hueco de la lista (su id).
+    static func gapRow(_ id: String) -> String { "gap-row-\(id)" }
+    static let gapName = "gap-name"
+    /// Un día del editor de huecos (1 = lunes … 7 = domingo).
+    static func gapWeekday(_ weekday: Int) -> String { "gap-weekday-\(weekday)" }
+    static let gapSave = "gap-save"
+}

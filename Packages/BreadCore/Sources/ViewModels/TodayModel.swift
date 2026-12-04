@@ -1,0 +1,222 @@
+import Application
+import Domain
+import Observation
+import Presentation
+
+/// «Hoy»: la horneada en curso con sus pasos. El usuario solo marca «Hecho», responde los controles
+/// y, al final, termina; si una respuesta o un paso marcado tarde cambia el plan, enseña qué ha
+/// cambiado. Y un botón: «Copiar plan para Claude».
+@MainActor
+@Observable
+public final class TodayModel {
+    /// Una fila de la lista: el día (cuando cambia), un hueco en que no se puede (entre dos pasos) o un paso.
+    public enum Row: Equatable, Sendable {
+        case day(String)
+        case gap(String)
+        case step(StepRow)
+    }
+
+    /// En qué punto está un paso (`StepState`, con los controles pendientes aparte).
+    public enum State: Equatable, Sendable {
+        /// Hecho; con la hora real («07:42») si lo marcó el usuario.
+        case done(String?)
+        /// Una espera o el horno, en marcha.
+        case running
+        /// El primer paso con manos o control que falta por hacer.
+        case now
+        case pending
+        /// Un control que falta por hacer y aún no toca.
+        case control
+    }
+
+    /// El botón de la fila: «Hecho» en un paso con manos, las tres respuestas en un control. Solo lo
+    /// tiene el paso de «ahora»; las esperas y el horno, nunca. «Hecho», además, solo desde
+    /// `markDoneLeadMinutes` antes de la hora del paso: un toque sin querer horas antes lo daría por
+    /// hecho sin poder deshacerlo y quitaría su aviso.
+    public enum Action: Equatable, Sendable {
+        case markDone
+        case answer
+    }
+
+    public struct StepRow: Equatable, Sendable, Identifiable {
+        public let id: String
+        /// La hora prevista, «07:30».
+        public let time: String
+        public let title: String
+        /// Las cantidades y detalles del paso; en un control, las señales que mirar.
+        public let lines: [String]
+        public let why: String?
+        /// El id de la entrada de la guía que lo explica.
+        public let guideEntry: String?
+        public let state: State
+        public let action: Action?
+        /// En el paso con manos de ahora que aún no toca (sin «Hecho»), a qué hora toca: «Toca a las 07:30».
+        public let due: String?
+    }
+
+    /// Cuántos minutos antes de su hora sale «Hecho» en el paso con manos de ahora.
+    public static let markDoneLeadMinutes = 30
+
+    /// La cabecera: qué pan, cuánto, cuándo está listo y si va a tiempo.
+    public struct Header: Equatable, Sendable {
+        public let recipe: String
+        public let pieces: String
+        public let ready: String
+        public let status: PlanText.Status
+    }
+
+    /// «Qué ha cambiado»: tras una respuesta o un paso tarde que rehace el plan.
+    public struct ChangeSheet: Equatable, Sendable {
+        public let summary: String
+        public let rows: [ChangeText.Row]
+    }
+
+    /// Lo que ha cambiado la última respuesta o el último paso marcado; `nil` si nada (o tras «Vale»).
+    public private(set) var changes: ChangeSheet?
+
+    private let app: AppModel
+    private let clock: any Clock
+    /// El portapapeles del iPhone; sin él (la demo, los tests de otras pantallas), copiar no hace nada.
+    private let clipboard: (any Clipboard)?
+
+    public init(app: AppModel, clock: any Clock, clipboard: (any Clipboard)?) {
+        self.app = app
+        self.clock = clock
+        self.clipboard = clipboard
+    }
+
+    /// La horneada en curso; `nil` si no hay (la pantalla ofrece empezar una).
+    public var bake: Bake? { app.data.activeBake }
+
+    public var header: Header? {
+        guard let bake else { return nil }
+        return Header(recipe: BakeText.title(bake.request), pieces: BakeText.amount(bake.request), ready: PlanText.readyLine(bake.plan),
+                      status: PlanText.status(bake, now: clock.now()))
+    }
+
+    /// Los pasos del plan en orden, con un día delante cuando cambia el día local y un hueco entre
+    /// dos pasos si un rato en que no se puede empieza entre ellos.
+    public var rows: [Row] {
+        guard let bake else { return [] }
+        let now = clock.now()
+        let steps = bake.plan.steps
+        let gaps = blockedRows(bake)
+        var rows: [Row] = []
+        var day: LocalDate?
+        for (index, step) in steps.enumerated() {
+            if index > 0 {
+                let previous = steps[index - 1].start
+                for gap in gaps where gap.start >= previous && gap.start < step.start {
+                    rows.append(.gap(gap.text))
+                }
+            }
+            if step.start.localDate != day {
+                day = step.start.localDate
+                rows.append(.day(TimeText.dayHeader(step.start.localDate)))
+            }
+            rows.append(.step(row(step, in: bake, now: now)))
+        }
+        return rows
+    }
+
+    /// «Hecho» en un paso con manos. Si se marca tarde y el plan cambia, deja `changes`.
+    public func markDone(_ stepID: String) async {
+        guard let bake else { return }
+        let (next, changes) = BakeEngine.markDone(bake, stepID: stepID, at: clock.now())
+        await apply(next, changes: changes, to: bake)
+    }
+
+    /// La respuesta a un control. Si el plan cambia, deja `changes`.
+    public func answer(_ stepID: String, _ answer: ControlAnswer) async {
+        guard let bake else { return }
+        let (next, changes) = BakeEngine.answer(bake, stepID: stepID, answer, at: clock.now())
+        await apply(next, changes: changes, to: bake)
+    }
+
+    /// «Vale» en «Qué ha cambiado».
+    public func dismissChanges() {
+        changes = nil
+    }
+
+    /// «Copiar plan para Claude».
+    public func copyForClaude() {
+        guard let bake else { return }
+        clipboard?.copy(ClaudeText.plan(bake, now: clock.now()))
+    }
+
+    /// Se puede terminar a partir de la hora de listo o con todos los pasos con manos hechos.
+    public var canFinish: Bool {
+        guard let bake else { return false }
+        return clock.now() >= bake.plan.ready
+            || bake.plan.steps.allSatisfy { $0.kind != .hands || bake.done[$0.id] != nil }
+    }
+
+    /// «Terminar»: la horneada pasa al historial con la nota (sin nota si va vacía) y se aprende de
+    /// ella (`BreadData.finishActiveBake`). Si aún no se puede terminar, no hace nada.
+    public func finish(note: String?) async {
+        guard canFinish else { return }
+        let note = note.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 }
+        changes = nil
+        await app.update { $0.finishActiveBake(note: note) }
+    }
+
+    // MARK: - Privado
+
+    /// Guarda la horneada si ha cambiado y enseña los cambios del plan, si los hay.
+    private func apply(_ next: Bake, changes: [PlanChange], to bake: Bake) async {
+        guard next != bake else { return }
+        await app.update { $0.replaceActive(next) }
+        guard app.data.activeBake == next else { return }
+        self.changes = changes.isEmpty ? nil : ChangeSheet(summary: ChangeText.summary(changes),
+                                                            rows: ChangeText.rows(changes, plan: next.plan))
+    }
+
+    private func row(_ step: PlannedStep, in bake: Bake, now: Instant) -> StepRow {
+        let state: State
+        switch StepState.of(step, in: bake, now: now) {
+        case .done(let time): state = .done(time.map(TimeText.hourMinute))
+        case .running: state = .running
+        case .current: state = .now
+        case .pending: state = step.kind == .control ? .control : .pending
+        }
+        var action: Action?
+        var due: String?
+        if state == .now {
+            if step.kind == .control {
+                action = .answer
+            } else if now >= step.start.adding(minutes: -Self.markDoneLeadMinutes) {
+                action = .markDone
+            } else {
+                due = TodayText.dueAt(TimeText.hourMinute(step.start))
+            }
+        }
+        return StepRow(id: step.id, time: TimeText.hourMinute(step.start), title: StepText.title(step, in: bake.plan),
+                       lines: step.kind == .control ? step.signals : StepText.lines(step), why: StepText.why(step),
+                       guideEntry: StepText.guideEntry(step), state: state, action: action, due: due)
+    }
+
+    /// Un rato en que no se puede durante el plan, con su texto.
+    private struct BlockedRow {
+        let start: Instant
+        let text: String
+    }
+
+    /// Los ratos bloqueados del plan (los huecos y los ratos sueltos de la petición), cada uno con
+    /// el nombre del hueco de los ajustes del que sale; si no sale de ninguno, «No puedes».
+    private func blockedRows(_ bake: Bake) -> [BlockedRow] {
+        let request = bake.request
+        guard let first = bake.plan.steps.first else { return [] }
+        let from = first.start
+        let to = bake.plan.ready
+        let offsets = request.utcOffsets
+        let spans = blockedSpans(request.gaps, extra: request.extraBlocked, from: from, to: to, utcOffset: offsets.seconds(on:))
+        let named: [(spans: [Span], name: String)] = request.gaps.compactMap { gap in
+            guard let name = app.data.settings.gaps.first(where: { $0.gap == gap })?.name else { return nil }
+            return (blockedSpans([gap], extra: [], from: from, to: to, utcOffset: offsets.seconds(on:)), name)
+        }
+        return spans.map { span in
+            let name = named.first { $0.spans.contains { $0.overlaps(span) } }?.name ?? GapText.unnamed
+            return BlockedRow(start: span.start, text: GapText.span(span, name: name))
+        }
+    }
+}

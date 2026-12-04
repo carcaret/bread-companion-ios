@@ -1,0 +1,90 @@
+import Adapters
+import AppleAdapters
+import Application
+import Domain
+import Foundation
+import RecipeCatalog
+import ViewModels
+
+/// Raíz de composición: el único sitio de la app que conoce los adaptadores concretos y los
+/// conecta con los modelos. Las vistas reciben lo que necesitan desde aquí.
+@MainActor
+struct CompositionRoot {
+    let model: AppModel
+    let today: TodayModel
+    let starters: StartersModel
+    let history: HistoryModel
+    let guide: GuideModel
+    let settings: SettingsModel
+    /// La zona de las fechas y horas de las pantallas (los selectores de «Nuevo plan»): la del
+    /// iPhone, con sus cambios de hora; en la demo, la diferencia fija de su reloj.
+    let timeZone: TimeZone
+    private let clock: any Clock
+    /// El delegado que enseña los avisos con la app abierta; se guarda aquí porque el centro de
+    /// notificaciones no lo retiene. En la demo no hay avisos.
+    private let reminderPresenter: ForegroundReminderPresenter?
+
+    init(demo: DemoEnvironment = DemoEnvironment()) {
+        let recipes = Self.bundled("las recetas", RecipeCatalog.all)
+        let clock: any Clock = demo.isDemo ? demo.clock : SystemClock(timeZone: .autoupdatingCurrent)
+        self.clock = clock
+        reminderPresenter = demo.isDemo ? nil : ForegroundReminderPresenter()
+        timeZone = demo.isDemo ? TimeZone(secondsFromGMT: DemoData.now.utcOffsetSeconds) ?? .autoupdatingCurrent : .autoupdatingCurrent
+        model = AppModel(
+            store: demo.isDemo ? demo.store(recipes: recipes) : Self.store(),
+            clock: clock,
+            // En la demo no se programan avisos: no son del usuario, y pedirían permiso.
+            reminders: demo.isDemo ? nil : UserNotificationReminders(),
+            recipes: recipes,
+            guide: Self.bundled("la guía", GuideCatalog.all)
+        )
+        // El portapapeles también en la demo; si un test de interfaz lo pide, lo copiado va además a
+        // un fichero, donde lo mira (`LaunchEnvironment.copiedTextFile`).
+        let clipboard = PasteboardClipboard()
+        today = TodayModel(app: model, clock: clock,
+                           clipboard: demo.copiedTextFile.map { DemoClipboard(system: clipboard, file: $0) } ?? clipboard)
+        starters = StartersModel(app: model)
+        history = HistoryModel(app: model)
+        guide = GuideModel(app: model)
+        settings = SettingsModel(app: model)
+    }
+
+    /// «Nuevo plan», nuevo cada vez que se abre: el borrador por defecto parte de ese momento.
+    func newPlan() -> NewPlanModel {
+        NewPlanModel(app: model, clock: clock)
+    }
+
+    /// El día de hoy en el iPhone (en la demo, el de su reloj).
+    func currentDay() -> LocalDate {
+        clock.now().localDate
+    }
+
+    /// El fichero de Application Support del iPhone. Si no se puede ni saber dónde está, nada de
+    /// guardar en otro sitio en silencio (se perdería al cerrar): la app enseña el error de los datos.
+    private static func store() -> any BreadDataStore {
+        do {
+            return try JSONFileBreadDataStore.applicationSupport()
+        } catch {
+            return UnavailableStore(error: error)
+        }
+    }
+
+    /// Un almacén que no se puede usar: leer y guardar fallan con el error de por qué.
+    private struct UnavailableStore: BreadDataStore {
+        let error: any Error
+
+        func load() async throws -> BreadData? { throw error }
+
+        func save(_ data: BreadData) async throws { throw error }
+    }
+
+    /// Las recetas y la guía van dentro de la app (y sus tests comprueban que se leen): si no se
+    /// pueden leer, la app está mal hecha.
+    private static func bundled<T>(_ what: String, _ load: () throws -> [T]) -> [T] {
+        do {
+            return try load()
+        } catch {
+            preconditionFailure("No se pudo leer \(what) de la app: \(error)")
+        }
+    }
+}
