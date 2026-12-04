@@ -144,6 +144,63 @@ struct SpeedLearningTests {
         #expect(SpeedLearning.learn(from: slow).starters[0].factor > 1.05)
     }
 
+    @Test("la estimación parte del factor con el que se previó el paso, no del actual de la masa madre")
+    func estimateUsesStepFactor() throws {
+        let request = try request()
+        var (bake, bulk, control) = try bakeWithBulk(request)
+        // El bloque se previó con factor 2 (lo aprendido en un replan de la horneada) y fue como se previó.
+        let index = try #require(bake.plan.steps.firstIndex { $0.id == bulk.id })
+        bake.plan.steps[index].factor = 2
+        let predicted = bulk.idealMinutes ?? bulk.minutes
+        bake.controls = [record(control, bulk, .ready, elapsed: predicted, at: try at("2026-10-03", 9))]
+
+        let factor = SpeedLearning.learn(from: bake).starters[0].factor
+        #expect(isClose(factor, SpeedLearning.update(factor: 1, observedOverPredicted: 2), digits: 9))
+    }
+
+    @Test("con masa madre de centeno, un 'todavía no' en el molde sube el factor del tarro de centeno y no el de trigo")
+    func ryeJarLearns() throws {
+        let start = try at("2026-10-02", 8)
+        let rye = StarterState(id: "centeno", kind: .ryeStarter, grams: 100, hydration: 1, lastRefreshed: "2026-10-01", factor: 1)
+        let wheat = StarterState(id: "trigo", kind: .wheatStarter, grams: 50, hydration: 1, lastRefreshed: "2026-10-01", factor: 1)
+        let request = PlanRequest(
+            recipe: try recipe("rye"), ferment: .ryeStarter, pieces: 2, pieceWeight: 1000, anchor: .startAt(start), earliestStart: start,
+            home: Home(day: 22, night: 19, ovenLight: 27), gaps: [], extraBlocked: [], equipment: Equipment(pots: 1, molds: [20, 20]),
+            starters: [wheat, rye], yeastFactor: 1, utcOffsets: UTCOffsets(fixed: offset))
+        let options = PlanOptions(fermentRatio: 0.5, lastRefreshInoculum: 0.2, bulkPlace: .ambient, proofPlace: .ambient, yeastBoost: false)
+        let plan = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
+        let proof = try #require(plan.steps.first { $0.process == .moldProof(.ryeStarter) })
+        let control = try #require(plan.steps.first { $0.action == .control(proof.id) })
+        var bake = Bake(id: "centeno", request: request, plan: plan)
+        bake.controls = [record(control, proof, .notYet, elapsed: proof.idealMinutes ?? proof.minutes, at: try at("2026-10-03", 9))]
+
+        let learned = SpeedLearning.learn(from: bake)
+        #expect(learned.starters[1].factor > 1)
+        #expect(learned.starters[0] == wheat)
+        #expect(learned.yeastFactor == 1)
+    }
+
+    @Test("un control de un refresco de otra masa madre no toca la del plan ni la otra")
+    func otherStarterRefreshIsIgnored() throws {
+        let base = try request()
+        let rye = StarterState(id: "centeno", kind: .ryeStarter, grams: 100, hydration: 1, lastRefreshed: "2026-10-01", factor: 1)
+        let request = PlanRequest(
+            recipe: base.recipe, ferment: base.ferment, pieces: base.pieces, pieceWeight: base.pieceWeight, anchor: base.anchor,
+            earliestStart: base.earliestStart, home: base.home, gaps: base.gaps, extraBlocked: base.extraBlocked,
+            equipment: base.equipment, starters: base.starters + [rye], yeastFactor: base.yeastFactor, utcOffsets: base.utcOffsets)
+        guard case .plan(let plan) = Planner.plan(request) else { throw NoPlan() }
+        let refresh = try #require(plan.steps.first { $0.id == "refresh-1" })
+        let control = try #require(plan.steps.first { $0.action == .control("refresh-1") })
+        var bake = Bake(id: "horneada", request: request, plan: plan)
+        bake.controls = [ControlRecord(stepID: control.id, answer: .notYet, at: try at("2026-10-03", 9), process: .refresh(.ryeStarter),
+                                       predictedMinutes: refresh.idealMinutes ?? refresh.minutes,
+                                       elapsedMinutes: refresh.idealMinutes ?? refresh.minutes)]
+
+        let learned = SpeedLearning.learn(from: bake)
+        #expect(learned.starters.map(\.factor) == request.starters.map(\.factor))
+        #expect(learned.yeastFactor == request.yeastFactor)
+    }
+
     @Test("con levadura fresca, un 'todavía no' en el bloque sube yeastFactor y no toca la masa madre")
     func freshYeastNotYetRaisesYeastFactor() throws {
         let base = try request()
