@@ -18,6 +18,8 @@ public enum Conflict: Sendable, Equatable {
     case fermentationTooLong
     /// El tarro no tiene la masa madre que piden los refrescos con ninguna opción.
     case notEnoughStarter
+    /// Todos los intentos fallan por entrada inválida: un factor, inóculo o hidratación no finitos o ≤ 0.
+    case invalidInput
 }
 
 /// Prueba muchas opciones con `PlanBuilder` y elige un solo plan (diseño, §7.5):
@@ -198,6 +200,9 @@ private struct Search {
     var closest: Candidate?
     var fermentationTooLong = false
     var notEnoughStarter = false
+    /// Algún intento falló por entrada inválida, y alguno por otra cosa.
+    var invalidInput = false
+    var otherFailure = false
 
     init(request: PlanRequest, resume: ResumePoint?, pinned: PlanOptions?, allowYeastBoost: Bool, limits: Planner.Limits) {
         self.request = request
@@ -225,7 +230,8 @@ private struct Search {
         if let best { return .plan(best.plan) }
         if let closest { return .noFit(closest: closest.plan, conflicts: closest.conflicts) }
         if fermentationTooLong { return .noFit(closest: nil, conflicts: [.fermentationTooLong]) }
-        return .noFit(closest: nil, conflicts: notEnoughStarter ? [.notEnoughStarter] : [])
+        if notEnoughStarter { return .noFit(closest: nil, conflicts: [.notEnoughStarter]) }
+        return .noFit(closest: nil, conflicts: invalidInput && !otherFailure ? [.invalidInput] : [])
     }
 
     // MARK: - Opciones
@@ -398,6 +404,7 @@ private struct Search {
         case .failure(let failure):
             if failure == .fermentationTooLong { fermentationTooLong = true }
             if failure == .notEnoughStarter { notEnoughStarter = true }
+            if failure == .invalidInput { invalidInput = true } else { otherFailure = true }
             return nil
         }
     }

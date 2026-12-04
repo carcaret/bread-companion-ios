@@ -386,6 +386,18 @@ struct PlannerTests {
         #expect(fromTenth.options.firstRefreshInoculum == fromHalf.options.firstRefreshInoculum)
     }
 
+    @Test("si todos los intentos fallan por entrada inválida (levadura con factor 0): noFit sin plan y con invalidInput")
+    func everyOptionInvalidInput() throws {
+        let base = try weekend()
+        let request = PlanRequest(
+            recipe: base.recipe, ferment: .freshYeast, pieces: base.pieces, pieceWeight: base.pieceWeight, anchor: base.anchor,
+            earliestStart: base.earliestStart, home: base.home, gaps: base.gaps, extraBlocked: [], equipment: base.equipment,
+            starters: [], yeastFactor: 0, utcOffsets: base.utcOffsets)
+        let (closest, conflicts) = try noFit(Planner.plan(request))
+        #expect(closest == nil)
+        #expect(conflicts == [.invalidInput])
+    }
+
     @Test("si todos los intentos fallan por masa madre insuficiente: noFit sin plan y con notEnoughStarter")
     func everyOptionLacksStarter() throws {
         let (closest, conflicts) = try noFit(Planner.plan(try weekend(grams: 1)))
