@@ -35,7 +35,9 @@ let package = Package(
         .testTarget(name: "RecipeCatalogTests", dependencies: ["RecipeCatalog", "Domain"]),
         .testTarget(name: "ApplicationTests", dependencies: ["Application", "Domain", "RecipeCatalog", "Presentation", "BreadCoreTesting"]),
         .testTarget(name: "PresentationTests", dependencies: ["Presentation", "Domain", "RecipeCatalog"]),
-        .testTarget(name: "AdaptersTests", dependencies: ["Adapters", "Application", "Domain", "BreadCoreTesting"]),
+        // Fixtures/v1/bread-data.json: un fichero real de la versión 1, que siempre se tiene que poder leer.
+        .testTarget(name: "AdaptersTests", dependencies: ["Adapters", "Application", "Domain", "BreadCoreTesting"],
+                    resources: [.copy("Fixtures")]),
         .testTarget(
             name: "ViewModelsTests",
             dependencies: ["ViewModels", "Application", "Presentation", "Domain", "RecipeCatalog", "BreadCoreTesting"]),
