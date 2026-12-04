@@ -8,7 +8,7 @@
 public enum BakeEngine {
     /// Marcar un paso más tarde que esto (o un control más lejos de su hora) mueve su hora.
     static let lateMinutes = 10
-    /// «Sí» más lejos que esto de lo previsto (en fracción) rehace el plan.
+    /// «Sí» con la duración observada más lejos que esto de lo esperado (en fracción) rehace el plan.
     static let readyTolerance = 0.15
     /// «Todavía no»: le falta un 30 % de lo que dura de verdad (va por el 70 %,
     /// `ControlObservation.notYetProgress`).
@@ -35,8 +35,8 @@ public enum BakeEngine {
         guard at.adding(minutes: -step.attendedMinutes) - step.start > lateMinutes else { return (marked, []) }
         // Lo que estaba fermentando sigue: no vuelve a empezar desde `at`.
         let done = doneSteps(marked, through: lastDoneIndex(marked), moving: stepID)
-        let resume = ResumePoint(done: done, at: at, remainingFraction: remainingFraction(of: done, at: at, controls: marked.controls),
-                                 factorOverride: marked.factorOverride)
+        let fraction = remainingFraction(of: done, at: at, controls: marked.controls)
+        let resume = ResumePoint(done: done, at: at, remainingFraction: fraction, factorOverride: marked.factorOverride)
         return replan(marked, resume: resume, boost: [bake.plan.options.yeastBoost])
     }
 
@@ -49,9 +49,8 @@ public enum BakeEngine {
     ///   prueba con levadura de apoyo y, si tampoco, se acepta la hora nueva. En un refresco con
     ///   otro refresco detrás se prueba también a seguir ya (el control queda hecho y el siguiente
     ///   refresco va un 30 % más lento, porque la masa madre está floja, y con inóculo 1 o 0,5: no se
-    ///   diluye) y gana el mejor plan: uno
-    ///   que llega a uno que no; entre dos que llegan, el de menor `Planner.score`; entre dos que no,
-    ///   el que menos se retrasa. En empate, esperar.
+    ///   diluye) y gana el mejor plan: uno que llega a uno que no; entre dos que llegan, el de menor
+    ///   `Planner.score`; entre dos que no, el que menos se retrasa. En empate, esperar.
     /// - «Se ha pasado»: el control queda hecho; estaba lista al 85 % de lo transcurrido (como mucho,
     ///   de lo esperado), y el siguiente paso con agua apunta a una masa 2 °C más fría.
     ///
@@ -92,8 +91,8 @@ public enum BakeEngine {
             return replan(answered, resume: resume, boost: [boost])
         case .notYet:
             // a) Esperar lo que falta.
-            let waiting = resumePoint(answered, through: Swift.max(lastDoneIndex(answered), controlIndex - 1), moving: stepID, at: at,
-                                      remainingFraction: notYetRemaining, factorOverride: learned)
+            let waiting = resumePoint(answered, through: Swift.max(lastDoneIndex(answered), controlIndex - 1), moving: stepID,
+                                      at: at, remainingFraction: notYetRemaining, factorOverride: learned)
             var best = search(answered, resume: waiting, boost: [false, true]).map { (answered, waiting, $0) }
             // b) Seguir ya con el refresco siguiente, más lento.
             if case .refresh = controlled.action,

@@ -107,9 +107,11 @@ public struct UTCOffsets: Codable, Sendable, Equatable {
         self.init([(from: LocalDate(daysSinceEpoch: 0), seconds: seconds)])
     }
 
-    /// La diferencia con UTC de ese día (0 si la lista está vacía).
+    /// La diferencia con UTC de ese día (0 si la lista está vacía). No da por hecho el orden: una
+    /// lista leída de JSON no pasa por `init`.
     public func seconds(on date: LocalDate) -> Int {
-        changes.last { $0.from <= date }?.seconds ?? changes.first?.seconds ?? 0
+        let started = changes.filter { $0.from <= date }.max { $0.from < $1.from }
+        return (started ?? changes.min { $0.from < $1.from })?.seconds ?? 0
     }
 }
 
