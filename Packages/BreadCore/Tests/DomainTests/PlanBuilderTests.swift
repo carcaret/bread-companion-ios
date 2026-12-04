@@ -22,7 +22,7 @@ struct PlanBuilderTests {
         PlanRequest(
             recipe: recipe, ferment: ferment, pieces: pieces, pieceWeight: recipe.pieceWeight,
             anchor: .startAt(earliest), earliestStart: earliest, home: home, gaps: gaps, extraBlocked: extra,
-            equipment: equipment, starters: starters, yeastFactor: yeastFactor, utcOffset: { _ in 3600 })
+            equipment: equipment, starters: starters, yeastFactor: yeastFactor, utcOffsets: UTCOffsets(fixed: 3600))
     }
 
     private func wheatStarter(grams: Double = 50, lastRefreshed: LocalDate = "2026-12-03") -> StarterState {

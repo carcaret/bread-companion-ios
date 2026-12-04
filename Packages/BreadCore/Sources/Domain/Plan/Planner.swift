@@ -392,7 +392,7 @@ private struct Search {
             request.gaps, extra: request.extraBlocked,
             from: Instant(secondsSinceEpoch: from, utcOffsetSeconds: first.start.utcOffsetSeconds),
             to: Instant(secondsSinceEpoch: to, utcOffsetSeconds: first.start.utcOffsetSeconds),
-            utcOffset: request.utcOffset)
+            utcOffset: request.utcOffsets.seconds(on:))
         return steps.compactMap { step in
             guard step.attendedMinutes > 0 || step.kind == .control else { return nil }
             let start = step.start.secondsSinceEpoch

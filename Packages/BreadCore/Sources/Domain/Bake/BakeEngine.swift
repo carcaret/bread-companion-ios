@@ -25,7 +25,7 @@ public enum BakeEngine {
     static let changeCelsius = 1.0
 
     /// Apunta el paso. Marcado más de 10 min tarde, rehace lo que queda desde ahora.
-    public static func markDone(_ bake: Bake, stepID: String, at: Instant, request: PlanRequest) -> (Bake, [PlanChange]) {
+    public static func markDone(_ bake: Bake, stepID: String, at: Instant) -> (Bake, [PlanChange]) {
         guard bake.done[stepID] == nil, let step = bake.plan.steps.first(where: { $0.id == stepID }), step.kind != .control
         else { return (bake, []) }
         var marked = bake
@@ -35,7 +35,7 @@ public enum BakeEngine {
         let done = doneSteps(marked, through: lastDoneIndex(marked))
         let resume = ResumePoint(done: done, at: at, remainingFraction: remainingFraction(of: done, at: at),
                                  factorOverride: marked.factorOverride)
-        return replan(marked, resume: resume, request: request, boost: [bake.plan.options.yeastBoost])
+        return replan(marked, resume: resume, boost: [bake.plan.options.yeastBoost])
     }
 
     /// Apunta la respuesta al control `stepID` y ajusta lo que queda:
@@ -53,7 +53,7 @@ public enum BakeEngine {
     ///
     /// Un control de horno (sin fermentación) solo se apunta.
     public static func answer(
-        _ bake: Bake, stepID: String, _ answer: ControlAnswer, at: Instant, request: PlanRequest
+        _ bake: Bake, stepID: String, _ answer: ControlAnswer, at: Instant
     ) -> (Bake, [PlanChange]) {
         guard bake.done[stepID] == nil,
               let controlIndex = bake.plan.steps.firstIndex(where: { $0.id == stepID }),
@@ -70,7 +70,7 @@ public enum BakeEngine {
         guard let process = controlled.process, predicted > 0, elapsed > 0 else { return (answered, []) }
 
         // La velocidad con la que se previó el paso controlado, corregida con lo observado.
-        let factor = controlled.factor ?? currentFactor(process, bake: bake, request: request)
+        let factor = controlled.factor ?? currentFactor(process, bake: bake)
         func learning(_ observed: Double) -> [FermentationProcess: Double] {
             var overrides = bake.factorOverride
             overrides[process] = factor * observed / Double(predicted)
@@ -82,12 +82,12 @@ public enum BakeEngine {
             guard abs(Double(elapsed - predicted)) / Double(predicted) > readyTolerance else { return (answered, []) }
             let resume = resumePoint(answered, through: lastDoneIndex(answered), at: at, remainingFraction: 1,
                                      factorOverride: learning(Double(elapsed)))
-            return replan(answered, resume: resume, request: request, boost: [boost])
+            return replan(answered, resume: resume, boost: [boost])
         case .notYet:
             // a) Esperar lo que falta.
             let waiting = resumePoint(answered, through: Swift.max(lastDoneIndex(answered), controlIndex - 1), at: at,
                                       remainingFraction: notYetRemaining, factorOverride: learning(Double(elapsed) / notYetProgress))
-            var best = search(answered, resume: waiting, request: request, boost: [false, true]).map { (answered, waiting, $0) }
+            var best = search(answered, resume: waiting, boost: [false, true]).map { (answered, waiting, $0) }
             // b) Seguir ya con el refresco siguiente, más lento.
             if case .refresh = controlled.action,
                let next = bake.plan.steps[(controlIndex + 1)...].first(where: { step in
@@ -96,10 +96,10 @@ public enum BakeEngine {
                 var going = answered
                 going.done[stepID] = at
                 var overrides = bake.factorOverride
-                overrides[process] = (next.factor ?? currentFactor(process, bake: bake, request: request)) * weakStarterSlowdown
+                overrides[process] = (next.factor ?? currentFactor(process, bake: bake)) * weakStarterSlowdown
                 let resume = resumePoint(going, through: lastDoneIndex(going), at: at, remainingFraction: 1, factorOverride: overrides)
-                if let outcome = search(going, resume: resume, request: request, boost: [false, true]),
-                   best.map({ outcome.isBetter(than: $0.2, request: request) }) ?? true {
+                if let outcome = search(going, resume: resume, boost: [false, true]),
+                   best.map({ outcome.isBetter(than: $0.2, request: bake.request) }) ?? true {
                     best = (going, resume, outcome)
                 }
             }
@@ -109,7 +109,7 @@ public enum BakeEngine {
             var resume = resumePoint(answered, through: lastDoneIndex(answered), at: at, remainingFraction: 1,
                                      factorOverride: learning(Double(elapsed) * overdoneShare))
             resume.nextWaterTargetOffset = overdoneWaterOffset
-            return replan(answered, resume: resume, request: request, boost: [boost])
+            return replan(answered, resume: resume, boost: [boost])
         }
     }
 
@@ -135,15 +135,15 @@ public enum BakeEngine {
     }
 
     /// Rehace lo que queda y lo aplica; sin ningún plan posible, el plan no cambia.
-    private static func replan(_ bake: Bake, resume: ResumePoint, request: PlanRequest, boost: [Bool]) -> (Bake, [PlanChange]) {
-        guard let outcome = search(bake, resume: resume, request: request, boost: boost) else { return (bake, []) }
+    private static func replan(_ bake: Bake, resume: ResumePoint, boost: [Bool]) -> (Bake, [PlanChange]) {
+        guard let outcome = search(bake, resume: resume, boost: boost) else { return (bake, []) }
         return apply(outcome.plan, to: bake, resume: resume)
     }
 
     /// Prueba el planificador con cada valor de `allowYeastBoost` hasta que uno encaja; si ninguno,
     /// se queda con el más cercano del último intento que lo tenga (`nil` si ninguno).
-    private static func search(_ bake: Bake, resume: ResumePoint, request: PlanRequest, boost: [Bool]) -> Outcome? {
-        ladder(boost: boost) { Planner.plan(request, resume: resume, pinned: bake.plan.options, allowYeastBoost: $0) }
+    private static func search(_ bake: Bake, resume: ResumePoint, boost: [Bool]) -> Outcome? {
+        ladder(boost: boost) { Planner.plan(bake.request, resume: resume, pinned: bake.plan.options, allowYeastBoost: $0) }
     }
 
     /// La escalera de `search` con cada intento dado por `attempt`.
@@ -228,8 +228,8 @@ public enum BakeEngine {
 
     /// El factor que usa el plan para ese proceso: lo aprendido en esta horneada o, si no, el de la
     /// petición (`PlanRequest.baseFactor`, el mismo que usa el constructor).
-    private static func currentFactor(_ process: FermentationProcess, bake: Bake, request: PlanRequest) -> Double {
-        bake.factorOverride[process] ?? request.baseFactor
+    private static func currentFactor(_ process: FermentationProcess, bake: Bake) -> Double {
+        bake.factorOverride[process] ?? bake.request.baseFactor
     }
 
     // MARK: - Cambios

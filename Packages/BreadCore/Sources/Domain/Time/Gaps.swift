@@ -31,7 +31,7 @@ public struct Gap: Codable, Sendable, Equatable {
 }
 
 /// Un tramo de tiempo `[start, end)`.
-public struct Span: Sendable, Equatable {
+public struct Span: Codable, Sendable, Equatable {
     public let start: Instant
     public let end: Instant
 

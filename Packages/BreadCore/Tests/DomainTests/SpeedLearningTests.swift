@@ -16,7 +16,7 @@ struct SpeedLearningTests {
             anchor: .readyBy(try at("2026-10-03", 16)), earliestStart: try at("2026-10-02", 11, 30),
             home: Home(day: 24, night: 20, ovenLight: 27), gaps: [sleep], extraBlocked: [], equipment: Equipment(pots: 1, molds: []),
             starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: 15, hydration: 1, lastRefreshed: "2026-09-23", factor: 1)],
-            yeastFactor: 1.1, utcOffset: { _ in 7200 })
+            yeastFactor: 1.1, utcOffsets: UTCOffsets(fixed: 7200))
     }
 
     private struct NoPlan: Error {}
@@ -26,7 +26,7 @@ struct SpeedLearningTests {
         guard case .plan(let plan) = Planner.plan(request) else { throw NoPlan() }
         let bulk = try #require(plan.steps.first { $0.process == .bulk(.wheatStarter) })
         let control = try #require(plan.steps.first { $0.action == .control(bulk.id) })
-        return (Bake(id: "horneada", plan: plan), bulk, control)
+        return (Bake(id: "horneada", request: request, plan: plan), bulk, control)
     }
 
     private func record(_ control: PlannedStep, _ bulk: PlannedStep, _ answer: ControlAnswer, elapsed: Int, at instant: Instant) -> ControlRecord {
@@ -68,9 +68,9 @@ struct SpeedLearningTests {
         var ready = bake
         ready.controls = [record(control, bulk, .ready, elapsed: predicted, at: when)]
 
-        let slow = SpeedLearning.learn(from: notYet, request: request)
-        let fast = SpeedLearning.learn(from: overdone, request: request)
-        let same = SpeedLearning.learn(from: ready, request: request)
+        let slow = SpeedLearning.learn(from: notYet)
+        let fast = SpeedLearning.learn(from: overdone)
+        let same = SpeedLearning.learn(from: ready)
         #expect(slow.starters[0].factor > 1)
         #expect(fast.starters[0].factor < 1)
         #expect(same.starters[0].factor == 1)
@@ -86,11 +86,11 @@ struct SpeedLearningTests {
         // 00:30 locales del día 3: el día local no es el de UTC.
         bake.done["refresh-3"] = try at("2026-10-03", 0, 30)
 
-        let learned = SpeedLearning.learn(from: bake, request: request)
+        let learned = SpeedLearning.learn(from: bake)
         #expect(learned.starters[0].grams == 10)
         #expect(learned.starters[0].lastRefreshed == "2026-10-03")
 
-        let untouched = SpeedLearning.learn(from: Bake(id: "x", plan: bake.plan), request: request)
+        let untouched = SpeedLearning.learn(from: Bake(id: "x", request: request, plan: bake.plan))
         #expect(untouched.starters == request.starters)
     }
 
@@ -106,8 +106,8 @@ struct SpeedLearningTests {
                              record(control, bulk, .notYet, elapsed: predicted, at: when)]
         var single = bake
         single.controls = [record(control, bulk, .notYet, elapsed: predicted, at: when)]
-        #expect(SpeedLearning.learn(from: repeated, request: request).starters
-            == SpeedLearning.learn(from: single, request: request).starters)
+        #expect(SpeedLearning.learn(from: repeated).starters
+            == SpeedLearning.learn(from: single).starters)
     }
 
     @Test("con levadura fresca, un 'todavía no' en el bloque sube yeastFactor y no toca la masa madre")
@@ -116,14 +116,14 @@ struct SpeedLearningTests {
         let request = PlanRequest(
             recipe: base.recipe, ferment: .freshYeast, pieces: base.pieces, pieceWeight: base.pieceWeight, anchor: base.anchor,
             earliestStart: base.earliestStart, home: base.home, gaps: base.gaps, extraBlocked: base.extraBlocked,
-            equipment: base.equipment, starters: base.starters, yeastFactor: base.yeastFactor, utcOffset: base.utcOffset)
+            equipment: base.equipment, starters: base.starters, yeastFactor: base.yeastFactor, utcOffsets: base.utcOffsets)
         guard case .plan(let plan) = Planner.plan(request) else { throw NoPlan() }
         let bulk = try #require(plan.steps.first { $0.process == .bulk(.freshYeast) })
         let control = try #require(plan.steps.first { $0.action == .control(bulk.id) })
-        var bake = Bake(id: "horneada", plan: plan)
+        var bake = Bake(id: "horneada", request: request, plan: plan)
         bake.controls = [record(control, bulk, .notYet, elapsed: bulk.idealMinutes ?? bulk.minutes, at: try at("2026-10-03", 9))]
 
-        let learned = SpeedLearning.learn(from: bake, request: request)
+        let learned = SpeedLearning.learn(from: bake)
         #expect(learned.yeastFactor > request.yeastFactor)
         #expect(learned.starters == request.starters)
     }

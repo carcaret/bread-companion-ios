@@ -26,10 +26,12 @@ public struct ControlRecord: Codable, Sendable, Equatable {
     }
 }
 
-/// Una horneada en curso: el plan que se sigue, cuándo se marcó cada paso y qué se respondió en
-/// cada control. Solo `BakeEngine` cambia el plan.
+/// Una horneada en curso: la petición con la que se planificó, el plan que se sigue, cuándo se
+/// marcó cada paso y qué se respondió en cada control. Solo `BakeEngine` cambia el plan.
 public struct Bake: Codable, Sendable, Equatable {
     public let id: String
+    /// Lo que se pidió al planificador; los replanes de la horneada la vuelven a usar.
+    public var request: PlanRequest
     public var plan: Plan
     /// Cuándo marcó el usuario cada paso (los controles, al responder «Sí» o «Se ha pasado»).
     public var done: [String: Instant]
@@ -39,9 +41,10 @@ public struct Bake: Codable, Sendable, Equatable {
     /// siguientes replanes en lugar del de la masa madre o la levadura.
     public var factorOverride: [FermentationProcess: Double]
 
-    public init(id: String, plan: Plan, done: [String: Instant] = [:], controls: [ControlRecord] = [], note: String? = nil,
-                factorOverride: [FermentationProcess: Double] = [:]) {
+    public init(id: String, request: PlanRequest, plan: Plan, done: [String: Instant] = [:], controls: [ControlRecord] = [],
+                note: String? = nil, factorOverride: [FermentationProcess: Double] = [:]) {
         self.id = id
+        self.request = request
         self.plan = plan
         self.done = done
         self.controls = controls

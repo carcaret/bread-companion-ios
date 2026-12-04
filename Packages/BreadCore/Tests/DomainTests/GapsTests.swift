@@ -63,6 +63,17 @@ struct GapsTests {
         #expect(blockedSpans([morning], extra: [], from: try at("2026-12-04", 9), to: try at("2026-12-04", 20), utcOffset: { _ in 3600 }).isEmpty)
     }
 
+    @Test("la diferencia con UTC de cada día sale del último cambio que ya ha empezado; antes del primero, la del primero")
+    func utcOffsetsByDay() {
+        let offsets = UTCOffsets([(from: "2026-10-25", seconds: 3600), (from: "2026-03-29", seconds: 7200)])
+        #expect(offsets.seconds(on: "2026-03-28") == 7200)
+        #expect(offsets.seconds(on: "2026-03-29") == 7200)
+        #expect(offsets.seconds(on: "2026-10-24") == 7200)
+        #expect(offsets.seconds(on: "2026-10-25") == 3600)
+        #expect(offsets.seconds(on: "2027-01-01") == 3600)
+        #expect(UTCOffsets(fixed: 3600).seconds(on: "1999-01-01") == 3600)
+    }
+
     @Test("dos tramos se solapan solo si comparten tiempo; si se tocan, no")
     func overlaps() throws {
         let a = Span(start: try at("2026-12-04", 8), end: try at("2026-12-04", 10))

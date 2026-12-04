@@ -24,7 +24,7 @@ struct PlannerTests {
             anchor: try anchor ?? .readyBy(at("2026-10-03", 14)), earliestStart: try earliest ?? at("2026-10-02", 11, 30),
             home: home, gaps: gaps ?? [sleep], extraBlocked: [], equipment: Equipment(pots: 1, molds: []),
             starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: grams, hydration: 1, lastRefreshed: "2026-09-23", factor: 1)],
-            yeastFactor: 1, utcOffset: { _ in 7200 })
+            yeastFactor: 1, utcOffsets: UTCOffsets(fixed: 7200))
     }
 
     /// El mismo fin de semana con la masa madre en forma: 50 g refrescados el jueves (un solo
@@ -39,7 +39,7 @@ struct PlannerTests {
             home: home, gaps: gaps ?? [sleep], extraBlocked: [], equipment: Equipment(pots: 1, molds: []),
             starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: grams, hydration: 1, lastRefreshed: "2026-10-01",
                                     factor: starterFactor)],
-            yeastFactor: 1, utcOffset: { _ in 7200 })
+            yeastFactor: 1, utcOffsets: UTCOffsets(fixed: 7200))
     }
 
     private func chosen(_ result: PlanResult) throws -> Plan {

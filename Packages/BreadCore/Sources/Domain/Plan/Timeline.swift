@@ -114,7 +114,7 @@ struct Timeline {
             request.gaps, extra: request.extraBlocked,
             from: Instant(secondsSinceEpoch: windowStart, utcOffsetSeconds: start.utcOffsetSeconds),
             to: Instant(secondsSinceEpoch: windowEnd, utcOffsetSeconds: start.utcOffsetSeconds).adding(minutes: Self.windowMinutes),
-            utcOffset: request.utcOffset)
+            utcOffset: request.utcOffsets.seconds(on:))
     }
 
     /// Lo antes que acaba la espera abierta (el pico de un refresco, p. ej.).

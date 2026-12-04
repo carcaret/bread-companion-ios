@@ -24,11 +24,13 @@ public enum SpeedLearning {
     ///   (`PlannedStep.factor`) × observada / prevista. La observada es lo transcurrido en «Sí»,
     ///   entre 0,7 en «Todavía no» y por 0,85 en «Se ha pasado». Con varias respuestas seguidas
     ///   sobre el mismo paso (varios «Todavía no»), cuenta solo la última.
-    /// - Los procesos de masa madre corrigen el factor de la masa madre del plan (`request.jar`);
-    ///   los de levadura y el fermento de víspera, `yeastFactor`. Un control de horno no enseña nada.
+    /// - Los procesos de masa madre corrigen el factor de la masa madre del plan (`jar` de la
+    ///   petición de la horneada); los de levadura y el fermento de víspera, `yeastFactor`. Un
+    ///   control de horno no enseña nada.
     /// - Si el plan usó masa madre y se hizo algún refresco, la masa madre queda con 10 g de reserva
     ///   y con el día local del último refresco como `lastRefreshed`.
-    public static func learn(from bake: Bake, request: PlanRequest) -> (starters: [StarterState], yeastFactor: Double) {
+    public static func learn(from bake: Bake) -> (starters: [StarterState], yeastFactor: Double) {
+        let request = bake.request
         var starters = request.starters
         var yeastFactor = request.yeastFactor
         let jarIndex = request.jar.flatMap { jar in starters.firstIndex { $0.id == jar.id } }

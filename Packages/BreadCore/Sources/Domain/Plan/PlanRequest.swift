@@ -4,7 +4,7 @@ public enum Place: String, Codable, Sendable {
 }
 
 /// La temperatura de cada sitio de la casa.
-public struct Home: Sendable, Equatable {
+public struct Home: Codable, Sendable, Equatable {
     /// Ambiente de día (de 8:00 a 22:00 local).
     public let day: Double
     /// Ambiente de noche (de 22:00 a 8:00 local).
@@ -12,7 +12,7 @@ public struct Home: Sendable, Equatable {
     /// Dentro del horno con la luz encendida.
     public let ovenLight: Double
     /// La nevera.
-    public let fridge: Double = 4
+    public var fridge: Double { 4 }
 
     public init(day: Double, night: Double, ovenLight: Double) {
         self.day = day
@@ -75,13 +75,46 @@ extension PlanRequest {
 }
 
 /// De qué punto se cuenta el plan: cuándo tiene que estar listo o cuándo se empieza.
-public enum Anchor: Sendable {
+public enum Anchor: Codable, Sendable, Equatable {
     case readyBy(Instant)
     case startAt(Instant)
 }
 
-/// Lo que recibe el planificador.
-public struct PlanRequest: Sendable {
+/// La diferencia con UTC de cada día (cambia con el horario de verano): una lista de cambios
+/// ordenada por fecha. Un día usa el último cambio que ya ha empezado; antes del primero, el
+/// primero. La app la rellena desde la zona horaria del iPhone.
+public struct UTCOffsets: Codable, Sendable, Equatable {
+    /// Desde `from` (incluido), la hora local va `seconds` segundos por delante de UTC.
+    public struct Change: Codable, Sendable, Equatable {
+        public let from: LocalDate
+        public let seconds: Int
+
+        public init(from: LocalDate, seconds: Int) {
+            self.from = from
+            self.seconds = seconds
+        }
+    }
+
+    /// Ordenados por `from`.
+    public let changes: [Change]
+
+    public init(_ changes: [(from: LocalDate, seconds: Int)]) {
+        self.changes = changes.map { Change(from: $0.from, seconds: $0.seconds) }.sorted { $0.from < $1.from }
+    }
+
+    /// La misma diferencia todos los días.
+    public init(fixed seconds: Int) {
+        self.init([(from: LocalDate(daysSinceEpoch: 0), seconds: seconds)])
+    }
+
+    /// La diferencia con UTC de ese día (0 si la lista está vacía).
+    public func seconds(on date: LocalDate) -> Int {
+        changes.last { $0.from <= date }?.seconds ?? changes.first?.seconds ?? 0
+    }
+}
+
+/// Lo que recibe el planificador. Se guarda con la horneada: los replanes la vuelven a usar.
+public struct PlanRequest: Codable, Sendable, Equatable {
     public let recipe: Recipe
     public let ferment: FermentKind
     public let pieces: Int
@@ -94,8 +127,8 @@ public struct PlanRequest: Sendable {
     public let equipment: Equipment
     public let starters: [StarterState]
     public let yeastFactor: Double
-    /// La diferencia con UTC de cada día, en segundos (cambia con el horario de verano).
-    public let utcOffset: @Sendable (LocalDate) -> Int
+    /// La diferencia con UTC de cada día.
+    public let utcOffsets: UTCOffsets
 
     public init(
         recipe: Recipe,
@@ -110,7 +143,7 @@ public struct PlanRequest: Sendable {
         equipment: Equipment,
         starters: [StarterState],
         yeastFactor: Double,
-        utcOffset: @escaping @Sendable (LocalDate) -> Int
+        utcOffsets: UTCOffsets
     ) {
         self.recipe = recipe
         self.ferment = ferment
@@ -124,6 +157,6 @@ public struct PlanRequest: Sendable {
         self.equipment = equipment
         self.starters = starters
         self.yeastFactor = yeastFactor
-        self.utcOffset = utcOffset
+        self.utcOffsets = utcOffsets
     }
 }
