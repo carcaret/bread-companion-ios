@@ -1,9 +1,9 @@
 /// Construye un plan con unas opciones: simula hacia delante desde `start` y devuelve los pasos
 /// con hora, cantidades y temperaturas. Determinista: las mismas entradas dan el mismo plan.
-public enum PlanBuilder {
+enum PlanBuilder {
     /// `nil` si es imposible: gramos negativos, una fermentación que pasa de 48 h (o con entrada
     /// inválida), masa madre insuficiente, o unas opciones que la receta no admite.
-    public static func build(_ request: PlanRequest, options: PlanOptions, start: Instant, resume: ResumePoint?) -> Plan? {
+    static func build(_ request: PlanRequest, options: PlanOptions, start: Instant, resume: ResumePoint?) -> Plan? {
         try? attempt(request, options: options, start: start, resume: resume).get()
     }
 

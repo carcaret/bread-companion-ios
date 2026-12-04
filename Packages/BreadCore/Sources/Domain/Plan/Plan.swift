@@ -1,21 +1,21 @@
 /// Las palancas de un plan: lo que el planificador (Task 8) va probando.
 public struct PlanOptions: Hashable, Sendable, Codable {
     /// Masa madre y fermento de víspera: peso / harina total; levadura: gramos / harina total.
-    public var fermentRatio: Double
+    public internal(set) var fermentRatio: Double
     /// Inóculo del último refresco de masa madre (1; 0,5; 0,2 o 0,1). `nil` sin masa madre.
-    public var lastRefreshInoculum: Double?
-    public var bulkPlace: Place
-    public var proofPlace: Place
+    public internal(set) var lastRefreshInoculum: Double?
+    public internal(set) var bulkPlace: Place
+    public internal(set) var proofPlace: Place
     /// Levadura de apoyo en la masa final (solo al replanificar).
-    public var yeastBoost: Bool
+    public internal(set) var yeastBoost: Bool
     /// Minutos de la fermentación final en la nevera, dentro de `rules.fridgeProofHours`; `nil`, el mínimo.
-    public var fridgeProofMinutes: Int?
+    public internal(set) var fridgeProofMinutes: Int?
     /// Inóculo del refresco de arranque de una masa madre de más de 3 días en la nevera: 0,1
     /// (5 g + 50 g de harina + 30 g de agua), 0,2 (5 + 25 + 25) o 0,5 (5 + 10 + 10). `nil` sin
     /// refresco de arranque; con uno, `nil` vale 0,1.
-    public var firstRefreshInoculum: Double?
+    public internal(set) var firstRefreshInoculum: Double?
 
-    public init(fermentRatio: Double, lastRefreshInoculum: Double?, bulkPlace: Place, proofPlace: Place,
+    init(fermentRatio: Double, lastRefreshInoculum: Double?, bulkPlace: Place, proofPlace: Place,
                 yeastBoost: Bool, fridgeProofMinutes: Int? = nil, firstRefreshInoculum: Double? = nil) {
         self.fermentRatio = fermentRatio
         self.lastRefreshInoculum = lastRefreshInoculum
@@ -43,7 +43,7 @@ public struct Ingredient: Sendable, Equatable, Codable {
     public let name: String
     public let grams: Double
 
-    public init(name: String, grams: Double) {
+    init(name: String, grams: Double) {
         self.name = name
         self.grams = grams
     }
@@ -68,19 +68,19 @@ public struct PlannedStep: Sendable, Equatable, Codable {
     public let id: String
     public let action: StepAction
     public let kind: StepKind
-    public var start: Instant
-    public var minutes: Int
-    public var place: Place?
-    public var ingredients: [Ingredient]
-    public var waterCelsius: Double?
-    public var ovenCelsius: [Int]
-    public var signals: [String]
-    public var idealMinutes: Int?
-    public var meanCelsius: Double?
-    public var process: FermentationProcess?
-    public var factor: Double?
+    public internal(set) var start: Instant
+    public internal(set) var minutes: Int
+    public internal(set) var place: Place?
+    public internal(set) var ingredients: [Ingredient]
+    public internal(set) var waterCelsius: Double?
+    public internal(set) var ovenCelsius: [Int]
+    public internal(set) var signals: [String]
+    public internal(set) var idealMinutes: Int?
+    public internal(set) var meanCelsius: Double?
+    public internal(set) var process: FermentationProcess?
+    public internal(set) var factor: Double?
 
-    public init(id: String, action: StepAction, kind: StepKind, start: Instant, minutes: Int, place: Place? = nil,
+    init(id: String, action: StepAction, kind: StepKind, start: Instant, minutes: Int, place: Place? = nil,
                 ingredients: [Ingredient] = [], waterCelsius: Double? = nil, ovenCelsius: [Int] = [],
                 signals: [String] = [], idealMinutes: Int? = nil, meanCelsius: Double? = nil,
                 process: FermentationProcess? = nil, factor: Double? = nil) {
@@ -119,11 +119,11 @@ public struct PlannedStep: Sendable, Equatable, Codable {
 /// Un plan completo con las opciones que lo generaron.
 public struct Plan: Sendable, Equatable, Codable {
     public let options: PlanOptions
-    public var steps: [PlannedStep]
+    public internal(set) var steps: [PlannedStep]
     /// Temperatura a la que queda la masa final al mezclarla (fricción incluida).
-    public var doughCelsius: Double
+    public internal(set) var doughCelsius: Double
 
-    public init(options: PlanOptions, steps: [PlannedStep], doughCelsius: Double) {
+    init(options: PlanOptions, steps: [PlannedStep], doughCelsius: Double) {
         self.options = options
         self.steps = steps
         self.doughCelsius = doughCelsius
@@ -139,20 +139,20 @@ public struct Plan: Sendable, Equatable, Codable {
 }
 
 /// Desde dónde se rehace un plan en curso.
-public struct ResumePoint: Sendable {
+struct ResumePoint: Sendable {
     /// Pasos ya hechos: se copian tal cual, con sus horas.
-    public let done: [PlannedStep]
+    let done: [PlannedStep]
     /// Ahora: lo que queda empieza aquí.
-    public let at: Instant
+    let at: Instant
     /// Parte de la espera de fermentación en curso que falta (1 = entera).
-    public let remainingFraction: Double
+    let remainingFraction: Double
     /// Factor de velocidad que sustituye al de ese proceso.
-    public let factorOverride: [FermentationProcess: Double]
+    let factorOverride: [FermentationProcess: Double]
     /// °C que se suman al objetivo de temperatura del primer paso no hecho que calcula agua (un
     /// refresco, el fermento de víspera o la mezcla): −2 tras un «se ha pasado».
-    public var nextWaterTargetOffset: Double = 0
+    var nextWaterTargetOffset: Double = 0
 
-    public init(done: [PlannedStep], at: Instant, remainingFraction: Double, factorOverride: [FermentationProcess: Double]) {
+    init(done: [PlannedStep], at: Instant, remainingFraction: Double, factorOverride: [FermentationProcess: Double]) {
         self.done = done
         self.at = at
         self.remainingFraction = remainingFraction

@@ -1,7 +1,7 @@
 /// Cuánto tarda una fermentación con la temperatura hora a hora.
-public struct FermentationModel: Sendable {
+struct FermentationModel: Sendable {
     /// Lo máximo que se deja correr un proceso: 48 h.
-    public static let maximumMinutes = 2_880
+    static let maximumMinutes = 2_880
 
     private static let stepMinutes = 15
     private static let fridgeThreshold = 6.0
@@ -26,7 +26,7 @@ public struct FermentationModel: Sendable {
         return (cold + stepMinutes - 1) / stepMinutes * stepMinutes
     }
 
-    public static func duration(
+    static func duration(
         _ process: FermentationProcess,
         inoculum: Double,
         hydration: Double,

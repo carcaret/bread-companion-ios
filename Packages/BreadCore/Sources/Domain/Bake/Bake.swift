@@ -15,7 +15,7 @@ public struct ControlRecord: Codable, Sendable, Equatable {
     /// Desde que empezó el paso controlado hasta la respuesta.
     public let elapsedMinutes: Int
 
-    public init(stepID: String, answer: ControlAnswer, at: Instant, process: FermentationProcess?, predictedMinutes: Int,
+    init(stepID: String, answer: ControlAnswer, at: Instant, process: FermentationProcess?, predictedMinutes: Int,
                 elapsedMinutes: Int) {
         self.stepID = stepID
         self.answer = answer
@@ -31,25 +31,26 @@ public struct ControlRecord: Codable, Sendable, Equatable {
 public struct Bake: Codable, Sendable, Equatable {
     public let id: String
     /// Lo que se pidió al planificador; los replanes de la horneada la vuelven a usar.
-    public var request: PlanRequest
-    public var plan: Plan
+    public internal(set) var request: PlanRequest
+    public internal(set) var plan: Plan
     /// Cuándo marcó el usuario cada paso (los controles, al responder «Sí» o «Se ha pasado»).
-    public var done: [String: Instant]
-    public var controls: [ControlRecord]
+    public internal(set) var done: [String: Instant]
+    public internal(set) var controls: [ControlRecord]
+    /// La nota final libre: la escribe la app, no el motor.
     public var note: String?
     /// Lo que esta horneada ha aprendido de la velocidad de cada proceso: el factor que usan los
     /// siguientes replanes en lugar del de la masa madre o la levadura.
-    public var factorOverride: [FermentationProcess: Double]
+    public internal(set) var factorOverride: [FermentationProcess: Double]
 
-    public init(id: String, request: PlanRequest, plan: Plan, done: [String: Instant] = [:], controls: [ControlRecord] = [],
-                note: String? = nil, factorOverride: [FermentationProcess: Double] = [:]) {
+    /// Una horneada recién empezada con el plan que dio el planificador para esa petición.
+    public init(id: String, request: PlanRequest, plan: Plan) {
         self.id = id
         self.request = request
         self.plan = plan
-        self.done = done
-        self.controls = controls
-        self.note = note
-        self.factorOverride = factorOverride
+        done = [:]
+        controls = []
+        note = nil
+        factorOverride = [:]
     }
 }
 
@@ -70,7 +71,7 @@ public struct PlanChange: Sendable, Equatable {
     public let old: String
     public let new: String
 
-    public init(stepID: String, field: Field, old: String, new: String) {
+    init(stepID: String, field: Field, old: String, new: String) {
         self.stepID = stepID
         self.field = field
         self.old = old

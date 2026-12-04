@@ -60,17 +60,23 @@ public enum Planner {
     /// Por cada hora que el pan está listo antes de la hora pedida.
     static let earlyPenaltyPerHour = 1.0
 
-    /// Elige el plan. Con `resume`, el inicio es el del plan original y, con `pinned`, las opciones
-    /// cuyo primer paso ya está hecho no cambian. `allowYeastBoost` deja probar la levadura de apoyo.
-    public static func plan(
-        _ request: PlanRequest, resume: ResumePoint? = nil, pinned: PlanOptions? = nil, allowYeastBoost: Bool = false
+    /// Elige el plan de una horneada nueva.
+    public static func plan(_ request: PlanRequest) -> PlanResult {
+        plan(request, resume: nil, pinned: nil)
+    }
+
+    /// Elige el plan; lo usa también la horneada en curso para rehacer lo que queda. Con `resume`,
+    /// el inicio es el del plan original y, con `pinned`, las opciones cuyo primer paso ya está
+    /// hecho no cambian. `allowYeastBoost` deja probar la levadura de apoyo.
+    static func plan(
+        _ request: PlanRequest, resume: ResumePoint?, pinned: PlanOptions?, allowYeastBoost: Bool = false
     ) -> PlanResult {
         var search = Search(request: request, resume: resume, pinned: pinned, allowYeastBoost: allowYeastBoost)
         return search.run()
     }
 
     /// Lo malo que es el pan de un plan, en puntos de penalización (0 es lo mejor).
-    public static func score(_ plan: Plan, request: PlanRequest) -> Double {
+    static func score(_ plan: Plan, request: PlanRequest) -> Double {
         let rules = request.recipe.rules
         var score = optionsPenalty(plan.options, request: request)
         score += doughPenalty * distance(plan.doughCelsius, from: rules.doughCelsius)

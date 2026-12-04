@@ -1,10 +1,10 @@
 /// A qué temperatura echar el agua para que la masa quede en la temperatura que busca la receta.
-public struct WaterTemperature: Sendable {
-    public struct Result: Equatable, Sendable {
+struct WaterTemperature: Sendable {
+    struct Result: Equatable, Sendable {
         /// Temperatura del agua, ya limitada a 4 °C–`maxWater`.
-        public let celsius: Double
+        let celsius: Double
         /// Temperatura de masa que se alcanza con esa agua (fricción incluida).
-        public let reachedDough: Double
+        let reachedDough: Double
     }
 
     /// Calor específico (aproximado) de la harina y del agua.
@@ -21,7 +21,7 @@ public struct WaterTemperature: Sendable {
     ///   - water: agua añadida, en gramos.
     ///   - friction: °C que sube la masa al amasar.
     ///   - maxWater: temperatura máxima del agua.
-    public static func forDough(
+    static func forDough(
         target: Double,
         flour: (grams: Double, celsius: Double),
         parts: [(Composition, celsius: Double)],

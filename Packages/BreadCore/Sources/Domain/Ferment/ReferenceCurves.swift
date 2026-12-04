@@ -1,8 +1,8 @@
 /// Cuántas horas tarda cada proceso a 21 °C según el inóculo (spec §7.4). Interpolación lineal
 /// sobre `log2(inóculo)`, extrapolando con la pendiente del tramo extremo.
-public enum ReferenceCurves {
+enum ReferenceCurves {
     /// Horas a 21 °C. `.dryYeast` se trata como levadura fresca con el inóculo × 3.
-    public static func hoursAt21(_ process: FermentationProcess, inoculum: Double) -> Double {
+    static func hoursAt21(_ process: FermentationProcess, inoculum: Double) -> Double {
         switch process {
         case .refresh(let kind):
             return curve(kind == .ryeStarter ? refreshRye : refreshWheat, inoculum)

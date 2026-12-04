@@ -1,6 +1,6 @@
 /// Velocidad de fermentación relativa a 21 °C (= 1), interpolación lineal y constante fuera de
 /// los extremos (4 °C y 38 °C).
-public func relativeRate(at celsius: Double) -> Double {
+func relativeRate(at celsius: Double) -> Double {
     interpolate(TemperatureRateTable.points, at: celsius, extrapolate: false)
 }
 
