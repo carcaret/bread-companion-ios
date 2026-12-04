@@ -73,9 +73,26 @@ final class TodayTests: XCTestCase {
         XCTAssertFalse(app.buttons[AccessibilityID.todayFinish].exists)
         copy.tap()
         XCTAssertTrue(app.descendants(matching: .any)[AccessibilityID.todayCopied].appears(timeout: 5), app.debugDescription)
-        let text = pasteboard?.string ?? ""
+        let text = copiedText()
         XCTAssertTrue(text.hasPrefix("Pan de trigo con masa madre de trigo"), text)
         XCTAssertTrue(text.contains("Pendiente:"), text)
+    }
+
+    /// Lo copiado, del portapapeles con nombre de la demo (leído de nuevo, por si el proceso de la
+    /// app tarda en publicarlo) o, si no, del general; si no hay nada, qué se ha visto en cada uno.
+    @MainActor
+    private func copiedText(timeout: TimeInterval = 5) -> String {
+        let deadline = Date().addingTimeInterval(timeout)
+        var seen: [String] = []
+        repeat {
+            let named = UIPasteboard(name: UIPasteboard.Name(DemoPasteboard.name), create: false)
+            if let text = named?.string, !text.isEmpty { return text }
+            if let text = UIPasteboard.general.string, !text.isEmpty { return text }
+            seen = ["con nombre: \(named == nil ? "no existe" : "\(named?.changeCount ?? -1) cambios, \(named?.string ?? "nil")")",
+                    "general: \(UIPasteboard.general.changeCount) cambios, \(UIPasteboard.general.hasStrings ? "con texto" : "sin texto")"]
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        } while Date() < deadline
+        return "Nada copiado. " + seen.joined(separator: "; ")
     }
 
     /// Tocar un paso lo despliega; «Ver en la guía» abre su entrada.
