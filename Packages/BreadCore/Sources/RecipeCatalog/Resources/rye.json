@@ -1,0 +1,33 @@
+{
+  "id": "rye",
+  "name": "Pan de centeno con escaldado",
+  "hydration": 1.01,
+  "saltRatio": 0.0207,
+  "extras": [{ "name": "sirope", "ratio": 0.047 }],
+  "scald": { "flourShare": 0.15, "hydration": 2.25, "waterCelsius": 90, "minLeadMinutes": 480 },
+  "ferments": [
+    { "kind": "ryeStarter", "hydration": 1, "allowed": [0.4, 0.6], "preferred": [0.5, 0.52] }
+  ],
+  "steps": [
+    { "step": "scald" },
+    { "step": "mix", "minutes": 15 },
+    { "step": "rest", "minutes": 15 },
+    { "step": "shape", "minutes": 10 },
+    { "step": "moldProof" },
+    { "step": "bake", "minutes": 70, "ovenCelsius": [250, 200] },
+    { "step": "cool", "minutes": 1440 }
+  ],
+  "pieceWeight": 740,
+  "vessel": { "type": "mold", "cm": 20 },
+  "rules": {
+    "doughCelsius": [27, 30],
+    "refreshCelsius": [25, 28],
+    "maxWaterCelsius": 40,
+    "fridgeProofAbove": null,
+    "fridgeProofHours": null
+  },
+  "controls": [
+    { "after": "moldProof", "signals": ["Casi llega al borde", "La superficie empieza a agrietarse"] },
+    { "after": "bake", "signals": ["El centro llega a 98 °C"] }
+  ]
+}
