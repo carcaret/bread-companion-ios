@@ -69,13 +69,16 @@ public struct BreadData: Codable, Sendable, Equatable {
     }
 
     /// Termina la horneada activa: aprende de ella (`SpeedLearning`), guarda la nota y la pasa al
-    /// principio del historial. Las masas madre aprendidas sustituyen a las de los datos con el mismo
-    /// id; las que se añadieron durante la horneada se conservan. Sin horneada activa, no hace nada.
+    /// principio del historial. Solo se guarda lo que la horneada cambió respecto a su petición: una
+    /// masa madre aprendida (o refrescada) sustituye a la de los datos con el mismo id, y el factor
+    /// de la levadura, si aprendió algo de ella; lo demás (las masas madre que no tocó, las que se
+    /// añadieron o cambiaron durante la horneada) se queda como está. Sin horneada activa, no hace nada.
     public mutating func finishActiveBake(note: String?) {
         guard var bake = activeBake else { return }
         let learned = SpeedLearning.learn(from: bake)
-        starters = starters.map { current in learned.starters.first { $0.id == current.id } ?? current }
-        yeastFactor = learned.yeastFactor
+        let changed = learned.starters.filter { !bake.request.starters.contains($0) }
+        starters = starters.map { current in changed.first { $0.id == current.id } ?? current }
+        if learned.yeastFactor != bake.request.yeastFactor { yeastFactor = learned.yeastFactor }
         bake.note = note
         history.insert(bake, at: 0)
         activeBake = nil

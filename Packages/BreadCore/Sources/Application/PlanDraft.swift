@@ -37,12 +37,25 @@ public struct PlanDraft: Sendable, Equatable {
         let offset = utcOffsets.seconds(on: tomorrow)
         let readyBy = Instant(tomorrow, hour: Self.readyHour, minute: 0, utcOffsetSeconds: offset)
             ?? Instant(secondsSinceEpoch: now.secondsSinceEpoch + 86_400, utcOffsetSeconds: offset)
-        let step = Self.startRoundingMinutes * 60
-        let earliest = (now.secondsSinceEpoch + step - 1) / step * step
         self.init(recipeID: recipe.id, ferment: recipe.ferments.first?.kind ?? .freshYeast, pieces: 1, pieceWeight: recipe.pieceWeight,
-                  anchor: .readyBy(readyBy), earliestStart: Instant(secondsSinceEpoch: earliest, utcOffsetSeconds: now.utcOffsetSeconds),
+                  anchor: .readyBy(readyBy), earliestStart: Self.roundedUp(now),
                   day: data.settings.home.day, night: data.settings.home.night, extraBlocked: [])
         choose(recipe, data: data)
+    }
+
+    /// No antes de ahora: si «empezar desde» (o la hora de empezar, si el plan se cuenta desde ahí)
+    /// ya ha pasado, pasa a los 15 min siguientes a `now`. Lo demás se queda.
+    public mutating func notBefore(_ now: Instant) {
+        let earliest = Self.roundedUp(now)
+        if earliestStart < now { earliestStart = earliest }
+        if case .startAt(let start) = anchor, start < now { anchor = .startAt(earliest) }
+    }
+
+    /// `now` redondeado hacia arriba a los `startRoundingMinutes` siguientes (en punto, se queda).
+    private static func roundedUp(_ now: Instant) -> Instant {
+        let step = startRoundingMinutes * 60
+        let earliest = (now.secondsSinceEpoch + step - 1) / step * step
+        return Instant(secondsSinceEpoch: earliest, utcOffsetSeconds: now.utcOffsetSeconds)
     }
 
     /// La hora de listo por defecto, mañana.
@@ -52,7 +65,8 @@ public struct PlanDraft: Sendable, Equatable {
 
     /// Elige la receta y pone lo que depende de ella: el primer fermento de la receta con masa madre
     /// en los datos (si no hay ninguno, el primero de la receta); tantas piezas como moldes con
-    /// molde y 2 con olla; el peso por pieza de la receta.
+    /// molde (al menos 1, aunque no haya ninguno en los ajustes) y 2 con olla; el peso por pieza de
+    /// la receta.
     public mutating func choose(_ recipe: Recipe, data: BreadData) {
         recipeID = recipe.id
         let kinds = recipe.ferments.map(\.kind)
@@ -60,7 +74,7 @@ public struct PlanDraft: Sendable, Equatable {
         ferment = withJar ?? kinds.first ?? ferment
         switch recipe.vessel {
         case .pot: pieces = Self.potPieces
-        case .mold: pieces = data.settings.equipment.molds.count
+        case .mold: pieces = Swift.max(1, data.settings.equipment.molds.count)
         }
         pieceWeight = recipe.pieceWeight
     }

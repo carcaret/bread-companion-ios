@@ -196,6 +196,48 @@ struct NewPlanModelTests {
         }
     }
 
+    @Test("si el plan calculado empieza antes de ahora, «Empezar» lo recalcula desde ahora")
+    func beginRecomputesFromNow() async throws {
+        let (model, app) = try await model(try october3())
+        model.draft.ferment = .freshYeast
+        model.draft.earliestStart = try at("2026-10-02", 9)
+        model.draft.anchor = .startAt(try at("2026-10-02", 9))
+        model.compute()
+        guard case .plan(let stale) = try #require(model.result) else {
+            Issue.record("se esperaba un plan: \(String(describing: model.result))")
+            return
+        }
+        try #require(try #require(stale.steps.first).start < (try at("2026-10-02", 11, 20)))
+
+        #expect(await model.begin())
+
+        let bake = try #require(app.data.activeBake)
+        #expect(try #require(bake.plan.steps.first).start >= (try at("2026-10-02", 11, 20)))
+        #expect(bake.request.earliestStart == (try at("2026-10-02", 11, 30)))
+        #expect(model.result == .plan(bake.plan))
+    }
+
+    @Test("si al recalcular desde ahora el plan ya no encaja, «Empezar» no empieza y enseña por qué")
+    func beginStopsWhenRecomputedPlanNoLongerFits() async throws {
+        let (model, app) = try await model(try october3())
+        model.draft.earliestStart = try at("2026-10-02", 7, 30)
+        model.compute()
+        guard case .plan(let stale) = try #require(model.result) else {
+            Issue.record("se esperaba un plan desde las 7:30: \(String(describing: model.result))")
+            return
+        }
+        try #require(try #require(stale.steps.first).start < (try at("2026-10-02", 11, 20)))
+
+        #expect(await model.begin() == false)
+
+        #expect(app.data.activeBake == nil)
+        guard case .noFit = try #require(model.result) else {
+            Issue.record("se esperaba noFit: \(String(describing: model.result))")
+            return
+        }
+        #expect(model.draft.earliestStart == (try at("2026-10-02", 11, 30)))
+    }
+
     @Test("con una horneada en curso, «Empezar» no hace nada")
     func beginWithActiveBake() async throws {
         let store = InMemoryBreadDataStore()

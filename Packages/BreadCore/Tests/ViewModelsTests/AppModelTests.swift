@@ -8,10 +8,13 @@ import ViewModels
 @MainActor
 @Suite("Estado de la app")
 struct AppModelTests {
-    private func model(_ store: InMemoryBreadDataStore) throws -> AppModel {
+    private func now() throws -> Instant {
         let date = try #require(LocalDate(iso: "2026-10-02"))
-        let now = try #require(Instant(date, hour: 11, minute: 0, utcOffsetSeconds: 7200))
-        return AppModel(store: store, clock: FixedClock(now: now), reminders: nil, recipes: try RecipeCatalog.all(), guide: [])
+        return try #require(Instant(date, hour: 11, minute: 0, utcOffsetSeconds: 7200))
+    }
+
+    private func model(_ store: InMemoryBreadDataStore, reminders: RecordingReminders? = nil) throws -> AppModel {
+        AppModel(store: store, clock: FixedClock(now: try now()), reminders: reminders, recipes: try RecipeCatalog.all(), guide: [])
     }
 
     @Test("al arrancar carga lo guardado")
@@ -79,5 +82,53 @@ struct AppModelTests {
         await app.update { $0.yeastFactor = 1.4 }
         #expect(await store.storage.saves == 0)
         #expect(await store.storage.data == BreadDataStoreContract.sample)
+    }
+
+    // MARK: - Avisos
+
+    @Test("al arrancar con una horneada en curso, programa sus avisos")
+    func startSchedulesReminders() async throws {
+        let reminders = RecordingReminders()
+        let app = try model(InMemoryBreadDataStore(storage: .init(BreadDataStoreContract.sample)), reminders: reminders)
+        await app.start()
+        let bake = try #require(BreadDataStoreContract.sample.activeBake)
+        let expected = ReminderPlanner.reminders(for: bake, now: try now())
+        #expect(!expected.isEmpty)
+        #expect(reminders.replacements == [expected])
+    }
+
+    @Test("al arrancar sin horneada en curso, quita los avisos que hubiera")
+    func startWithoutBakeClearsReminders() async throws {
+        let reminders = RecordingReminders()
+        let app = try model(InMemoryBreadDataStore(), reminders: reminders)
+        await app.start()
+        #expect(reminders.replacements == [[]])
+    }
+
+    @Test("con el fichero ilegible no toca los avisos")
+    func unreadableKeepsReminders() async throws {
+        let store = InMemoryBreadDataStore(storage: .init(BreadDataStoreContract.sample))
+        await store.storage.fail(loading: true)
+        let reminders = RecordingReminders()
+        let app = try model(store, reminders: reminders)
+        await app.start()
+        #expect(reminders.replacements.isEmpty)
+    }
+
+    @Test("tras cada cambio reprograma los avisos de la horneada en curso; al terminarla, los quita")
+    func updateReschedules() async throws {
+        let reminders = RecordingReminders()
+        let app = try model(InMemoryBreadDataStore(storage: .init(BreadDataStoreContract.sample)), reminders: reminders)
+        await app.start()
+        var bake = try #require(app.data.activeBake)
+        let second = try #require(bake.plan.steps.first { $0.kind == .hands && bake.done[$0.id] == nil })
+        bake = BakeEngine.markDone(bake, stepID: second.id, at: second.start).0
+
+        await app.update { $0.replaceActive(bake) }
+        #expect(reminders.replacements.last == ReminderPlanner.reminders(for: bake, now: try now()))
+        #expect(reminders.replacements.last?.contains { $0.id == "pan-\(bake.id)-\(second.id)" } == false)
+
+        await app.update { $0.finishActiveBake(note: nil) }
+        #expect(reminders.replacements.last == [])
     }
 }

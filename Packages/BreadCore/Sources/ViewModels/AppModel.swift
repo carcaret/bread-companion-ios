@@ -43,11 +43,13 @@ public final class AppModel {
             loaded = true
         } catch {
             loadError = String(describing: error)
+            return
         }
+        await reschedule()
     }
 
-    /// Un cambio de cualquier pantalla: se ve al momento y se guarda. Si los datos no se han podido
-    /// leer (o aún no se han leído), no hace nada.
+    /// Un cambio de cualquier pantalla: se ve al momento, se guarda y se reprograman los avisos. Si
+    /// los datos no se han podido leer (o aún no se han leído), no hace nada.
     public func update(_ change: (inout BreadData) -> Void) async {
         guard loaded, loadError == nil else { return }
         var newData = data
@@ -59,5 +61,13 @@ public final class AppModel {
         } catch {
             saveError = String(describing: error)
         }
+        await reschedule()
+    }
+
+    /// Sustituye los avisos por los de la horneada en curso desde ahora; sin horneada, los quita.
+    private func reschedule() async {
+        guard let reminders else { return }
+        let planned = data.activeBake.map { ReminderPlanner.reminders(for: $0, now: clock.now()) } ?? []
+        await reminders.replace(with: planned)
     }
 }

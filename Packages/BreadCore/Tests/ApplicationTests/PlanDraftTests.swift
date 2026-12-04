@@ -67,6 +67,28 @@ struct PlanDraftTests {
         #expect(draft.pieceWeight == 740)
     }
 
+    @Test("con molde y sin ningún molde en los ajustes, una pieza")
+    func moldPiecesWithoutMolds() throws {
+        let draft = PlanDraft(recipe: try recipe("rye"), data: data(molds: []), now: try at("2026-10-02", 11), utcOffsets: UTCOffsets(fixed: offset))
+        #expect(draft.pieces == 1)
+    }
+
+    @Test("no antes de ahora: «empezar desde» pasa a los 15 min siguientes a ahora; si ya era después, se queda")
+    func notBefore() throws {
+        var draft = PlanDraft(recipe: try recipe("wheat"), data: data(), now: try at("2026-10-02", 11), utcOffsets: UTCOffsets(fixed: offset))
+        draft.earliestStart = try at("2026-10-02", 9)
+        draft.anchor = .startAt(try at("2026-10-02", 9))
+        draft.notBefore(try at("2026-10-02", 11, 20))
+        #expect(draft.earliestStart == (try at("2026-10-02", 11, 30)))
+        #expect(draft.anchor == .startAt(try at("2026-10-02", 11, 30)))
+
+        draft.earliestStart = try at("2026-10-02", 15)
+        draft.anchor = .readyBy(try at("2026-10-03", 14))
+        draft.notBefore(try at("2026-10-02", 11, 20))
+        #expect(draft.earliestStart == (try at("2026-10-02", 15)))
+        #expect(draft.anchor == .readyBy(try at("2026-10-03", 14)))
+    }
+
     @Test("el fermento es el primero de la receta con masa madre en el tarro; si no hay ninguna, el primero de la receta")
     func defaultFerment() throws {
         let recipe = try yeastFirst()

@@ -35,7 +35,8 @@ struct BreadDataTests {
         #expect(data.history[0].id == active.id)
         #expect(data.history[0].note == "Muy buena")
         #expect(Array(data.history.dropFirst()) == older)
-        #expect(data.yeastFactor == learned.yeastFactor)
+        // No aprendió nada de la levadura (sin controles): el factor de los datos se queda.
+        #expect(data.yeastFactor == BreadDataStoreContract.sample.yeastFactor)
         for starter in learned.starters { #expect(data.starters.contains(starter)) }
     }
 
@@ -54,6 +55,52 @@ struct BreadDataTests {
         let after = try #require(data.starters.first { $0.id == jar.id })
         #expect(after.grams != jar.grams)
         #expect(after.lastRefreshed != jar.lastRefreshed)
+    }
+
+    @Test("al terminar una horneada que no aprendió nada de la levadura, el factor de la levadura de los datos se queda")
+    func finishKeepsYeastFactorWhenNothingLearned() throws {
+        var data = BreadDataStoreContract.sample
+        let bake = try #require(data.activeBake)
+        try #require(bake.controls.isEmpty)
+        try #require(bake.request.yeastFactor != data.yeastFactor)
+        try #require(SpeedLearning.learn(from: bake).yeastFactor == bake.request.yeastFactor)
+        let before = data.yeastFactor
+
+        data.finishActiveBake(note: nil)
+
+        #expect(data.yeastFactor == before)
+    }
+
+    @Test("al terminar, una masa madre que la horneada no tocó se queda como está en los datos (aunque se cambiara durante la horneada)")
+    func finishKeepsUntouchedStarters() throws {
+        var data = BreadDataStoreContract.sample
+        let sample = try #require(data.activeBake)
+        // La misma horneada sin nada hecho: no ha refrescado ni respondido ningún control.
+        let bake = Bake(id: sample.id, request: sample.request, plan: sample.plan)
+        data.replaceActive(bake)
+        let jar = try #require(bake.request.jar)
+        let index = try #require(data.starters.firstIndex { $0.id == jar.id })
+        data.starters[index].grams = 77
+
+        data.finishActiveBake(note: nil)
+
+        #expect(data.starters[index].grams == 77)
+    }
+
+    @Test("al terminar una horneada que aprendió de la levadura, guarda el factor aprendido")
+    func finishStoresLearnedYeastFactor() throws {
+        var data = BreadDataStoreContract.sample
+        let past = try #require(data.history.first)
+        var bake = Bake(id: "levadura", request: past.request, plan: past.plan)
+        let control = try #require(bake.plan.steps.first { $0.kind == .control })
+        bake = BakeEngine.answer(bake, stepID: control.id, .notYet, at: control.start).0
+        let learned = SpeedLearning.learn(from: bake).yeastFactor
+        try #require(learned != bake.request.yeastFactor)
+        data.replaceActive(bake)
+
+        data.finishActiveBake(note: nil)
+
+        #expect(data.yeastFactor == learned)
     }
 
     @Test("terminar sin horneada activa no cambia nada")

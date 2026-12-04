@@ -113,19 +113,36 @@ public final class NewPlanModel {
     /// «Empezar»: crea la horneada con el plan (o con el más cercano) y la guarda. `false` (y no
     /// toca nada) si ya hay una horneada en curso, falta la masa madre, no hay ningún plan o los
     /// datos no se pudieron leer.
+    ///
+    /// Si el plan empieza antes de ahora (la pantalla llevaba un rato abierta), lo recalcula desde
+    /// ahora (`PlanDraft.notBefore`). Si entonces deja de encajar, no empieza: el resultado nuevo
+    /// dice por qué y el usuario decide.
     public func begin() async -> Bool {
         guard app.loadError == nil, app.data.activeBake == nil, missingStarter == nil else { return false }
         if computed?.draft != draft || computed?.data != app.data { compute() }
-        guard let request = computed?.request else { return false }
-        let plan: Plan
-        switch result {
-        case .plan(let chosen): plan = chosen
-        case .noFit(_, let closest?): plan = closest
-        case .noFit(_, nil), nil: return false
+        guard var plan = chosenPlan() else { return false }
+        let now = clock.now()
+        if let first = plan.steps.first, first.start < now {
+            let fitted = if case .plan = result { true } else { false }
+            draft.notBefore(now)
+            compute()
+            if fitted, case .noFit = result { return false }
+            guard let recomputed = chosenPlan() else { return false }
+            plan = recomputed
         }
+        guard let request = computed?.request else { return false }
         let bake = Bake(id: String(clock.now().secondsSinceEpoch), request: request, plan: plan)
         await app.update { $0.start(bake) }
         return app.data.activeBake == bake
+    }
+
+    /// El plan con el que se empezaría: el calculado o, si no encaja, el más cercano.
+    private func chosenPlan() -> Plan? {
+        switch result {
+        case .plan(let plan): plan
+        case .noFit(_, let closest): closest
+        case nil: nil
+        }
     }
 
     /// Las diferencias con UTC desde la víspera del primer día del borrador hasta una semana después
