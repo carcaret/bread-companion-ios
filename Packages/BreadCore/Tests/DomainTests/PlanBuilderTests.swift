@@ -1,22 +1,16 @@
 @testable import Domain
 import Foundation
-import RecipeCatalog
 import Testing
 
 @Suite("Construir un plan con unas opciones")
 struct PlanBuilderTests {
     // El 2026-12-04 es viernes. Todo en hora de invierno (+1 h).
     private let offset = 3600
-    private let everyDay: Set<Int> = [1, 2, 3, 4, 5, 6, 7]
     /// Casa a la misma temperatura de día y de noche: las duraciones no dependen de la hora.
     private let steadyHome = Home(day: 22, night: 22, ovenLight: 27)
 
-    private func recipe(_ id: String) throws -> Recipe {
-        try #require(try RecipeCatalog.all().first { $0.id == id })
-    }
-
     private func at(_ date: LocalDate, _ hour: Int, _ minute: Int = 0) throws -> Instant {
-        try #require(Instant(date, hour: hour, minute: minute, utcOffsetSeconds: offset))
+        try instant(date, hour, minute, offset: offset)
     }
 
     private func request(

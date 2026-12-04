@@ -1,0 +1,213 @@
+@testable import Domain
+import Testing
+
+@Suite("Elegir el plan")
+struct PlannerTests {
+    // El 2026-10-02 es viernes. Todo en hora de verano (+2 h).
+    private let offset = 7200
+    private let sleep = Gap(weekdays: everyDay, start: TimeOfDay(hour: 23, minute: 30), end: TimeOfDay(hour: 7, minute: 30))
+    private let work = Gap(weekdays: [1, 2, 3, 4, 5], start: TimeOfDay(hour: 9, minute: 0), end: TimeOfDay(hour: 17, minute: 0))
+
+    private func at(_ date: LocalDate, _ hour: Int, _ minute: Int = 0) throws -> Instant {
+        try instant(date, hour, minute, offset: offset)
+    }
+
+    /// Los datos del 3 de octubre: trigo con masa madre, 2 × 960 g, una olla, la masa madre
+    /// refrescada el 23 de septiembre, listo el sábado a las 14:00 y se puede empezar el viernes a
+    /// las 11:30, con la casa a 24 °C de día y 20 °C de noche y el sueño de 23:30 a 7:30.
+    private func october3(
+        home: Home = Home(day: 24, night: 20, ovenLight: 27), anchor: Anchor? = nil, earliest: Instant? = nil,
+        gaps: [Gap]? = nil
+    ) throws -> PlanRequest {
+        PlanRequest(
+            recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 960,
+            anchor: try anchor ?? .readyBy(at("2026-10-03", 14)), earliestStart: try earliest ?? at("2026-10-02", 11, 30),
+            home: home, gaps: gaps ?? [sleep], extraBlocked: [], equipment: Equipment(pots: 1, molds: []),
+            starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: 15, hydration: 1, lastRefreshed: "2026-09-23", factor: 1)],
+            yeastFactor: 1, utcOffset: { _ in 7200 })
+    }
+
+    /// El mismo fin de semana con la masa madre en forma: 50 g refrescados el jueves (un solo
+    /// refresco), listo el sábado a las 14:00 salvo que se diga otra cosa.
+    private func weekend(
+        home: Home = Home(day: 24, night: 20, ovenLight: 27), anchor: Anchor? = nil, gaps: [Gap]? = nil, starterFactor: Double = 1
+    ) throws -> PlanRequest {
+        PlanRequest(
+            recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 960,
+            anchor: try anchor ?? .readyBy(at("2026-10-03", 14)), earliestStart: try at("2026-10-02", 11, 30),
+            home: home, gaps: gaps ?? [sleep], extraBlocked: [], equipment: Equipment(pots: 1, molds: []),
+            starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: 50, hydration: 1, lastRefreshed: "2026-10-01",
+                                    factor: starterFactor)],
+            yeastFactor: 1, utcOffset: { _ in 7200 })
+    }
+
+    private func chosen(_ result: PlanResult) throws -> Plan {
+        guard case .plan(let plan) = result else {
+            Issue.record("se esperaba un plan y no hay: \(result)")
+            throw NoPlan()
+        }
+        return plan
+    }
+
+    private func noFit(_ result: PlanResult) throws -> (closest: Plan?, conflicts: [Conflict]) {
+        guard case .noFit(let closest, let conflicts) = result else {
+            Issue.record("se esperaba noFit y hay plan")
+            throw NoPlan()
+        }
+        return (closest, conflicts)
+    }
+
+    private struct NoPlan: Error {}
+
+    @Test("3 oct (casa 24 °C de día y 20 °C de noche, listo sáb 14:00): el plan elegido usa 15–20 % de masa madre y ninguna espera se alarga más de un 25 %")
+    func october3Plan() throws {
+        let request = try october3()
+        let plan = try chosen(Planner.plan(request))
+
+        #expect((0.15 - 1e-9...0.2 + 1e-9).contains(plan.options.fermentRatio), "fermento \(plan.options.fermentRatio)")
+        for step in plan.steps {
+            guard let ideal = step.idealMinutes else { continue }
+            #expect(Double(step.minutes) <= Double(ideal) * 1.25, "\(step.id): \(step.minutes) min frente a \(ideal)")
+        }
+        let ready = try at("2026-10-03", 14)
+        #expect(plan.ready <= ready)
+        #expect(plan.ready.adding(minutes: 180) >= ready)
+        #expect(try #require(plan.steps.first).start >= (try at("2026-10-02", 11, 30)))
+    }
+
+    @Test("refresco de noche con la casa a 19 °C: suma 5 puntos por cada °C de media por debajo de 25")
+    func coldRefreshPenalty() throws {
+        let start = try at("2026-10-02", 21)
+        let request = try october3(home: Home(day: 19, night: 19, ovenLight: 27), anchor: .startAt(start), earliest: start, gaps: [])
+        let options = PlanOptions(fermentRatio: 0.2, lastRefreshInoculum: 0.2, bulkPlace: .ambient, proofPlace: .ambient, yeastBoost: false)
+        let plan = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
+
+        let refreshes = plan.steps.filter { if case .refresh = $0.action { true } else { false } }
+        #expect(refreshes.count == 2)
+        var expected = 0.0
+        for refresh in refreshes {
+            let mean = try #require(refresh.meanCelsius)
+            #expect(mean < 25, "\(refresh.id) a \(mean) °C de media")
+            expected += 5 * (25 - mean)
+        }
+
+        // El mismo plan con los refrescos dentro de 25–28 °C no suma nada por ellos.
+        var warm = plan
+        for index in warm.steps.indices where warm.steps[index].id.hasPrefix("refresh-") { warm.steps[index].meanCelsius = 26 }
+        #expect(isClose(Planner.score(plan, request: request) - Planner.score(warm, request: request), expected, digits: 6))
+
+        // Un grado más frío en un solo refresco suma 5 puntos.
+        var colder = plan
+        let first = try #require(colder.steps.firstIndex { $0.id == "refresh-1" })
+        colder.steps[first].meanCelsius = try #require(colder.steps[first].meanCelsius) - 1
+        #expect(isClose(Planner.score(colder, request: request) - Planner.score(plan, request: request), 5, digits: 6))
+    }
+
+    @Test("con la casa a 25 °C, la fermentación final va a la nevera")
+    func warmHouseProofsInFridge() throws {
+        let plan = try chosen(Planner.plan(try weekend(home: Home(day: 25, night: 25, ovenLight: 27))))
+        #expect(plan.options.proofPlace == .fridge)
+        #expect(try #require(plan.steps.first { $0.id == "proof" }).place == .fridge)
+    }
+
+    @Test("con la casa a 19 °C, la fermentación final va a temperatura ambiente")
+    func coolHouseProofsAtAmbient() throws {
+        let plan = try chosen(Planner.plan(try weekend(home: Home(day: 19, night: 19, ovenLight: 27))))
+        #expect(plan.options.proofPlace == .ambient)
+        #expect(try #require(plan.steps.first { $0.id == "proof" }).place == .ambient)
+    }
+
+    @Test("ningún paso con manos cae en dormir 23:30–7:30 ni en trabajo L–V 9–17")
+    func handsOutsideSleepAndWork() throws {
+        // Se puede empezar el viernes a las 11:30, en horas de trabajo, y listo el sábado a las 18:00.
+        let request = try weekend(anchor: .readyBy(try at("2026-10-03", 18)), gaps: [sleep, work])
+        let plan = try chosen(Planner.plan(request))
+        let from = try #require(plan.steps.first).start
+        let spans = blockedSpans([sleep, work], extra: [], from: from, to: from.adding(minutes: 72 * 60), utcOffset: { _ in 7200 })
+        #expect(!spans.isEmpty)
+
+        for step in plan.steps where step.attendedMinutes > 0 || step.kind == .control {
+            let presence = Span(start: step.start, end: step.start.adding(minutes: max(step.attendedMinutes, 1)))
+            #expect(!spans.contains { $0.overlaps(presence) }, "\(step.id) cae en un hueco")
+        }
+    }
+
+    @Test("listo antes de lo que se puede empezar: noFit con startsBeforeEarliest")
+    func readyBeforeEarliestStart() throws {
+        let earliest = try at("2026-10-02", 11, 30)
+        let request = try october3(anchor: .readyBy(earliest.adding(minutes: -60)), earliest: earliest)
+        let (closest, conflicts) = try noFit(Planner.plan(request))
+
+        #expect(conflicts.contains(.startsBeforeEarliest))
+        let plan = try #require(closest)
+        #expect(!plan.steps.isEmpty)
+        #expect(try #require(plan.steps.first).start >= earliest)
+    }
+
+    @Test("listo dentro de 2 h: noFit, no un plan vacío")
+    func readyInTwoHours() throws {
+        let earliest = try at("2026-10-02", 11, 30)
+        let readyBy = earliest.adding(minutes: 120)
+        let request = try october3(anchor: .readyBy(readyBy), earliest: earliest)
+        let (closest, conflicts) = try noFit(Planner.plan(request))
+
+        #expect(conflicts.contains(.startsBeforeEarliest))
+        let plan = try #require(closest)
+        #expect(!plan.steps.isEmpty)
+        #expect(conflicts.contains(.lateBy(minutes: plan.ready - readyBy)))
+    }
+
+    @Test("casa a 12 °C y a 31 °C: hay plan o noFit, en menos de 2 s", arguments: [12.0, 31.0])
+    func extremeTemperatures(celsius: Double) throws {
+        let request = try weekend(home: Home(day: celsius, night: celsius, ovenLight: 27))
+        let clock = ContinuousClock()
+        var result: PlanResult?
+        let elapsed = clock.measure { result = Planner.plan(request) }
+
+        #expect(elapsed < .seconds(2), "\(elapsed)")
+        switch try #require(result) {
+        case .plan(let plan):
+            #expect(!plan.steps.isEmpty)
+            #expect(plan.ready <= (try at("2026-10-03", 14)))
+            for step in plan.steps {
+                if let water = step.waterCelsius, step.action != .scald { #expect((4.0...35.0).contains(water), "\(step.id): \(water) °C") }
+            }
+        case .noFit(let closest, let conflicts):
+            #expect(!conflicts.isEmpty)
+            if let closest { #expect(!closest.steps.isEmpty) }
+        }
+    }
+
+    @Test("startAt: el plan empieza a esa hora")
+    func startAtAnchor() throws {
+        let start = try at("2026-10-02", 12)
+        let plan = try chosen(Planner.plan(try october3(anchor: .startAt(start), earliest: try at("2026-10-02", 11, 30))))
+        #expect(try #require(plan.steps.first).start == start)
+    }
+
+    @Test("si todas las opciones tienen una fermentación de más de 48 h: noFit sin plan y con fermentationTooLong")
+    func everyOptionTooLong() throws {
+        let (closest, conflicts) = try noFit(Planner.plan(try weekend(starterFactor: 30)))
+        #expect(closest == nil)
+        #expect(conflicts == [.fermentationTooLong])
+    }
+
+    @Test("al replanificar con la mezcla hecha, el fermento y el inóculo fijados no cambian y el inicio es el del plan")
+    func resumeKeepsPinnedOptions() throws {
+        let request = try weekend()
+        // Un 25 % de masa madre, fuera del rango preferido: libre, el planificador no lo elegiría.
+        let options = PlanOptions(fermentRatio: 0.25, lastRefreshInoculum: 0.2, bulkPlace: .ambient, proofPlace: .ambient, yeastBoost: false)
+        let start = try at("2026-10-02", 13)
+        let original = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
+        let mixIndex = try #require(original.steps.firstIndex { $0.id == "mix" })
+        let done = Array(original.steps[...mixIndex])
+        let mix = original.steps[mixIndex]
+        let resume = ResumePoint(done: done, at: mix.start.adding(minutes: mix.minutes), remainingFraction: 1, factorOverride: [:])
+
+        let plan = try chosen(Planner.plan(request, resume: resume, pinned: options))
+        #expect(plan.options.fermentRatio == 0.25)
+        #expect(plan.options.lastRefreshInoculum == 0.2)
+        #expect(Array(plan.steps.prefix(done.count)) == done)
+        #expect(try #require(plan.steps.first).start == start)
+    }
+}
