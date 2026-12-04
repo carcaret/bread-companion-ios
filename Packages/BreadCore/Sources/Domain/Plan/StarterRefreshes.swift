@@ -45,15 +45,23 @@ enum StarterRefreshes {
     /// El refresco 1:5 al 100 % que va antes cuando el tarro no llega a 5 g.
     static let boostRatio = 5.0
 
+    /// Si con esos días en la nevera hace falta un refresco de arranque.
+    static func needsWakeUp(daysInFridge: Int) -> Bool { daysInFridge > maxDaysForSingleRefresh }
+
+    /// El id del refresco de arranque ("refresh-1", o "refresh-2" si antes va el 1:5 de un tarro
+    /// con menos de 5 g), o `nil` si no lo hay.
+    static func wakeUpStepID(jar: StarterState, daysInFridge: Int) -> String? {
+        guard needsWakeUp(daysInFridge: daysInFridge) else { return nil }
+        return jar.grams < wakeUpStarter ? "refresh-2" : "refresh-1"
+    }
+
     /// Los refrescos en orden, o `nil` si no hay masa madre bastante (también si el último pide más
     /// de lo que da el de arranque). El de arranque usa `firstInoculum` (`nil`, 0,1); el último deja
     /// `(levain + 10 g) × 1,05` con `lastInoculum` e hidratación 1.
     static func plan(
         jar: StarterState, daysInFridge: Int, levain: Double, lastInoculum: Double, firstInoculum: Double? = nil
     ) -> [RefreshQuantities]? {
-        guard lastInoculum.isFinite, lastInoculum > 0, levain.isFinite, levain > 0,
-              let wakeUp = wakeUp(inoculum: firstInoculum ?? defaultWakeUpInoculum)
-        else { return nil }
+        guard lastInoculum.isFinite, lastInoculum > 0, levain.isFinite, levain > 0 else { return nil }
         let days = Swift.max(0, daysInFridge)
         var refreshes: [RefreshQuantities] = []
         var available = Composition(weight: jar.grams, hydration: jar.hydration)
@@ -70,8 +78,8 @@ enum StarterRefreshes {
             return true
         }
 
-        if days > maxDaysForSingleRefresh {
-            guard jar.grams >= minimumJarGrams else { return nil }
+        if needsWakeUp(daysInFridge: days) {
+            guard jar.grams >= minimumJarGrams, let wakeUp = wakeUp(inoculum: firstInoculum ?? defaultWakeUpInoculum) else { return nil }
             if jar.grams < wakeUpStarter {
                 let all = jar.grams
                 guard add(all, flour: all * boostRatio, water: all * boostRatio) else { return nil }

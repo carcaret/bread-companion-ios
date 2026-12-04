@@ -185,6 +185,15 @@ struct PlanBuilderTests {
         #expect(failure(try wheatResult(options: options, starter: wheatStarter(lastRefreshed: "2026-11-25"))) == .notEnoughStarter)
     }
 
+    @Test("un inóculo de arranque que no existe solo cuenta si hay refresco de arranque")
+    func oddFirstRefreshOnlyWithWakeUp() throws {
+        let odd = starterOptions(firstInoculum: 0.3)
+        // Masa madre de ayer: no hay refresco de arranque y la opción no cuenta.
+        #expect(try wheatPlan(options: odd) != nil)
+        // Masa madre de hace 9 días: sí lo hay, y 0,3 no es un inóculo de arranque.
+        #expect(failure(try wheatResult(options: odd, starter: wheatStarter(lastRefreshed: "2026-11-25"))) == .invalidOptions)
+    }
+
     @Test("con 3 g en el tarro se añade un refresco 1:5; con 1 g no hay plan")
     func littleStarter() throws {
         let plan = try #require(try wheatPlan(starter: wheatStarter(grams: 3, lastRefreshed: "2026-11-25")))

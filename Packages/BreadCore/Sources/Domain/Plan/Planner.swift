@@ -16,6 +16,8 @@ public enum Conflict: Sendable, Equatable {
     case startsBeforeEarliest
     /// Una fermentación pasa de 48 h con cualquier opción.
     case fermentationTooLong
+    /// El tarro no tiene la masa madre que piden los refrescos con ninguna opción.
+    case notEnoughStarter
 }
 
 /// Prueba muchas opciones con `PlanBuilder` y elige un solo plan (diseño, §7.5):
@@ -155,6 +157,7 @@ private struct Search {
     var best: Candidate?
     var closest: Candidate?
     var fermentationTooLong = false
+    var notEnoughStarter = false
 
     init(request: PlanRequest, resume: ResumePoint?, pinned: PlanOptions?, allowYeastBoost: Bool) {
         self.request = request
@@ -180,7 +183,8 @@ private struct Search {
         }
         if let best { return .plan(best.plan) }
         if let closest { return .noFit(closest: closest.plan, conflicts: closest.conflicts) }
-        return .noFit(closest: nil, conflicts: fermentationTooLong ? [.fermentationTooLong] : [])
+        if fermentationTooLong { return .noFit(closest: nil, conflicts: [.fermentationTooLong]) }
+        return .noFit(closest: nil, conflicts: notEnoughStarter ? [.notEnoughStarter] : [])
     }
 
     // MARK: - Opciones
@@ -199,7 +203,7 @@ private struct Search {
         case .yeastPreferment: ratios = [ferment.allowed.lowerBound]
         }
         var inoculums: [Double?] = isStarter ? Planner.lastRefreshInoculums : [nil]
-        var firstInoculums: [Double?] = needsWakeUpRefresh() ? StarterRefreshes.wakeUpInoculums : [nil]
+        var firstInoculums: [Double?] = wakeUpStepID() != nil ? StarterRefreshes.wakeUpInoculums : [nil]
         let hasBulk = recipe.steps.contains { if case .bulk = $0 { true } else { false } }
         var bulkPlaces: [Place] = hasBulk ? [.ambient, .ovenLight] : [.ambient]
         var proofs: [(Place, Int?)] = [(.ambient, nil)]
@@ -213,10 +217,8 @@ private struct Search {
         var boosts = allowYeastBoost ? [false, true] : [false]
 
         if let pinned {
-            if pins.ferment {
-                ratios = [pinned.fermentRatio]
-                boosts = [pinned.yeastBoost]
-            }
+            if pins.ferment { ratios = [pinned.fermentRatio] }
+            if pins.yeastBoost { boosts = [pinned.yeastBoost] }
             if pins.inoculum { inoculums = [pinned.lastRefreshInoculum] }
             if pins.firstInoculum { firstInoculums = [pinned.firstRefreshInoculum] }
             if pins.bulk { bulkPlaces = [pinned.bulkPlace] }
@@ -242,12 +244,12 @@ private struct Search {
         return combinations
     }
 
-    /// Si la masa madre lleva más de 3 días en la nevera el día del arranque más tardío posible:
-    /// entonces hay refresco de arranque y se prueba su inóculo. (Un arranque anterior con 3 días
-    /// o menos no lo lleva y el constructor no mira esa opción.)
-    func needsWakeUpRefresh() -> Bool {
+    /// El id del refresco de arranque si la masa madre lleva más de 3 días en la nevera el día del
+    /// arranque más tardío posible: entonces se prueba su inóculo. (Un arranque anterior con 3
+    /// días o menos no lo lleva y el constructor no mira esa opción.)
+    func wakeUpStepID() -> String? {
         guard request.ferment == .wheatStarter || request.ferment == .ryeStarter,
-              let jar = request.starters.first(where: { $0.kind == request.ferment }) else { return false }
+              let jar = request.starters.first(where: { $0.kind == request.ferment }) else { return nil }
         let latestStart: Instant
         if let fixedStart {
             latestStart = fixedStart
@@ -258,16 +260,16 @@ private struct Search {
                 latestStart = target.secondsSinceEpoch > request.earliestStart.secondsSinceEpoch ? target : request.earliestStart
             }
         }
-        return jar.lastRefreshed.days(until: latestStart.localDate) > StarterRefreshes.maxDaysForSingleRefresh
+        return StarterRefreshes.wakeUpStepID(jar: jar, daysInFridge: jar.lastRefreshed.days(until: latestStart.localDate))
     }
 
-    /// Qué opciones no cambian porque su primer paso ya está hecho: el fermento (y la levadura de
-    /// apoyo, que va en la mezcla) con un refresco, el fermento de víspera o la mezcla hechos; el
-    /// inóculo del refresco de arranque con "refresh-1" hecho; el del último refresco con ese
-    /// refresco hecho; el sitio del bloque con el reposo hecho; la fermentación final con el
-    /// formado hecho.
-    func pinnedFields() -> (ferment: Bool, firstInoculum: Bool, inoculum: Bool, bulk: Bool, proof: Bool) {
-        guard let pinned, let resume else { return (false, false, false, false, false) }
+    /// Qué opciones no cambian porque su primer paso ya está hecho: el fermento con un refresco,
+    /// el fermento de víspera o la mezcla hechos; la levadura de apoyo (va en la mezcla) con la
+    /// mezcla hecha; el inóculo del refresco de arranque con ese refresco hecho; el del último
+    /// refresco con ese refresco hecho; el sitio del bloque con el reposo hecho; la fermentación
+    /// final con el formado hecho.
+    func pinnedFields() -> (ferment: Bool, yeastBoost: Bool, firstInoculum: Bool, inoculum: Bool, bulk: Bool, proof: Bool) {
+        guard let pinned, let resume else { return (false, false, false, false, false, false) }
         let done = Set(resume.done.map(\.id))
         let ferment = done.contains { $0.hasPrefix("refresh-") || $0 == "preferment" || $0 == "mix" }
         var inoculum = done.contains("mix")
@@ -276,7 +278,8 @@ private struct Search {
            let last = plan.steps.last(where: { if case .refresh = $0.action { true } else { false } }) {
             inoculum = done.contains(last.id)
         }
-        return (ferment, done.contains("refresh-1"), inoculum, done.contains("rest"), done.contains("shape"))
+        let firstInoculum = done.contains("mix") || wakeUpStepID().map(done.contains) == true
+        return (ferment, done.contains("mix"), firstInoculum, inoculum, done.contains("rest"), done.contains("shape"))
     }
 
     /// De `range.lowerBound` a `range.upperBound` en pasos de `step`, con los dos extremos.
@@ -345,6 +348,7 @@ private struct Search {
         case .success(let plan): return plan
         case .failure(let failure):
             if failure == .fermentationTooLong { fermentationTooLong = true }
+            if failure == .notEnoughStarter { notEnoughStarter = true }
             return nil
         }
     }

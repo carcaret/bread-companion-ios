@@ -17,26 +17,27 @@ struct PlannerTests {
     /// las 11:30, con la casa a 24 °C de día y 20 °C de noche y el sueño de 23:30 a 7:30.
     private func october3(
         home: Home = Home(day: 24, night: 20, ovenLight: 27), anchor: Anchor? = nil, earliest: Instant? = nil,
-        gaps: [Gap]? = nil
+        gaps: [Gap]? = nil, grams: Double = 15
     ) throws -> PlanRequest {
         PlanRequest(
             recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 960,
             anchor: try anchor ?? .readyBy(at("2026-10-03", 14)), earliestStart: try earliest ?? at("2026-10-02", 11, 30),
             home: home, gaps: gaps ?? [sleep], extraBlocked: [], equipment: Equipment(pots: 1, molds: []),
-            starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: 15, hydration: 1, lastRefreshed: "2026-09-23", factor: 1)],
+            starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: grams, hydration: 1, lastRefreshed: "2026-09-23", factor: 1)],
             yeastFactor: 1, utcOffset: { _ in 7200 })
     }
 
     /// El mismo fin de semana con la masa madre en forma: 50 g refrescados el jueves (un solo
     /// refresco), listo el sábado a las 14:00 salvo que se diga otra cosa.
     private func weekend(
-        home: Home = Home(day: 24, night: 20, ovenLight: 27), anchor: Anchor? = nil, gaps: [Gap]? = nil, starterFactor: Double = 1
+        home: Home = Home(day: 24, night: 20, ovenLight: 27), anchor: Anchor? = nil, gaps: [Gap]? = nil, starterFactor: Double = 1,
+        grams: Double = 50
     ) throws -> PlanRequest {
         PlanRequest(
             recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 960,
             anchor: try anchor ?? .readyBy(at("2026-10-03", 14)), earliestStart: try at("2026-10-02", 11, 30),
             home: home, gaps: gaps ?? [sleep], extraBlocked: [], equipment: Equipment(pots: 1, molds: []),
-            starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: 50, hydration: 1, lastRefreshed: "2026-10-01",
+            starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: grams, hydration: 1, lastRefreshed: "2026-10-01",
                                     factor: starterFactor)],
             yeastFactor: 1, utcOffset: { _ in 7200 })
     }
@@ -239,14 +240,20 @@ struct PlannerTests {
         let (closest, conflicts) = try noFit(Planner.plan(request))
         let plan = try #require(closest)
 
-        // Lo antes que se puede tener el pan, empezando en `earliestStart` con cualquier opción.
+        // Lo antes que se puede tener el pan, empezando en `earliestStart` con cualquier opción que
+        // admite la receta.
         let earliest = try at("2026-10-02", 11, 30)
+        let wheat = request.recipe
+        let allowed = try #require(wheat.ferments.first { $0.kind == .wheatStarter }).allowed
+        let ratios = stride(from: allowed.lowerBound, through: allowed.upperBound + 1e-9, by: 0.05).map { $0 }
+        let hours = try #require(wheat.rules.fridgeProofHours)
+        let proofs: [(Place, Int?)] = [(.ambient, nil)]
+            + stride(from: Int(hours.lowerBound * 60), through: Int(hours.upperBound * 60), by: 60).map { (.fridge, $0) }
         var soonest: Instant?
-        for ratio in [0.1, 0.15, 0.2, 0.25, 0.3] {
-            for first in [0.1, 0.2, 0.5] {
-                for last in [1, 0.5, 0.2, 0.1] {
+        for ratio in ratios {
+            for first in StarterRefreshes.wakeUpInoculums {
+                for last in Planner.lastRefreshInoculums {
                     for bulk in [Place.ambient, .ovenLight] {
-                        let proofs: [(Place, Int?)] = [(.ambient, nil)] + stride(from: 480, through: 840, by: 60).map { (.fridge, $0) }
                         for (proof, minutes) in proofs {
                             let options = PlanOptions(
                                 fermentRatio: ratio, lastRefreshInoculum: last, bulkPlace: bulk, proofPlace: proof, yeastBoost: false,
@@ -258,6 +265,7 @@ struct PlannerTests {
                 }
             }
         }
+        #expect(ratios.count == 5)
         let late = try #require(soonest) - readyBy
         #expect(late > 0)
         #expect(conflicts.contains(.lateBy(minutes: late)))
@@ -277,5 +285,57 @@ struct PlannerTests {
         let plan = try chosen(Planner.plan(request, resume: resume, pinned: options))
         #expect(plan.options.firstRefreshInoculum == firstInoculum)
         #expect(plan.steps.first == first)
+    }
+
+    @Test("con menos de 5 g en el tarro el de arranque es refresh-2: su inóculo se fija con refresh-2 hecho, no con refresh-1")
+    func resumeKeepsFirstRefreshWithBoostRefresh() throws {
+        let start = try at("2026-10-02", 11, 30)
+        let request = try october3(anchor: .startAt(start), grams: 3)
+        func replan(pinnedFirst: Double, doneIDs: [String]) throws -> Plan {
+            let options = PlanOptions(fermentRatio: 0.15, lastRefreshInoculum: 0.2, bulkPlace: .ambient, proofPlace: .ambient,
+                                      yeastBoost: false, firstRefreshInoculum: pinnedFirst)
+            let original = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
+            #expect(original.steps.filter { $0.id.hasPrefix("refresh-") }.count == 3)
+            let done = original.steps.filter { doneIDs.contains($0.id) }
+            let last = try #require(done.last)
+            let resume = ResumePoint(done: done, at: last.start.adding(minutes: 10), remainingFraction: 1, factorOverride: [:])
+            return try chosen(Planner.plan(request, resume: resume, pinned: options))
+        }
+
+        // Con el de arranque (refresh-2) hecho, su inóculo no cambia.
+        for first in [0.1, 0.5] {
+            #expect(try replan(pinnedFirst: first, doneIDs: ["refresh-1", "refresh-2"]).options.firstRefreshInoculum == first)
+        }
+        // Con solo el refresco 1:5 previo hecho, el de arranque sigue libre: lo fijado no cuenta.
+        let fromTenth = try replan(pinnedFirst: 0.1, doneIDs: ["refresh-1"])
+        let fromHalf = try replan(pinnedFirst: 0.5, doneIDs: ["refresh-1"])
+        #expect(fromTenth.options.firstRefreshInoculum == fromHalf.options.firstRefreshInoculum)
+    }
+
+    @Test("si todos los intentos fallan por masa madre insuficiente: noFit sin plan y con notEnoughStarter")
+    func everyOptionLacksStarter() throws {
+        let (closest, conflicts) = try noFit(Planner.plan(try weekend(grams: 1)))
+        #expect(closest == nil)
+        #expect(conflicts == [.notEnoughStarter])
+    }
+
+    @Test("un «todavía no» con el refresco hecho y la mezcla pendiente: con levadura de apoyo permitida, la lleva para llegar")
+    func yeastBoostAfterRefresh() throws {
+        // Con el refresco, el bloque y la fermentación final el doble de lentos de lo previsto, sin
+        // ayuda el pan llega a las 13:55 como pronto, tarde para las 13:30; con levadura de apoyo, a
+        // las 13:07.
+        let start = try at("2026-10-02", 11, 30)
+        let request = try weekend(anchor: .readyBy(try at("2026-10-03", 13, 30)))
+        let options = PlanOptions(fermentRatio: 0.15, lastRefreshInoculum: 0.5, bulkPlace: .ambient, proofPlace: .ambient, yeastBoost: false)
+        let original = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
+        let refresh = try #require(original.steps.first { $0.id == "refresh-1" })
+        let slow: [FermentationProcess: Double] = [.refresh(.wheatStarter): 2, .bulk(.wheatStarter): 2, .finalProof(.wheatStarter): 2]
+        let resume = ResumePoint(done: [refresh], at: refresh.start.adding(minutes: refresh.minutes), remainingFraction: 0.3,
+                                 factorOverride: slow)
+
+        _ = try noFit(Planner.plan(request, resume: resume, pinned: options, allowYeastBoost: false))
+        let plan = try chosen(Planner.plan(request, resume: resume, pinned: options, allowYeastBoost: true))
+        #expect(plan.options.yeastBoost)
+        #expect(plan.options.fermentRatio == 0.15)
     }
 }

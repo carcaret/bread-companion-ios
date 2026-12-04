@@ -40,13 +40,17 @@ struct DoughFormula {
         switch request.ferment {
         case .wheatStarter, .ryeStarter:
             guard let jar = request.starters.first(where: { $0.kind == request.ferment }),
-                  let inoculum = options.lastRefreshInoculum, inoculum.isFinite, inoculum > 0,
-                  options.firstRefreshInoculum.map({ StarterRefreshes.wakeUp(inoculum: $0) != nil }) ?? true
+                  let inoculum = options.lastRefreshInoculum, inoculum.isFinite, inoculum > 0
             else { throw PlanFailure.invalidOptions }
-            let levain = ratio * flour
+            let days = jar.lastRefreshed.days(until: start.localDate)
             // Sin refresco de arranque (3 días o menos en la nevera), `firstRefreshInoculum` no cuenta.
+            if StarterRefreshes.needsWakeUp(daysInFridge: days), let first = options.firstRefreshInoculum,
+               StarterRefreshes.wakeUp(inoculum: first) == nil {
+                throw PlanFailure.invalidOptions
+            }
+            let levain = ratio * flour
             guard let refreshes = StarterRefreshes.plan(
-                jar: jar, daysInFridge: jar.lastRefreshed.days(until: start.localDate), levain: levain, lastInoculum: inoculum,
+                jar: jar, daysInFridge: days, levain: levain, lastInoculum: inoculum,
                 firstInoculum: options.firstRefreshInoculum),
                 let last = refreshes.last
             else { throw PlanFailure.notEnoughStarter }
