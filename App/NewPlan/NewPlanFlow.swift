@@ -28,8 +28,6 @@ struct NewPlanFlow: View {
                     }
                 }
         }
-        // La hora de la pantalla, la del plan (en la demo, la de su reloj; en el iPhone, la misma).
-        .environment(\.timeZone, TimeZone(secondsFromGMT: model.draft.earliestStart.utcOffsetSeconds) ?? .current)
     }
 
     /// Los pasos apilados encima del primero, según el modelo. Al volver atrás con el sistema, el

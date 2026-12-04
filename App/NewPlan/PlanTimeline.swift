@@ -17,10 +17,17 @@ struct PlanTimeline: View {
             }
             .frame(height: Self.height)
             .background(Color(uiColor: .tertiarySystemFill), in: .rect(cornerRadius: 6))
-            HStack(spacing: 0) {
-                ForEach(Array(bar.ticks.enumerated()), id: \.offset) { index, tick in
-                    if index > 0 { Spacer(minLength: 2) }
-                    Text(tick.label)
+            VStack(spacing: 0) {
+                TickRow(fractions: bar.ticks.map(\.fraction)) {
+                    ForEach(Array(bar.ticks.enumerated()), id: \.offset) { _, tick in
+                        Text(tick.label).fixedSize()
+                    }
+                }
+                // El día, bajo la primera y la última hora (que van pegadas a los bordes).
+                HStack {
+                    Text(bar.startDay)
+                    Spacer(minLength: 0)
+                    Text(bar.endDay)
                 }
             }
             .font(.caption2)
@@ -102,6 +109,25 @@ struct PlanTimeline: View {
     private static let oven = Color(red: 0xC0 / 255, green: 0x39 / 255, blue: 0x2B / 255).opacity(0.8)
     private static let blocked = Color(red: 0xDC / 255, green: 0xDC / 255, blue: 0xE3 / 255)
     private static let stripe = Color(red: 0xEC / 255, green: 0xEC / 255, blue: 0xF1 / 255)
+}
+
+/// Las horas bajo la barra: cada una centrada en su sitio (`PlanBar.labelOffset`), no repartidas.
+private struct TickRow: Layout {
+    let fractions: [Double]
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+        return CGSize(width: proposal.width ?? 0, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (index, subview) in subviews.enumerated() {
+            let size = subview.sizeThatFits(.unspecified)
+            let fraction = fractions.indices.contains(index) ? fractions[index] : 0
+            let x = PlanBar.labelOffset(fraction: fraction, labelWidth: size.width, barWidth: bounds.width)
+            subview.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY), proposal: ProposedViewSize(size))
+        }
+    }
 }
 
 /// Una entrada de la leyenda: su color y qué es.

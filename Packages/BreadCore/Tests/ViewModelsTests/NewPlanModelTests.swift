@@ -333,6 +333,17 @@ struct NewPlanModelTests {
         #expect(model.canBegin)
     }
 
+    @Test("con una horneada en curso no hay «Empezar», aunque haya plan")
+    func canBeginWithActiveBake() async throws {
+        var data = try october3()
+        data.start(try #require(BreadDataStoreContract.sample.activeBake))
+        let (model, _) = try await model(data)
+        model.draft.anchor = .readyBy(try at("2026-10-03", 16))
+        model.compute()
+        #expect(model.result != nil)
+        #expect(!model.canBegin)
+    }
+
     @Test("el primer arranque (los tests de interfaz, «-sin-datos»): con levadura fresca hay plan; con fermento de víspera no llega")
     func firstRunAtNight() async throws {
         // Como la demo: vie 2 oct a las 22:55.

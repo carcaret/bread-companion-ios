@@ -69,9 +69,4 @@ struct NewPlanTextTests {
         let plan = makePlan([makeStep("fold-1", .fold(1), start: friday(8, 30), minutes: 5)])
         #expect(NewPlanText.handRows(plan) == [NewPlanText.HandRow(id: "fold-1", time: "Vie 08:30", title: "Pliegue 1")])
     }
-
-    @Test("un hueco solo para este plan: «vie 23:00 → sáb 01:00»")
-    func extraGap() {
-        #expect(NewPlanText.span(Span(start: friday(23, 0), end: friday(1, 0, plusDays: 1))) == "vie 23:00 → sáb 01:00")
-    }
 }

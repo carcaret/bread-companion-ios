@@ -39,7 +39,7 @@ struct FermentStep: View {
         .navigationTitle(recipeName)
         .navigationSubtitle(NewPlanText.fermentSubtitle)
         .navigationBarTitleDisplayMode(.large)
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaBar(edge: .bottom) {
             BottomButton(title: NewPlanText.next, identifier: AccessibilityID.newPlanNext("ferment")) { model.next() }
         }
     }

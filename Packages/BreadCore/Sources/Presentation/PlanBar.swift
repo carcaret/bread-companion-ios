@@ -27,7 +27,7 @@ public struct PlanBar: Equatable, Sendable {
         }
     }
 
-    /// Una hora del eje: «vie 8», «12», «0»… El día va en la primera y en la última.
+    /// Una hora del eje: «8», «12», «0»… Solo la hora, para que en su sitio no se pisen.
     public struct Tick: Equatable, Sendable {
         public let fraction: Double
         public let label: String
@@ -37,6 +37,9 @@ public struct PlanBar: Equatable, Sendable {
     /// orden de los pasos) y, encima, las manos.
     public let segments: [Segment]
     public let ticks: [Tick]
+    /// El día del principio y del final de la barra («vie», «sáb»), bajo la primera y la última hora.
+    public let startDay: String
+    public let endDay: String
 
     /// Horas entre marcas del eje que se prueban, de menos a más: la primera con la que la barra
     /// tiene `maxIntervals` tramos o menos.
@@ -99,10 +102,17 @@ public struct PlanBar: Equatable, Sendable {
         ticks = (0...count).map { index in
             let local = start + index * hours * 3600
             let instant = Instant(secondsSinceEpoch: local - offset, utcOffsetSeconds: offset)
-            let hour = "\(instant.localTime.hour)"
-            let label = index == 0 || index == count ? "\(TimeText.weekdayShort(instant.localDate)) \(hour)" : hour
-            return Tick(fraction: Double(index) / Double(count), label: label)
+            return Tick(fraction: Double(index) / Double(count), label: "\(instant.localTime.hour)")
         }
+        startDay = TimeText.weekdayShort(startInstant.localDate)
+        endDay = TimeText.weekdayShort(endInstant.localDate)
+    }
+
+    /// Dónde empieza (desde el borde izquierdo) la etiqueta de una hora: centrada en su sitio de la
+    /// barra (`fraction × barWidth`) y, en los extremos, pegada al borde sin salirse.
+    public static func labelOffset(fraction: Double, labelWidth: Double, barWidth: Double) -> Double {
+        let centered = fraction * barWidth - labelWidth / 2
+        return Swift.min(Swift.max(centered, 0), Swift.max(barWidth - labelWidth, 0))
     }
 
     /// `value` redondeado hacia abajo a un múltiplo de `step` (también con negativos).

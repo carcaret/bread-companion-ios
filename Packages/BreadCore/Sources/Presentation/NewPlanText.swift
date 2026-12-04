@@ -137,12 +137,6 @@ public enum NewPlanText {
         return rows
     }
 
-    /// Un hueco suelto: «vie 23:00 → sáb 01:00».
-    public static func span(_ span: Span) -> String {
-        "\(TimeText.weekdayShort(span.start.localDate)) \(TimeText.hourMinute(span.start)) → "
-            + "\(TimeText.weekdayShort(span.end.localDate)) \(TimeText.hourMinute(span.end))"
-    }
-
     /// «Sáb 08:00».
     private static func dayAndTime(_ instant: Instant) -> String {
         let weekday = TimeText.weekdayShort(instant.localDate)

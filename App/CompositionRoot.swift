@@ -16,12 +16,16 @@ struct CompositionRoot {
     let history: HistoryModel
     let guide: GuideModel
     let settings: SettingsModel
+    /// La zona de las fechas y horas de las pantallas (los selectores de «Nuevo plan»): la del
+    /// iPhone, con sus cambios de hora; en la demo, la diferencia fija de su reloj.
+    let timeZone: TimeZone
     private let clock: any Clock
 
     init(demo: DemoEnvironment = DemoEnvironment()) {
         let recipes = Self.bundled("las recetas", RecipeCatalog.all)
         let clock: any Clock = demo.isDemo ? demo.clock : SystemClock(timeZone: .autoupdatingCurrent)
         self.clock = clock
+        timeZone = demo.isDemo ? TimeZone(secondsFromGMT: DemoData.now.utcOffsetSeconds) ?? .autoupdatingCurrent : .autoupdatingCurrent
         model = AppModel(
             store: demo.isDemo ? demo.store(recipes: recipes) : Self.store(),
             clock: clock,

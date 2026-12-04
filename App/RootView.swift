@@ -23,6 +23,7 @@ struct RootView: View {
         }
         // La app está solo en español: selectores de fecha y hora también.
         .environment(\.locale, Locale(identifier: "es_ES"))
+        .environment(\.timeZone, root.timeZone)
         // Letra grande del iPhone (Dynamic Type) hasta el primer tamaño de accesibilidad.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }

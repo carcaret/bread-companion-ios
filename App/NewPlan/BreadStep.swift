@@ -21,7 +21,7 @@ struct BreadStep: View {
         .navigationTitle(TodayText.newPlan)
         .navigationSubtitle(NewPlanText.breadSubtitle)
         .navigationBarTitleDisplayMode(.large)
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaBar(edge: .bottom) {
             BottomButton(title: NewPlanText.next, identifier: AccessibilityID.newPlanNext("bread")) { model.next() }
         }
     }

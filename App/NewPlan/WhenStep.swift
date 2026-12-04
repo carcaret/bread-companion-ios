@@ -62,7 +62,7 @@ struct WhenStep: View {
         .navigationTitle(NewPlanText.whenTitle)
         .navigationSubtitle(NewPlanText.whenSubtitle)
         .navigationBarTitleDisplayMode(.large)
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaBar(edge: .bottom) {
             BottomButton(title: NewPlanText.makePlan, identifier: AccessibilityID.newPlanNext("when")) { model.next() }
         }
     }

@@ -20,10 +20,13 @@ struct PlanBarTests {
         ])
     }
 
-    @Test("de la hora redonda antes del primer paso a la de después de listo, cada 4 h, con el día en los extremos")
+    @Test("de la hora redonda antes del primer paso a la de después de listo, cada 4 h; el día de los extremos, aparte")
     func ticks() throws {
         let bar = PlanBar(plan: plan(), request: try request())
-        #expect(bar.ticks.map(\.label) == ["vie 8", "12", "16", "20", "0", "4", "8", "12", "sáb 16"])
+        // Solo la hora: así las etiquetas, en su sitio, no se pisan; el día va en otra línea.
+        #expect(bar.ticks.map(\.label) == ["8", "12", "16", "20", "0", "4", "8", "12", "16"])
+        #expect(bar.startDay == "vie")
+        #expect(bar.endDay == "sáb")
         #expect(bar.ticks.first?.fraction == 0)
         #expect(bar.ticks.last?.fraction == 1)
         #expect(bar.ticks[4].fraction == 0.5)
@@ -50,7 +53,8 @@ struct PlanBarTests {
         ])
         let bar = PlanBar(plan: long, request: try request())
         // De vie 8:00 a dom 16:00 (56 h): cada 8 h son 7 tramos.
-        #expect(bar.ticks.map(\.label) == ["vie 8", "16", "0", "8", "16", "0", "8", "dom 16"])
+        #expect(bar.ticks.map(\.label) == ["8", "16", "0", "8", "16", "0", "8", "16"])
+        #expect(bar.endDay == "dom")
     }
 
     @Test("los huecos solo para este plan también salen, recortados a la barra")
@@ -66,5 +70,15 @@ struct PlanBarTests {
             PlanBar.Segment(kind: .blocked, from: 0, to: at(60)),
             PlanBar.Segment(kind: .blocked, from: at(930), to: at(1410)),
         ])
+    }
+
+    @Test("cada hora va centrada en su sitio de la barra; en los bordes, sin salirse")
+    func labelOffset() {
+        // Una barra de 300 pt y etiquetas de 20 pt.
+        #expect(PlanBar.labelOffset(fraction: 0.5, labelWidth: 20, barWidth: 300) == 140)
+        #expect(PlanBar.labelOffset(fraction: 0.75, labelWidth: 20, barWidth: 300) == 215)
+        #expect(PlanBar.labelOffset(fraction: 0, labelWidth: 20, barWidth: 300) == 0)
+        #expect(PlanBar.labelOffset(fraction: 1, labelWidth: 20, barWidth: 300) == 280)
+        #expect(PlanBar.labelOffset(fraction: 0.02, labelWidth: 20, barWidth: 300) == 0)
     }
 }

@@ -45,7 +45,7 @@ struct PlanPreview: View {
         .navigationTitle(NewPlanText.planTitle)
         .navigationSubtitle(subtitle)
         .navigationBarTitleDisplayMode(.large)
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaBar(edge: .bottom) {
             if model.canBegin {
                 BottomButton(title: isPlan ? NewPlanText.begin : NewPlanText.beginClosest,
                              identifier: AccessibilityID.newPlanBegin) {
