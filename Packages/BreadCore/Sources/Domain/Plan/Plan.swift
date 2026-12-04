@@ -1,0 +1,145 @@
+/// Las palancas de un plan: lo que el planificador (Task 8) va probando.
+public struct PlanOptions: Hashable, Sendable, Codable {
+    /// Masa madre y fermento de víspera: peso / harina total; levadura: gramos / harina total.
+    public var fermentRatio: Double
+    /// Inóculo del último refresco de masa madre (1; 0,5; 0,2 o 0,1). `nil` sin masa madre.
+    public var lastRefreshInoculum: Double?
+    public var bulkPlace: Place
+    public var proofPlace: Place
+    /// Levadura de apoyo en la masa final (solo al replanificar).
+    public var yeastBoost: Bool
+    /// Minutos de la fermentación final en la nevera, dentro de `rules.fridgeProofHours`; `nil`, el mínimo.
+    public var fridgeProofMinutes: Int?
+
+    public init(fermentRatio: Double, lastRefreshInoculum: Double?, bulkPlace: Place, proofPlace: Place,
+                yeastBoost: Bool, fridgeProofMinutes: Int? = nil) {
+        self.fermentRatio = fermentRatio
+        self.lastRefreshInoculum = lastRefreshInoculum
+        self.bulkPlace = bulkPlace
+        self.proofPlace = proofPlace
+        self.yeastBoost = yeastBoost
+        self.fridgeProofMinutes = fridgeProofMinutes
+    }
+}
+
+/// Qué se hace en un paso. El número es el del refresco, el pliegue o la pieza (desde 1); el
+/// control lleva el id del paso que controla.
+public enum StepAction: Hashable, Sendable, Codable {
+    case refresh(Int), scald, preferment, mix, rest, bulk, fold(Int), shape, proof, moldProof, bake(piece: Int), cool, control(String)
+}
+
+/// Cómo ocupa un paso al panadero: con las manos, esperando, mirando la masa o con el horno.
+public enum StepKind: Sendable, Codable {
+    case hands, wait, control, oven
+}
+
+/// Un ingrediente con sus gramos sin redondear (se redondean al enseñarlos).
+public struct Ingredient: Sendable, Equatable, Codable {
+    public let name: String
+    public let grams: Double
+
+    public init(name: String, grams: Double) {
+        self.name = name
+        self.grams = grams
+    }
+}
+
+/// Un paso del plan con su hora.
+///
+/// - Los refrescos y el fermento de víspera empiezan con manos (`kind == .hands`,
+///   `PlannedStep.mixingMinutes` minutos) y siguen con su espera: `minutes` cuenta las dos cosas,
+///   desde que se hace la mezcla hasta el paso siguiente.
+/// - En una espera de fermentación (refrescos, fermento de víspera, bloque, fermentación final),
+///   `idealMinutes` es lo que pide el modelo; `minutes` puede ser mayor si un hueco retrasa el
+///   paso siguiente. `meanCelsius` es la temperatura media de la espera real.
+/// - `place`: dónde está la masa durante la espera; en "bake-i", de dónde sale la pieza (la
+///   nevera si ha esperado a que quedara libre la olla o el molde).
+public struct PlannedStep: Sendable, Equatable, Codable {
+    /// Minutos con manos al principio de un refresco, del fermento de víspera o del escaldado.
+    public static let mixingMinutes = 10
+
+    public let id: String
+    public let action: StepAction
+    public let kind: StepKind
+    public var start: Instant
+    public var minutes: Int
+    public var place: Place?
+    public var ingredients: [Ingredient]
+    public var waterCelsius: Double?
+    public var ovenCelsius: [Int]
+    public var signals: [String]
+    public var idealMinutes: Int?
+    public var meanCelsius: Double?
+
+    public init(id: String, action: StepAction, kind: StepKind, start: Instant, minutes: Int, place: Place? = nil,
+                ingredients: [Ingredient] = [], waterCelsius: Double? = nil, ovenCelsius: [Int] = [],
+                signals: [String] = [], idealMinutes: Int? = nil, meanCelsius: Double? = nil) {
+        self.id = id
+        self.action = action
+        self.kind = kind
+        self.start = start
+        self.minutes = minutes
+        self.place = place
+        self.ingredients = ingredients
+        self.waterCelsius = waterCelsius
+        self.ovenCelsius = ovenCelsius
+        self.signals = signals
+        self.idealMinutes = idealMinutes
+        self.meanCelsius = meanCelsius
+    }
+
+    /// Minutos desde `start` en los que hace falta estar en casa: las manos de un paso (solo la
+    /// mezcla en un refresco o en el fermento de víspera), el horno entero, 0 en un control y en
+    /// una espera.
+    public var attendedMinutes: Int {
+        switch kind {
+        case .wait, .control: 0
+        case .oven: minutes
+        case .hands:
+            switch action {
+            case .refresh, .preferment: Swift.min(minutes, Self.mixingMinutes)
+            default: minutes
+            }
+        }
+    }
+}
+
+/// Un plan completo con las opciones que lo generaron.
+public struct Plan: Sendable, Equatable, Codable {
+    public let options: PlanOptions
+    public var steps: [PlannedStep]
+    /// Temperatura a la que queda la masa final al mezclarla (fricción incluida).
+    public var doughCelsius: Double
+
+    public init(options: PlanOptions, steps: [PlannedStep], doughCelsius: Double) {
+        self.options = options
+        self.steps = steps
+        self.doughCelsius = doughCelsius
+    }
+
+    /// El pan listo: el final de "cool" (o del último paso si no hay enfriado).
+    public var ready: Instant {
+        if let cool = steps.last(where: { $0.action == .cool }) { return cool.start.adding(minutes: cool.minutes) }
+        let ends = steps.map { $0.start.adding(minutes: $0.minutes) }
+        return ends.max { $0.secondsSinceEpoch < $1.secondsSinceEpoch } ?? Instant(secondsSinceEpoch: 0, utcOffsetSeconds: 0)
+    }
+}
+
+/// Desde dónde se rehace un plan en curso.
+public struct ResumePoint: Sendable {
+    /// Pasos ya hechos: se copian tal cual, con sus horas.
+    public let done: [PlannedStep]
+    /// Ahora: lo que queda empieza aquí.
+    public let at: Instant
+    /// Parte de la espera de fermentación en curso que falta (1 = entera).
+    public let remainingFraction: Double
+    /// Factor de velocidad que sustituye al de ese proceso.
+    public let factorOverride: [FermentationProcess: Double]
+
+    public init(done: [PlannedStep], at: Instant, remainingFraction: Double, factorOverride: [FermentationProcess: Double]) {
+        self.done = done
+        self.at = at
+        self.remainingFraction = remainingFraction
+        self.factorOverride = factorOverride
+    }
+}

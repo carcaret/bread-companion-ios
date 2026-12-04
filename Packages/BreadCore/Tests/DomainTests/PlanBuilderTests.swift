@@ -1,0 +1,415 @@
+import Domain
+import Foundation
+import RecipeCatalog
+import Testing
+
+@Suite("Construir un plan con unas opciones")
+struct PlanBuilderTests {
+    // El 2026-12-04 es viernes. Todo en hora de invierno (+1 h).
+    private let offset = 3600
+    private let everyDay: Set<Int> = [1, 2, 3, 4, 5, 6, 7]
+    /// Casa a la misma temperatura de día y de noche: las duraciones no dependen de la hora.
+    private let steadyHome = Home(day: 22, night: 22, ovenLight: 27)
+
+    private func recipe(_ id: String) throws -> Recipe {
+        try #require(try RecipeCatalog.all().first { $0.id == id })
+    }
+
+    private func at(_ date: LocalDate, _ hour: Int, _ minute: Int = 0) throws -> Instant {
+        try #require(Instant(date, hour: hour, minute: minute, utcOffsetSeconds: offset))
+    }
+
+    private func request(
+        _ recipe: Recipe, ferment: FermentKind, pieces: Int = 2, earliest: Instant,
+        home: Home = Home(day: 22, night: 19, ovenLight: 27), gaps: [Gap] = [],
+        equipment: Equipment = Equipment(pots: 1, molds: [20, 20]), starters: [StarterState] = [],
+        yeastFactor: Double = 1
+    ) -> PlanRequest {
+        PlanRequest(
+            recipe: recipe, ferment: ferment, pieces: pieces, pieceWeight: recipe.pieceWeight,
+            anchor: .startAt(earliest), earliestStart: earliest, home: home, gaps: gaps, extraBlocked: [],
+            equipment: equipment, starters: starters, yeastFactor: yeastFactor, utcOffset: { _ in 3600 })
+    }
+
+    private func wheatStarter(grams: Double = 50, lastRefreshed: LocalDate = "2026-12-03") -> StarterState {
+        StarterState(id: "trigo", kind: .wheatStarter, grams: grams, hydration: 1, lastRefreshed: lastRefreshed, factor: 1)
+    }
+
+    private func starterOptions(
+        ratio: Double = 0.2, inoculum: Double = 0.2, proofPlace: Place = .ambient,
+        yeastBoost: Bool = false, fridgeProofMinutes: Int? = nil
+    ) -> PlanOptions {
+        PlanOptions(fermentRatio: ratio, lastRefreshInoculum: inoculum, bulkPlace: .ambient, proofPlace: proofPlace,
+                    yeastBoost: yeastBoost, fridgeProofMinutes: fridgeProofMinutes)
+    }
+
+    /// Trigo con masa madre refrescada ayer, 2 × 960 g, empezando el viernes a las 8:00.
+    private func wheatPlan(
+        pieces: Int = 2, home: Home = Home(day: 22, night: 19, ovenLight: 27), options: PlanOptions? = nil,
+        starter: StarterState? = nil, resume: ResumePoint? = nil
+    ) throws -> Plan? {
+        let start = try at("2026-12-04", 8)
+        let request = request(try recipe("wheat"), ferment: .wheatStarter, pieces: pieces, earliest: start, home: home,
+                              starters: [starter ?? wheatStarter()])
+        return PlanBuilder.build(request, options: options ?? starterOptions(), start: start, resume: resume)
+    }
+
+    private func step(_ plan: Plan, _ id: String) throws -> PlannedStep {
+        try #require(plan.steps.first { $0.id == id })
+    }
+
+    private func end(_ step: PlannedStep) -> Instant { step.start.adding(minutes: step.minutes) }
+
+    private func grams(_ step: PlannedStep, _ name: String) throws -> Double {
+        try #require(step.ingredients.first { $0.name == name }).grams
+    }
+
+    /// Harina total de `pieces` piezas de trigo de 960 g.
+    private func wheatFlour(pieces: Int = 2) -> Double { Double(pieces) * 960 / (1 + 0.65 + 0.02) }
+
+    /// Masa madre del último refresco: (fermento + 10 g) × 1,05 con el inóculo dado.
+    private func lastRefreshStarter(flour: Double, ratio: Double = 0.2, inoculum: Double = 0.2) -> Double {
+        (ratio * flour + 10) * 1.05 / (1 + 2 / inoculum)
+    }
+
+    // MARK: - Los ocho del plan
+
+    @Test("trigo, 2 × 960 g, masa madre al 20 %, sin huecos: pasos en orden y el último es enfriar")
+    func wheatStepsInOrder() throws {
+        let plan = try #require(try wheatPlan())
+        #expect(plan.steps.map(\.id) == [
+            "refresh-1", "control-refresh-1", "mix", "rest", "bulk", "fold-1", "fold-2", "fold-3", "fold-4",
+            "control-bulk", "shape", "proof", "bake-1", "oven-1", "bake-2", "oven-2", "cool",
+        ])
+        #expect(plan.steps.first?.start == (try at("2026-12-04", 8)))
+        for (a, b) in zip(plan.steps, plan.steps.dropFirst()) {
+            #expect(a.start.secondsSinceEpoch <= b.start.secondsSinceEpoch, "\(b.id) empieza antes que \(a.id)")
+        }
+        let cool = try step(plan, "cool")
+        #expect(plan.steps.last == cool)
+        #expect(plan.ready == end(cool))
+        // Sin huecos ninguna espera se alarga.
+        for step in plan.steps {
+            if let ideal = step.idealMinutes { #expect(step.minutes == ideal, "\(step.id) se alarga") }
+        }
+        // La masa llega al centro de 24–26 °C con agua de entre 4 y 35 °C.
+        #expect(isClose(plan.doughCelsius, 25, digits: 1))
+        let water = try #require(try step(plan, "mix").waterCelsius)
+        #expect((4.0...35.0).contains(water))
+    }
+
+    @Test("la masa madre de hace 9 días lleva dos refrescos; la de hace 2 días, uno")
+    func refreshesByDaysInFridge() throws {
+        let starter = lastRefreshStarter(flour: wheatFlour())
+
+        let old = try #require(try wheatPlan(starter: wheatStarter(lastRefreshed: "2026-11-25")))
+        #expect(old.steps.filter { $0.id.hasPrefix("refresh-") }.map(\.id) == ["refresh-1", "refresh-2"])
+        let first = try step(old, "refresh-1")
+        #expect(first.ingredients == [
+            Ingredient(name: "Masa madre", grams: 5), Ingredient(name: "Harina", grams: 50), Ingredient(name: "Agua", grams: 30),
+        ])
+        let second = try step(old, "refresh-2")
+        #expect(isClose(try grams(second, "Refresco 1"), starter))
+        #expect(isClose(try grams(second, "Harina"), starter / 0.2))
+        #expect(isClose(try grams(second, "Agua"), starter / 0.2))
+        #expect(second.start == end(try step(old, "refresh-1")))
+
+        let recent = try #require(try wheatPlan(starter: wheatStarter(lastRefreshed: "2026-12-02")))
+        #expect(recent.steps.filter { $0.id.hasPrefix("refresh-") }.map(\.id) == ["refresh-1"])
+        #expect(isClose(try grams(try step(recent, "refresh-1"), "Masa madre"), starter))
+    }
+
+    @Test("con 3 g en el tarro se añade un refresco 1:5; con 1 g no hay plan")
+    func littleStarter() throws {
+        let plan = try #require(try wheatPlan(starter: wheatStarter(grams: 3, lastRefreshed: "2026-11-25")))
+        #expect(plan.steps.filter { $0.id.hasPrefix("refresh-") }.map(\.id) == ["refresh-1", "refresh-2", "refresh-3"])
+        #expect(try step(plan, "refresh-1").ingredients == [
+            Ingredient(name: "Masa madre", grams: 3), Ingredient(name: "Harina", grams: 15), Ingredient(name: "Agua", grams: 15),
+        ])
+        #expect(try step(plan, "refresh-2").ingredients == [
+            Ingredient(name: "Refresco 1", grams: 5), Ingredient(name: "Harina", grams: 50), Ingredient(name: "Agua", grams: 30),
+        ])
+        for step in plan.steps {
+            for ingredient in step.ingredients { #expect(ingredient.grams >= 0) }
+        }
+
+        #expect(try wheatPlan(starter: wheatStarter(grams: 1, lastRefreshed: "2026-11-25")) == nil)
+    }
+
+    @Test("un pliegue que cae a las 2:00 espera a las 7:30 y la espera anterior se alarga")
+    func foldWaitsForGapEnd() throws {
+        let start = try at("2026-12-05", 0, 45)
+        let night = Gap(weekdays: everyDay, start: TimeOfDay(hour: 2, minute: 0), end: TimeOfDay(hour: 7, minute: 30))
+        let request = request(try recipe("wheat"), ferment: .freshYeast, earliest: start, gaps: [night])
+        let options = PlanOptions(fermentRatio: 0.01, lastRefreshInoculum: nil, bulkPlace: .ambient, proofPlace: .ambient,
+                                  yeastBoost: false)
+        let plan = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
+
+        let bulk = try step(plan, "bulk")
+        #expect(bulk.start == (try at("2026-12-05", 1, 30)))
+        // Sin el hueco el primer pliegue iría a las 2:00.
+        #expect(try step(plan, "fold-1").start == (try at("2026-12-05", 7, 30)))
+        #expect(try step(plan, "fold-2").start == (try at("2026-12-05", 8, 0)))
+        #expect(try step(plan, "fold-4").start == (try at("2026-12-05", 9, 0)))
+        let ideal = try #require(bulk.idealMinutes)
+        #expect(bulk.minutes > ideal)
+        #expect(end(bulk) == (try at("2026-12-05", 9, 35)))
+    }
+
+    @Test("3 piezas y 1 olla: tres horneados seguidos y el pan listo es el del tercero")
+    func morePiecesThanPots() throws {
+        let plan = try #require(try wheatPlan(pieces: 3))
+        #expect(plan.steps.filter { $0.id.hasPrefix("bake-") || $0.id.hasPrefix("oven-") }.map(\.id) == [
+            "bake-1", "oven-1", "bake-2", "oven-2", "bake-3", "oven-3",
+        ])
+        for piece in 1...3 {
+            let bake = try step(plan, "bake-\(piece)")
+            let oven = try step(plan, "oven-\(piece)")
+            #expect(bake.kind == .hands && bake.minutes == 5)
+            #expect(oven.kind == .oven && oven.minutes == 45 && oven.ovenCelsius == [250, 230])
+            #expect(oven.start == end(bake))
+            if piece > 1 {
+                // 10 min para recalentar la olla; mientras, la pieza espera en la nevera.
+                #expect(bake.start == end(try step(plan, "oven-\(piece - 1)")).adding(minutes: 10))
+                #expect(bake.place == .fridge)
+            }
+        }
+        #expect(try step(plan, "bake-1").start == end(try step(plan, "proof")))
+        let cool = try step(plan, "cool")
+        #expect(cool.start == end(try step(plan, "oven-3")))
+        #expect(plan.ready == end(cool))
+    }
+
+    @Test("centeno: el escaldado va al menos 8 h antes de mezclar, con agua a 90 °C")
+    func ryeScald() throws {
+        let start = try at("2026-12-04", 8)
+        let rye = try recipe("rye")
+        let starter = StarterState(id: "centeno", kind: .ryeStarter, grams: 200, hydration: 1, lastRefreshed: "2026-12-03", factor: 1)
+        let request = request(rye, ferment: .ryeStarter, earliest: start, starters: [starter])
+        // Un refresco 1:1 tarda menos de 8 h: la mezcla la manda el escaldado.
+        let options = PlanOptions(fermentRatio: 0.5, lastRefreshInoculum: 1, bulkPlace: .ambient, proofPlace: .ambient,
+                                  yeastBoost: false)
+        let plan = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
+
+        let scald = try step(plan, "scald")
+        let mix = try step(plan, "mix")
+        #expect(plan.steps.first == scald)
+        #expect(scald.start == start && scald.kind == .hands && scald.minutes == 10)
+        #expect(scald.waterCelsius == 90)
+        #expect(mix.start - scald.start >= 480)
+        let flour = 2 * 740 / (1 + 1.01 + 0.0207 + 0.047)
+        #expect(isClose(try grams(scald, "Harina"), 0.15 * flour))
+        #expect(isClose(try grams(scald, "Agua"), 0.15 * flour * 2.25))
+        #expect(isClose(try grams(mix, "Escaldado"), 0.15 * flour * 3.25))
+        let refresh = try step(plan, "refresh-1")
+        #expect(refresh.minutes > (try #require(refresh.idealMinutes)))
+        #expect(try #require(mix.waterCelsius) <= 40)
+    }
+
+    @Test("los gramos de la mezcla final cuadran con FinalDough al gramo")
+    func finalDoughGrams() throws {
+        let plan = try #require(try wheatPlan())
+        let flour = wheatFlour()
+        let expected = FinalDough.solve(totalFlour: flour, hydration: 0.65, saltRatio: 0.02,
+                                        parts: [Composition(weight: 0.2 * flour, hydration: 1)])
+        let mix = try step(plan, "mix")
+        #expect(mix.ingredients.map(\.name) == ["Masa madre", "Harina", "Agua", "Sal"])
+        #expect(try grams(mix, "Masa madre").rounded() == (0.2 * flour).rounded())
+        #expect(try grams(mix, "Harina").rounded() == expected.addedFlour.rounded())
+        #expect(try grams(mix, "Agua").rounded() == expected.addedWater.rounded())
+        #expect(try grams(mix, "Sal").rounded() == expected.salt.rounded())
+        #expect(mix.ingredients.reduce(0) { $0 + $1.grams }.rounded() == 1920)
+    }
+
+    @Test("ResumePoint: los pasos hechos no cambian y lo que queda empieza en `at`")
+    func resumeKeepsDoneSteps() throws {
+        let full = try #require(try wheatPlan())
+        let mixIndex = try #require(full.steps.firstIndex { $0.id == "mix" })
+        var done = Array(full.steps[...mixIndex])
+        // Horas reales distintas de las previstas: se copian tal cual.
+        done[0].start = done[0].start.adding(minutes: 20)
+        done[2].start = done[2].start.adding(minutes: 35)
+        let at = end(done[2]).adding(minutes: 5)
+        let resumed = try #require(try wheatPlan(resume: ResumePoint(done: done, at: at, remainingFraction: 1, factorOverride: [:])))
+
+        #expect(Array(resumed.steps.prefix(done.count)) == done)
+        #expect(resumed.steps.map(\.id) == full.steps.map(\.id))
+        #expect(try step(resumed, "rest").start == at)
+        #expect(try step(resumed, "bulk").start == at.adding(minutes: 25))
+    }
+
+    // MARK: - Decisiones del controlador
+
+    @Test("ResumePoint: la espera de fermentación que queda dura la del modelo × remainingFraction")
+    func resumeRemainingFraction() throws {
+        let full = try #require(try wheatPlan(home: steadyHome))
+        let bulkIndex = try #require(full.steps.firstIndex { $0.id == "bulk" })
+        let bulk = full.steps[bulkIndex]
+        let ideal = try #require(bulk.idealMinutes)
+        let point = ResumePoint(done: Array(full.steps[..<bulkIndex]), at: bulk.start, remainingFraction: 0.5, factorOverride: [:])
+        let resumed = try #require(try wheatPlan(home: steadyHome, resume: point))
+
+        let resumedBulk = try step(resumed, "bulk")
+        #expect(resumedBulk.start == bulk.start)
+        #expect(resumedBulk.idealMinutes == Int((Double(ideal) * 0.5).rounded(.up)))
+    }
+
+    @Test("ResumePoint: factorOverride sustituye al factor de ese proceso")
+    func resumeFactorOverride() throws {
+        let full = try #require(try wheatPlan(home: steadyHome))
+        let bulkIndex = try #require(full.steps.firstIndex { $0.id == "bulk" })
+        let bulk = full.steps[bulkIndex]
+        let ideal = try #require(bulk.idealMinutes)
+        let point = ResumePoint(done: Array(full.steps[..<bulkIndex]), at: bulk.start, remainingFraction: 1,
+                                factorOverride: [.bulk(.wheatStarter): 2])
+        let resumed = try #require(try wheatPlan(home: steadyHome, resume: point))
+
+        // El doble de lento: bastante más de 1,5 veces lo previsto.
+        #expect(try #require(try step(resumed, "bulk").idealMinutes) > ideal * 3 / 2)
+        // Los otros procesos no cambian.
+        #expect(try step(resumed, "proof").idealMinutes == (try step(full, "proof").idealMinutes))
+    }
+
+    @Test("ResumePoint: con el refresco hecho, su control va a `at` más lo que queda de la espera")
+    func resumeControlAfterDoneRefresh() throws {
+        let full = try #require(try wheatPlan(home: steadyHome))
+        let refresh = try step(full, "refresh-1")
+        let ideal = try #require(refresh.idealMinutes)
+        let at = refresh.start.adding(minutes: 180)
+        let point = ResumePoint(done: [refresh], at: at, remainingFraction: 0.3, factorOverride: [:])
+        let resumed = try #require(try wheatPlan(home: steadyHome, resume: point))
+
+        #expect(resumed.steps.first == refresh)
+        let control = try step(resumed, "control-refresh-1")
+        #expect(control.start.secondsSinceEpoch > at.secondsSinceEpoch)
+        #expect(control.start - at <= ideal / 2)
+        #expect(try step(resumed, "mix").start == control.start)
+    }
+
+    @Test("un paso lleva control solo si la receta lo define, con sus señales y al final de la espera")
+    func controlsOnlyWhereRecipeDefinesThem() throws {
+        let wheatRecipe = try recipe("wheat")
+        let wheat = try #require(try wheatPlan())
+        #expect(wheat.steps.filter { $0.kind == .control }.map(\.id) == ["control-refresh-1", "control-bulk"])
+        let refreshControl = try step(wheat, "control-refresh-1")
+        #expect(refreshControl.action == .control("refresh-1"))
+        #expect(refreshControl.minutes == 0)
+        #expect(refreshControl.signals == wheatRecipe.controls.first { $0.after == "refresh" }?.signals)
+        #expect(refreshControl.start == end(try step(wheat, "refresh-1")))
+        #expect(try step(wheat, "control-bulk").start == end(try step(wheat, "bulk")))
+
+        let start = try at("2026-12-04", 8)
+        let ryeRecipe = try recipe("rye")
+        let starter = StarterState(id: "centeno", kind: .ryeStarter, grams: 100, hydration: 1, lastRefreshed: "2026-12-03", factor: 1)
+        let options = PlanOptions(fermentRatio: 0.5, lastRefreshInoculum: 0.2, bulkPlace: .ambient, proofPlace: .ambient,
+                                  yeastBoost: false)
+        let rye = try #require(PlanBuilder.build(request(ryeRecipe, ferment: .ryeStarter, earliest: start, starters: [starter]),
+                                                 options: options, start: start, resume: nil))
+        #expect(rye.steps.map(\.id) == [
+            "scald", "refresh-1", "mix", "rest", "shape", "moldProof", "control-moldProof",
+            "bake-1", "bake-2", "oven-1", "oven-2", "control-oven-2", "cool",
+        ])
+        // Dos moldes: las dos piezas al horno a la vez, y el control tras el horno del último pan.
+        #expect(try step(rye, "oven-1").start == (try step(rye, "oven-2").start))
+        #expect(try step(rye, "control-oven-2").start == end(try step(rye, "oven-2")))
+        #expect(try step(rye, "control-oven-2").signals == ["El centro llega a 98 °C"])
+    }
+
+    @Test("fermento de víspera: 200/120/1 por 500 g de harina, y la mezcla al acabar su espera")
+    func yeastPreferment() throws {
+        let start = try at("2026-12-04", 8)
+        let request = request(try recipe("wheat"), ferment: .yeastPreferment, earliest: start)
+        let options = PlanOptions(fermentRatio: 0.642, lastRefreshInoculum: nil, bulkPlace: .ambient, proofPlace: .ambient,
+                                  yeastBoost: false)
+        let plan = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
+        let flour = wheatFlour()
+
+        let preferment = try step(plan, "preferment")
+        #expect(plan.steps.first == preferment)
+        #expect(preferment.action == .preferment && preferment.kind == .hands)
+        #expect(preferment.ingredients.map(\.name) == ["Harina", "Agua", "Levadura fresca"])
+        #expect(isClose(try grams(preferment, "Harina"), 0.4 * flour))
+        #expect(isClose(try grams(preferment, "Agua"), 0.24 * flour))
+        #expect(isClose(try grams(preferment, "Levadura fresca"), 0.002 * flour))
+        #expect(preferment.idealMinutes != nil)
+
+        let mix = try step(plan, "mix")
+        #expect(mix.start == end(preferment))
+        #expect(mix.ingredients.first?.name == "Fermento")
+        #expect(isClose(try grams(mix, "Fermento"), 0.642 * flour))
+    }
+
+    @Test("yeastBoost: 2,5 g de levadura fresca por kilo de harina y bloque y fermentación final × 0,75")
+    func yeastBoost() throws {
+        let normal = try #require(try wheatPlan(home: steadyHome))
+        let boosted = try #require(try wheatPlan(home: steadyHome, options: starterOptions(yeastBoost: true)))
+
+        #expect(isClose(try grams(try step(boosted, "mix"), "Levadura fresca"), 2.5 * wheatFlour() / 1000))
+        #expect(try step(normal, "mix").ingredients.allSatisfy { $0.name != "Levadura fresca" })
+        for id in ["bulk", "proof"] {
+            let ideal = try #require(try step(normal, id).idealMinutes)
+            #expect(try step(boosted, id).idealMinutes == Int((Double(ideal) * 0.75).rounded(.up)))
+        }
+    }
+
+    @Test("fermentación final en la nevera: los minutos elegidos dentro del rango de la receta, o el mínimo")
+    func fridgeProof() throws {
+        let chosen = try #require(try wheatPlan(options: starterOptions(proofPlace: .fridge, fridgeProofMinutes: 600)))
+        let proof = try step(chosen, "proof")
+        #expect(proof.place == .fridge)
+        #expect(proof.idealMinutes == 600)
+        #expect(proof.minutes >= 600)
+
+        let minimum = try #require(try wheatPlan(options: starterOptions(proofPlace: .fridge)))
+        #expect(try step(minimum, "proof").idealMinutes == 8 * 60)
+
+        // Fuera del rango de 8–14 h no hay plan; el centeno no admite la nevera.
+        #expect(try wheatPlan(options: starterOptions(proofPlace: .fridge, fridgeProofMinutes: 15 * 60)) == nil)
+        let start = try at("2026-12-04", 8)
+        let starter = StarterState(id: "centeno", kind: .ryeStarter, grams: 100, hydration: 1, lastRefreshed: "2026-12-03", factor: 1)
+        let options = PlanOptions(fermentRatio: 0.5, lastRefreshInoculum: 0.2, bulkPlace: .ambient, proofPlace: .fridge,
+                                  yeastBoost: false)
+        #expect(PlanBuilder.build(request(try recipe("rye"), ferment: .ryeStarter, earliest: start, starters: [starter]),
+                                  options: options, start: start, resume: nil) == nil)
+    }
+
+    @Test("ningún paso con manos, control ni horno cae en un hueco")
+    func handsNeverInGaps() throws {
+        let start = try at("2026-12-04", 18)
+        let sleep = Gap(weekdays: everyDay, start: TimeOfDay(hour: 23, minute: 30), end: TimeOfDay(hour: 7, minute: 30))
+        let work = Gap(weekdays: [1, 2, 3, 4, 5], start: TimeOfDay(hour: 9, minute: 0), end: TimeOfDay(hour: 17, minute: 0))
+        let request = request(try recipe("wheat"), ferment: .wheatStarter, pieces: 3, earliest: start, gaps: [sleep, work],
+                              starters: [wheatStarter()])
+        let plan = try #require(PlanBuilder.build(request, options: starterOptions(), start: start, resume: nil))
+        let spans = blockedSpans([sleep, work], extra: [], from: start, to: start.adding(minutes: 72 * 60), utcOffset: { _ in 3600 })
+
+        for step in plan.steps where step.kind != .wait {
+            let presence = Span(start: step.start, end: step.start.adding(minutes: max(step.attendedMinutes, 1)))
+            #expect(!spans.contains { $0.overlaps(presence) }, "\(step.id) cae en un hueco")
+        }
+        // Lo que no se puede hacer de noche se hace al acabar el hueco: la espera anterior se alarga.
+        let refresh = try step(plan, "refresh-1")
+        #expect(refresh.minutes > (try #require(refresh.idealMinutes)))
+    }
+
+    @Test("sin plan si hay gramos negativos o una fermentación pasa de 48 h")
+    func impossiblePlans() throws {
+        // 250 % de masa madre trae más harina que toda la masa.
+        let negative = try wheatPlan(options: starterOptions(ratio: 2.5, inoculum: 1), starter: wheatStarter(grams: 5000))
+        #expect(negative == nil)
+
+        // Una levadura 30 veces más lenta de lo normal: el bloque pasa de 48 h.
+        let start = try at("2026-12-04", 8)
+        let request = request(try recipe("wheat"), ferment: .freshYeast, earliest: start, yeastFactor: 30)
+        let options = PlanOptions(fermentRatio: 0.004, lastRefreshInoculum: nil, bulkPlace: .ambient, proofPlace: .ambient,
+                                  yeastBoost: false)
+        #expect(PlanBuilder.build(request, options: options, start: start, resume: nil) == nil)
+    }
+
+    @Test("un plan se guarda y se lee en JSON sin perder nada")
+    func codableRoundTrip() throws {
+        let plan = try #require(try wheatPlan())
+        let data = try JSONEncoder().encode(plan)
+        #expect(try JSONDecoder().decode(Plan.self, from: data) == plan)
+    }
+}

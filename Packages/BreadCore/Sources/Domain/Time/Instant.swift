@@ -1,7 +1,7 @@
 /// Un momento concreto y la diferencia con UTC que tenía el iPhone entonces. La hora local importa
 /// (la masa no fermenta igual de noche que de día) y en España cambia con el horario de verano,
 /// así que cada `Instant` lleva la diferencia con UTC con la que se creó.
-public struct Instant: Hashable, Comparable, Sendable {
+public struct Instant: Hashable, Comparable, Sendable, Codable {
     /// Segundos desde el 1970-01-01 00:00:00 UTC.
     public let secondsSinceEpoch: Int
     /// Lo que la hora local va por delante de UTC, en segundos (+3600 en invierno en España).
