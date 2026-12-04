@@ -8,6 +8,8 @@ enum PlanFailure: Error, Equatable {
     case negativeGrams
     /// Una fermentación pasa de 48 h.
     case fermentationTooLong
+    /// Una fermentación con inóculo, hidratación o factor no finitos o ≤ 0 (el modelo no la mide).
+    case invalidInput
 }
 
 /// Una espera de fermentación: qué proceso, con qué masa, dónde y a qué velocidad.
@@ -45,6 +47,9 @@ struct Fermentation {
         if let fixedMinutes {
             full = Double(fixedMinutes)
         } else {
+            // Lo que el modelo rechaza por entrada inválida no es una fermentación larga.
+            guard inoculum.isFinite, inoculum > 0, hydration.isFinite, factor.isFinite, factor > 0, scale.isFinite, scale > 0
+            else { throw PlanFailure.invalidInput }
             guard let model = FermentationModel.duration(
                 process, inoculum: inoculum, hydration: hydration, start: start,
                 temperature: temperature(mixedAt: mixedAt, home: home), factor: factor,

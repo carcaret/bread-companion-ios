@@ -530,6 +530,40 @@ struct PlanBuilderTests {
         #expect(resumed.ready == full.ready)
     }
 
+    @Test("centeno con el escaldado hecho: el refresco empieza en `at` o después y no se alarga más de un 25 %",
+          arguments: [6 * 60, 2 * 60])
+    func ryeResumeAfterScald(hoursAfterScaldInMinutes: Int) throws {
+        let start = try at("2026-12-04", 8)
+        let starter = StarterState(id: "centeno", kind: .ryeStarter, grams: 200, hydration: 1, lastRefreshed: "2026-12-03", factor: 1)
+        let request = request(try recipe("rye"), ferment: .ryeStarter, earliest: start, starters: [starter])
+        let options = PlanOptions(fermentRatio: 0.5, lastRefreshInoculum: 1, bulkPlace: .ambient, proofPlace: .ambient,
+                                  yeastBoost: false)
+        let full = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
+        let scald = try step(full, "scald")
+        let resumeAt = end(scald).adding(minutes: hoursAfterScaldInMinutes)
+        let point = ResumePoint(done: [scald], at: resumeAt, remainingFraction: 1, factorOverride: [:])
+        let plan = try #require(PlanBuilder.build(request, options: options, start: start, resume: point))
+
+        #expect(plan.steps.first == scald)
+        let refresh = try step(plan, "refresh-1")
+        let ideal = try #require(refresh.idealMinutes)
+        #expect(refresh.start.secondsSinceEpoch >= resumeAt.secondsSinceEpoch)
+        #expect(Double(refresh.minutes) <= Double(ideal) * 1.25)
+        // El pico llega cuando ya se puede mezclar, con el margen de la rejilla de 15 min.
+        #expect(refresh.minutes - ideal <= 30, "se alarga \(refresh.minutes - ideal) min")
+        #expect(try step(plan, "mix").start - scald.start >= 480)
+    }
+
+    @Test("una fermentación con factor 0 no es «más de 48 h»: es entrada inválida")
+    func invalidFermentationInput() throws {
+        let start = try at("2026-12-04", 8)
+        let request = request(try recipe("wheat"), ferment: .freshYeast, earliest: start, yeastFactor: 0)
+        let options = PlanOptions(fermentRatio: 0.01, lastRefreshInoculum: nil, bulkPlace: .ambient, proofPlace: .ambient,
+                                  yeastBoost: false)
+        #expect(failure(PlanBuilder.attempt(request, options: options, start: start, resume: nil)) == .invalidInput)
+        #expect(PlanBuilder.build(request, options: options, start: start, resume: nil) == nil)
+    }
+
     @Test("un plan se guarda y se lee en JSON sin perder nada")
     func codableRoundTrip() throws {
         let plan = try #require(try wheatPlan())

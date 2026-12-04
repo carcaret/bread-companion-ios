@@ -104,16 +104,25 @@ private final class Builder {
             try prepareFerment(into: &timeline, notBefore: nil)
             return
         }
-        let earliest = timeline.cursor
+        // Un "refresh-1" hecho no se mueve: no hay nada que retrasar.
+        guard timeline.doneStep("refresh-1") == nil else {
+            try prepareFerment(into: &timeline, notBefore: nil)
+            return
+        }
+        // El desplazamiento se cuenta desde donde empieza de verdad "refresh-1" en la prueba (tras
+        // los huecos y, al reanudar, tras el salto a `at`), no desde el cursor de antes.
+        var earliest: Instant?
         var notBefore: Instant?
         for _ in 0..<2 {
             var trial = timeline
             try prepareFerment(into: &trial, notBefore: notBefore)
-            guard let peak = trial.openWaitEnd else { break }
+            guard let peak = trial.openWaitEnd, let first = trial.steps.first(where: { $0.id == "refresh-1" }) else { break }
+            let natural = earliest ?? first.start
+            earliest = natural
             let shift = target - peak
             if shift == 0 { break }
-            let candidate = (notBefore ?? earliest).adding(minutes: shift)
-            notBefore = candidate.secondsSinceEpoch > earliest.secondsSinceEpoch ? candidate : nil
+            let candidate = first.start.adding(minutes: shift)
+            notBefore = candidate.secondsSinceEpoch > natural.secondsSinceEpoch ? candidate : nil
             if notBefore == nil { break }
         }
         try prepareFerment(into: &timeline, notBefore: notBefore)
