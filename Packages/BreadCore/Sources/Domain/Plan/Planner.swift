@@ -128,6 +128,25 @@ public enum Planner {
         return score
     }
 
+    /// De `range.lowerBound` a `range.upperBound` en pasos de `step`, con los dos extremos. Cada
+    /// valor sale de su índice (`lowerBound + i × step`) redondeado a 3 decimales, para que no se
+    /// arrastre el error de coma flotante (0,15 y no 0,15000000000000002), sin salirse del rango; el
+    /// extremo de arriba entra tal cual, esté o no en la rejilla.
+    static func grid(_ range: ClosedRange<Double>, by step: Double) -> [Double] {
+        let lower = range.lowerBound
+        let upper = range.upperBound
+        let count = Int(((upper - lower) / step + 1e-6).rounded(.down))
+        var values = (0...Swift.max(0, count)).map { index in
+            Swift.min(Swift.max(((lower + Double(index) * step) * 1000).rounded() / 1000, lower), upper)
+        }
+        if let last = values.last, upper - last <= 1e-9 {
+            values[values.count - 1] = upper
+        } else {
+            values.append(upper)
+        }
+        return values
+    }
+
     /// Lo que `value` se sale de `range` (0 si está dentro).
     static func distance(_ value: Double, from range: ClosedRange<Double>) -> Double {
         Swift.max(0, range.lowerBound - value, value - range.upperBound)
@@ -220,8 +239,8 @@ private struct Search {
 
         var ratios: [Double]
         switch request.ferment {
-        case .wheatStarter, .ryeStarter: ratios = grid(ferment.allowed, by: Planner.starterRatioStep)
-        case .freshYeast, .dryYeast: ratios = grid(ferment.allowed, by: Planner.yeastRatioStep)
+        case .wheatStarter, .ryeStarter: ratios = Planner.grid(ferment.allowed, by: Planner.starterRatioStep)
+        case .freshYeast, .dryYeast: ratios = Planner.grid(ferment.allowed, by: Planner.yeastRatioStep)
         case .yeastPreferment: ratios = [ferment.allowed.lowerBound]
         }
         var inoculums: [Double?] = isStarter ? Planner.lastRefreshInoculums : [nil]
@@ -316,14 +335,6 @@ private struct Search {
         let ferment = lastRefresh || done.contains("preferment")
         let firstInoculum = done.contains("mix") || wakeUpStepID().map(done.contains) == true
         return (ferment, done.contains("mix"), firstInoculum, lastRefresh, done.contains("rest"), done.contains("shape"))
-    }
-
-    /// De `range.lowerBound` a `range.upperBound` en pasos de `step`, con los dos extremos.
-    func grid(_ range: ClosedRange<Double>, by step: Double) -> [Double] {
-        let count = Int(((range.upperBound - range.lowerBound) / step + 1e-6).rounded(.down))
-        var values = (0...Swift.max(0, count)).map { range.lowerBound + Double($0) * step }
-        if let last = values.last, range.upperBound - last > 1e-9 { values.append(range.upperBound) }
-        return values
     }
 
     // MARK: - Horas de inicio

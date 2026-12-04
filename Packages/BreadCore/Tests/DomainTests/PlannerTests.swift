@@ -117,6 +117,18 @@ struct PlannerTests {
         }
     }
 
+    @Test("la rejilla de cantidades de fermento sale exacta a 3 decimales y con el extremo de arriba")
+    func ratioGrid() throws {
+        #expect(Planner.grid(0.1...0.3, by: 0.05) == [0.1, 0.15, 0.2, 0.25, 0.3])
+        #expect(Planner.grid(0.004...0.02, by: 0.002) == [0.004, 0.006, 0.008, 0.01, 0.012, 0.014, 0.016, 0.018, 0.02])
+        // Un extremo fuera de la rejilla también entra.
+        #expect(Planner.grid(0.1...0.32, by: 0.05) == [0.1, 0.15, 0.2, 0.25, 0.3, 0.32])
+        #expect(Planner.grid(0.642...0.642, by: 0.05) == [0.642])
+        // Lo que elige el planificador es uno de esos valores.
+        let ratio = try chosen(Planner.plan(try weekend(anchor: .readyBy(try at("2026-10-03", 20))))).options.fermentRatio
+        #expect(ratio == (ratio * 1000).rounded() / 1000, "fermento \(ratio)")
+    }
+
     @Test("refresco de noche con la casa a 19 °C: suma 5 puntos por cada °C de media por debajo de 25")
     func coldRefreshPenalty() throws {
         let start = try at("2026-10-02", 21)
