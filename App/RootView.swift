@@ -8,6 +8,8 @@ import ViewModels
 /// deja tocar nada).
 struct RootView: View {
     let root: CompositionRoot
+    /// Si «Hoy» tiene una hoja abierta: entonces el aviso de guardado lo enseña la hoja.
+    @State private var isTodayPresenting = false
 
     var body: some View {
         Group {
@@ -29,7 +31,7 @@ struct RootView: View {
         TabView {
             Tab(TabText.today, systemImage: "oven") {
                 NavigationStack {
-                    TodayScreen(model: root.today, app: root.model, guide: root.guide)
+                    TodayScreen(model: root.today, app: root.model, guide: root.guide, isPresenting: $isTodayPresenting)
                         .navigationTitle(TabText.today)
                 }
             }
@@ -40,7 +42,7 @@ struct RootView: View {
         }
         // Si un cambio no se pudo guardar, cualquier pantalla lo dice (las hojas, también: ver
         // `saveErrorAlert`).
-        .saveErrorAlert(root.model)
+        .saveErrorAlert(root.model, isActive: !isTodayPresenting)
     }
 
     /// Por ahora, un marcador con el nombre de la pantalla (las pantallas llegan en las tareas

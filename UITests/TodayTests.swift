@@ -119,9 +119,12 @@ final class TodayTests: XCTestCase {
             // iOS repite el identificador en el botón de dentro del botón del aviso: el primero.
             let ok = app.alerts.buttons[AccessibilityID.saveErrorOK].firstMatch
             XCTAssertTrue(ok.appears(timeout: 10), "\(answer): \(app.debugDescription)")
-            // Sigue ahí: no se lo lleva la hoja que se cierra o se cambia.
-            Thread.sleep(forTimeInterval: 1)
-            XCTAssertTrue(ok.exists, "\(answer): el aviso desapareció solo")
+            // Sigue ahí, quieto: no se lo lleva la hoja que se cierra o se cambia, y no aparece y
+            // desaparece (iOS 26.4, con dos avisos activos a la vez).
+            for _ in 0..<6 {
+                Thread.sleep(forTimeInterval: 0.5)
+                XCTAssertTrue(ok.exists, "\(answer): el aviso desapareció solo")
+            }
             if answer == "notYet" { capture(app, "14-no-se-pudo-guardar") }
             // Por coordenadas: en iOS 26.4 el botón del aviso no da punto de toque («Activation
             // point invalid», CI 2026-12-04) aunque se ve y se puede tocar.

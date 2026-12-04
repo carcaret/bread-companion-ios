@@ -10,6 +10,8 @@ struct TodayScreen: View {
     /// Para el aviso de guardado dentro de las hojas.
     let app: AppModel
     let guide: GuideModel
+    /// Si hay una hoja abierta, para que la raíz no enseñe a la vez el aviso de guardado.
+    @Binding var isPresenting: Bool
     @State private var expanded: Set<String> = []
     @State private var sheet: TodaySheet?
     /// La entrada de la guía abierta desde un paso («Ver en la guía»).
@@ -42,6 +44,9 @@ struct TodayScreen: View {
         }
         .overlay(alignment: .bottom) {
             if showsCopied { copiedNotice }
+        }
+        .onChange(of: currentSheet != nil, initial: true) { _, isOpen in
+            isPresenting = isOpen
         }
         .onChange(of: app.saveError == nil) { _, isClear in
             if isClear, closesAfterSaveError {
@@ -177,9 +182,14 @@ struct TodayScreen: View {
 
     /// Una sola hoja a la vez. «Qué ha cambiado» manda sobre las demás: al responder un control que
     /// cambia el plan, la hoja del control se cambia por ella; al cerrarla, el modelo lo sabe.
+    /// La hoja que se ve: «Qué ha cambiado» si hay cambios, si no la pedida.
+    private var currentSheet: TodaySheet? {
+        model.changes != nil ? .changes : sheet
+    }
+
     private var sheetBinding: Binding<TodaySheet?> {
         Binding(
-            get: { model.changes != nil ? .changes : sheet },
+            get: { currentSheet },
             set: { newValue in
                 if newValue == nil, model.changes != nil { model.dismissChanges() }
                 sheet = newValue == .changes ? nil : newValue
