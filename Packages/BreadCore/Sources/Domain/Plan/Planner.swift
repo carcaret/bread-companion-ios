@@ -65,13 +65,23 @@ public enum Planner {
         plan(request, resume: nil, pinned: nil)
     }
 
+    /// Lo que una horneada en curso prohíbe al rehacer el plan.
+    struct Limits {
+        /// Tras un «se ha pasado»: ni el bloque ni la fermentación final en el horno con luz.
+        var noOvenLight = false
+        /// El siguiente refresco no hecho lleva como poco este inóculo: una masa madre que no ha
+        /// arrancado no se diluye, se refresca a proporción baja (spec §7.3).
+        var minimumNextRefreshInoculum: Double?
+    }
+
     /// Elige el plan; lo usa también la horneada en curso para rehacer lo que queda. Con `resume`,
     /// el inicio es el del plan original y, con `pinned`, las opciones cuyo primer paso ya está
-    /// hecho no cambian. `allowYeastBoost` deja probar la levadura de apoyo.
+    /// hecho no cambian. `allowYeastBoost` deja probar la levadura de apoyo y `limits` quita las
+    /// opciones que la horneada ya no admite.
     static func plan(
-        _ request: PlanRequest, resume: ResumePoint?, pinned: PlanOptions?, allowYeastBoost: Bool = false
+        _ request: PlanRequest, resume: ResumePoint?, pinned: PlanOptions?, allowYeastBoost: Bool = false, limits: Limits = Limits()
     ) -> PlanResult {
-        var search = Search(request: request, resume: resume, pinned: pinned, allowYeastBoost: allowYeastBoost)
+        var search = Search(request: request, resume: resume, pinned: pinned, allowYeastBoost: allowYeastBoost, limits: limits)
         return search.run()
     }
 
@@ -157,6 +167,7 @@ private struct Search {
     let resume: ResumePoint?
     let pinned: PlanOptions?
     let allowYeastBoost: Bool
+    let limits: Planner.Limits
     /// Al reanudar, el inicio del plan original.
     let fixedStart: Instant?
 
@@ -165,11 +176,12 @@ private struct Search {
     var fermentationTooLong = false
     var notEnoughStarter = false
 
-    init(request: PlanRequest, resume: ResumePoint?, pinned: PlanOptions?, allowYeastBoost: Bool) {
+    init(request: PlanRequest, resume: ResumePoint?, pinned: PlanOptions?, allowYeastBoost: Bool, limits: Planner.Limits) {
         self.request = request
         self.resume = resume
         self.pinned = pinned
         self.allowYeastBoost = allowYeastBoost
+        self.limits = limits
         fixedStart = resume.map { resume in
             resume.done.min { $0.start.secondsSinceEpoch < $1.start.secondsSinceEpoch }?.start ?? resume.at
         }
@@ -222,6 +234,20 @@ private struct Search {
         }
         var boosts = allowYeastBoost ? [false, true] : [false]
 
+        if limits.noOvenLight {
+            bulkPlaces.removeAll { $0 == .ovenLight }
+            proofs.removeAll { $0.0 == .ovenLight }
+        }
+        if let minimum = limits.minimumNextRefreshInoculum {
+            // El siguiente refresco no hecho es el de arranque si no está hecho; si no, el último.
+            let done = Set(resume?.done.map(\.id) ?? [])
+            if let wakeUp = wakeUpStepID(), !done.contains(wakeUp) {
+                firstInoculums.removeAll { ($0 ?? 0) < minimum }
+            } else {
+                inoculums.removeAll { ($0 ?? 0) < minimum }
+            }
+        }
+
         if let pinned {
             if pins.ferment { ratios = [pinned.fermentRatio] }
             if pins.yeastBoost { boosts = [pinned.yeastBoost] }
@@ -269,23 +295,23 @@ private struct Search {
         return StarterRefreshes.wakeUpStepID(jar: jar, daysInFridge: jar.lastRefreshed.days(until: latestStart.localDate))
     }
 
-    /// Qué opciones no cambian porque su primer paso ya está hecho: el fermento con un refresco,
-    /// el fermento de víspera o la mezcla hechos; la levadura de apoyo (va en la mezcla) con la
-    /// mezcla hecha; el inóculo del refresco de arranque con ese refresco hecho; el del último
-    /// refresco con ese refresco hecho; el sitio del bloque con el reposo hecho; la fermentación
-    /// final con el formado hecho.
+    /// Qué opciones no cambian porque su primer paso ya está hecho: el fermento y el inóculo del
+    /// último refresco con ese refresco (el último), el fermento de víspera o la mezcla hechos (los
+    /// refrescos de antes no dependen de la cantidad de fermento); la levadura de apoyo (va en la
+    /// mezcla) con la mezcla hecha; el inóculo del refresco de arranque con ese refresco hecho; el
+    /// sitio del bloque con el reposo hecho; la fermentación final con el formado hecho.
     func pinnedFields() -> (ferment: Bool, yeastBoost: Bool, firstInoculum: Bool, inoculum: Bool, bulk: Bool, proof: Bool) {
         guard let pinned, let resume else { return (false, false, false, false, false, false) }
         let done = Set(resume.done.map(\.id))
-        let ferment = done.contains { $0.hasPrefix("refresh-") || $0 == "preferment" || $0 == "mix" }
-        var inoculum = done.contains("mix")
-        if !inoculum, let start = fixedStart,
+        var lastRefresh = done.contains("mix")
+        if !lastRefresh, let start = fixedStart,
            let plan = PlanBuilder.build(request, options: pinned, start: start, resume: nil),
            let last = plan.steps.last(where: { if case .refresh = $0.action { true } else { false } }) {
-            inoculum = done.contains(last.id)
+            lastRefresh = done.contains(last.id)
         }
+        let ferment = lastRefresh || done.contains("preferment")
         let firstInoculum = done.contains("mix") || wakeUpStepID().map(done.contains) == true
-        return (ferment, done.contains("mix"), firstInoculum, inoculum, done.contains("rest"), done.contains("shape"))
+        return (ferment, done.contains("mix"), firstInoculum, lastRefresh, done.contains("rest"), done.contains("shape"))
     }
 
     /// De `range.lowerBound` a `range.upperBound` en pasos de `step`, con los dos extremos.

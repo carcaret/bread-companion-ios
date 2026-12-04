@@ -13,8 +13,10 @@ public enum BakeEngine {
     /// «Todavía no»: le falta un 30 % de lo que dura de verdad (va por el 70 %,
     /// `ControlObservation.notYetProgress`).
     static let notYetRemaining = 0.3
-    /// «Todavía no» en un refresco con otro detrás, si se sigue ya: el siguiente va así de lento.
+    /// «Todavía no» en un refresco con otro detrás, si se sigue ya: el siguiente va así de lento y
+    /// lleva como poco este inóculo (no se diluye una masa madre que no ha arrancado).
     static let weakStarterSlowdown = 1.3
+    static let weakStarterMinimumInoculum = 0.5
     /// «Se ha pasado»: el siguiente paso con agua apunta a esto menos.
     static let overdoneWaterOffset = -2.0
     /// Lo mínimo que cuenta como cambio al enseñarlo.
@@ -44,7 +46,8 @@ public enum BakeEngine {
     ///   esa velocidad y el 30 % que falta, y el control vuelve al final. Si no llega a la hora, se
     ///   prueba con levadura de apoyo y, si tampoco, se acepta la hora nueva. En un refresco con
     ///   otro refresco detrás se prueba también a seguir ya (el control queda hecho y el siguiente
-    ///   refresco va un 30 % más lento, porque la masa madre está floja) y gana el mejor plan: uno
+    ///   refresco va un 30 % más lento, porque la masa madre está floja, y con inóculo 1 o 0,5: no se
+    ///   diluye) y gana el mejor plan: uno
     ///   que llega a uno que no; entre dos que llegan, el de menor `Planner.score`; entre dos que no,
     ///   el que menos se retrasa. En empate, esperar.
     /// - «Se ha pasado»: el control queda hecho; estaba lista al 85 % de lo transcurrido (como mucho,
@@ -71,6 +74,7 @@ public enum BakeEngine {
         answered.controls.append(ControlRecord(stepID: stepID, answer: answer, at: at, process: controlled.process,
                                                predictedMinutes: predicted, elapsedMinutes: elapsed))
         if answer != .notYet { answered.done[stepID] = at }
+        if answer == .overdone { answered.overdone = true }
         guard let process = controlled.process, predicted > 0, elapsed > 0 else { return (answered, []) }
 
         // La velocidad con la que se previó el paso controlado, corregida con lo observado.
@@ -100,7 +104,8 @@ public enum BakeEngine {
                 overrides[process] = (next.factor ?? currentFactor(process, bake: bake)) * weakStarterSlowdown
                 let resume = resumePoint(going, through: lastDoneIndex(going), moving: stepID, at: at, remainingFraction: 1,
                                          factorOverride: overrides)
-                if let outcome = search(going, resume: resume, boost: [false, true]),
+                if let outcome = search(going, resume: resume, boost: [false, true],
+                                        minimumNextRefreshInoculum: weakStarterMinimumInoculum),
                    best.map({ outcome.isBetter(than: $0.2, request: bake.request) }) ?? true {
                     best = (going, resume, outcome)
                 }
@@ -143,9 +148,13 @@ public enum BakeEngine {
     }
 
     /// Prueba el planificador con cada valor de `allowYeastBoost` hasta que uno encaja; si ninguno,
-    /// se queda con el más cercano del último intento que lo tenga (`nil` si ninguno).
-    private static func search(_ bake: Bake, resume: ResumePoint, boost: [Bool]) -> Outcome? {
-        ladder(boost: boost) { Planner.plan(bake.request, resume: resume, pinned: bake.plan.options, allowYeastBoost: $0) }
+    /// se queda con el más cercano del último intento que lo tenga (`nil` si ninguno). Tras un «Se
+    /// ha pasado» en la horneada, sin horno con luz; `minimumNextRefreshInoculum` va a `Planner.Limits`.
+    private static func search(_ bake: Bake, resume: ResumePoint, boost: [Bool], minimumNextRefreshInoculum: Double? = nil) -> Outcome? {
+        let limits = Planner.Limits(noOvenLight: bake.overdone, minimumNextRefreshInoculum: minimumNextRefreshInoculum)
+        return ladder(boost: boost) {
+            Planner.plan(bake.request, resume: resume, pinned: bake.plan.options, allowYeastBoost: $0, limits: limits)
+        }
     }
 
     /// La escalera de `search` con cada intento dado por `attempt`.

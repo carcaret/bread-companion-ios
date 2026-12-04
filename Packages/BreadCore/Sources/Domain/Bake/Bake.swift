@@ -41,6 +41,9 @@ public struct Bake: Codable, Sendable, Equatable {
     /// Lo que esta horneada ha aprendido de la velocidad de cada proceso: el factor que usan los
     /// siguientes replanes en lugar del de la masa madre o la levadura.
     public internal(set) var factorOverride: [FermentationProcess: Double]
+    /// Si se respondió «Se ha pasado» en algún control: desde entonces, los replanes no ponen el
+    /// bloque ni la fermentación final en el horno con luz.
+    public internal(set) var overdone: Bool
 
     /// Una horneada recién empezada con el plan que dio el planificador para esa petición.
     public init(id: String, request: PlanRequest, plan: Plan) {
@@ -51,6 +54,7 @@ public struct Bake: Codable, Sendable, Equatable {
         controls = []
         note = nil
         factorOverride = [:]
+        overdone = false
     }
 }
 

@@ -287,6 +287,29 @@ struct PlannerTests {
         #expect(plan.steps.first == first)
     }
 
+    @Test("con el refresco de arranque hecho y el último pendiente, la cantidad de fermento no se fija")
+    func fermentRatioFreeUntilLastRefresh() throws {
+        let start = try at("2026-10-02", 11, 30)
+        let request = try october3(anchor: .startAt(start))
+        // Un 25 %, fuera del rango preferido: libre, el planificador no lo elegiría.
+        let options = PlanOptions(fermentRatio: 0.25, lastRefreshInoculum: 0.2, bulkPlace: .ambient, proofPlace: .ambient,
+                                  yeastBoost: false, firstRefreshInoculum: 0.1)
+        let original = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
+        let first = try #require(original.steps.first { $0.id == "refresh-1" })
+        let resume = ResumePoint(done: [first], at: first.start.adding(minutes: 10), remainingFraction: 1, factorOverride: [:])
+
+        let free = try chosen(Planner.plan(request, resume: resume, pinned: options))
+        #expect(free.options.fermentRatio <= 0.2 + 1e-9, "fermento \(free.options.fermentRatio)")
+        #expect(free.options.firstRefreshInoculum == 0.1)
+
+        // Con el último refresco hecho, sí se fija.
+        let lastIndex = try #require(original.steps.firstIndex { $0.id == "refresh-2" })
+        let last = original.steps[lastIndex]
+        let lastResume = ResumePoint(done: Array(original.steps[...lastIndex]), at: last.start.adding(minutes: 10),
+                                     remainingFraction: 1, factorOverride: [:])
+        #expect(try chosen(Planner.plan(request, resume: lastResume, pinned: options)).options.fermentRatio == 0.25)
+    }
+
     @Test("con menos de 5 g en el tarro el de arranque es refresh-2: su inóculo se fija con refresh-2 hecho, no con refresh-1")
     func resumeKeepsFirstRefreshWithBoostRefresh() throws {
         let start = try at("2026-10-02", 11, 30)
