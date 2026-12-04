@@ -59,9 +59,13 @@ struct PlannerTests {
 
     private struct NoPlan: Error {}
 
-    @Test("3 oct (casa 24 °C de día y 20 °C de noche, listo sáb 14:00): el plan elegido usa 15–20 % de masa madre y ninguna espera se alarga más de un 25 %")
+    // En la conversación real del 3 de octubre no se llegó a las 14:00: se amasó a las 9:00 y el
+    // primer pan se cortó hacia las 15:00–16:00. Por eso el plan se pide para las 16:00, y con las
+    // 14:00 lo que toca es `noFit` (test siguiente).
+    @Test("3 oct (casa 24 °C de día y 20 °C de noche, listo sáb 16:00): el plan elegido usa 15–20 % de masa madre y ninguna espera se alarga más de un 25 %")
     func october3Plan() throws {
-        let request = try october3()
+        let ready = try at("2026-10-03", 16)
+        let request = try october3(anchor: .readyBy(ready))
         let plan = try chosen(Planner.plan(request))
 
         #expect((0.15 - 1e-9...0.2 + 1e-9).contains(plan.options.fermentRatio), "fermento \(plan.options.fermentRatio)")
@@ -69,10 +73,21 @@ struct PlannerTests {
             guard let ideal = step.idealMinutes else { continue }
             #expect(Double(step.minutes) <= Double(ideal) * 1.25, "\(step.id): \(step.minutes) min frente a \(ideal)")
         }
-        let ready = try at("2026-10-03", 14)
         #expect(plan.ready <= ready)
         #expect(plan.ready.adding(minutes: 180) >= ready)
         #expect(try #require(plan.steps.first).start >= (try at("2026-10-02", 11, 30)))
+    }
+
+    @Test("3 oct con el pan para las 14:00: noFit, entre 60 y 120 min tarde, con el plan más cercano")
+    func october3AtTwoIsLate() throws {
+        let (closest, conflicts) = try noFit(Planner.plan(try october3()))
+        #expect(closest != nil)
+        let late = conflicts.compactMap { conflict -> Int? in
+            if case .lateBy(let minutes) = conflict { return minutes }
+            return nil
+        }
+        #expect(late.count == 1)
+        #expect(late.allSatisfy { (60...120).contains($0) }, "\(late)")
     }
 
     @Test("refresco de noche con la casa a 19 °C: suma 5 puntos por cada °C de media por debajo de 25")
