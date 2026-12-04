@@ -40,9 +40,11 @@ struct StepRowView: View {
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .frame(minWidth: 46, alignment: .leading)
+                // El estado ya lo dice el valor de accesibilidad: VoiceOver no lee el glifo.
                 Text(mark)
                     .foregroundStyle(markColor)
                     .frame(width: 18)
+                    .accessibilityHidden(true)
                 Text(row.title)
                     .font(row.state == .now ? .body.weight(.semibold) : .body)
                     .strikethrough(isDone)
@@ -67,32 +69,57 @@ struct StepRowView: View {
 
     private var details: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(row.lines, id: \.self) { line in
+            // Por posición: un paso puede repetir una línea.
+            ForEach(Array(row.lines.enumerated()), id: \.offset) { _, line in
                 Text(line).font(.subheadline)
             }
             if case .done(let time?) = row.state {
                 Text(TodayText.doneAt(time)).font(.subheadline).foregroundStyle(.secondary)
             }
             if let why = row.why {
-                DisclosureGroup(TodayText.why, isExpanded: $showsWhy) {
+                whyButton
+                if showsWhy {
                     Text(why)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 4)
+                        .transition(.opacity)
                 }
-                .font(.subheadline)
-                .frame(minHeight: TouchTarget.minimum)
             }
             if let openGuide {
-                Button(TodayText.seeInGuide, action: openGuide)
-                    .font(.subheadline)
-                    .frame(minHeight: TouchTarget.minimum)
+                // La zona de toque (44 pt) va en la etiqueta: fuera del botón solo agranda el hueco.
+                Button(action: openGuide) {
+                    Text(TodayText.seeInGuide)
+                        .font(.subheadline)
+                        .frame(maxWidth: .infinity, minHeight: TouchTarget.minimum, alignment: .leading)
+                        .contentShape(.rect)
+                }
+                .accessibilityIdentifier(AccessibilityID.todayGuide(row.id))
             }
         }
         // Debajo del título: la hora (46) y la marca (18) con sus separaciones.
         .padding(.leading, 84)
         .padding(.bottom, 6)
+    }
+
+    /// «¿Por qué?», plegado: como la cabecera del paso, la fila entera se toca (44 pt) y la flecha gira.
+    private var whyButton: some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .snappy) { showsWhy.toggle() }
+        } label: {
+            HStack(spacing: 6) {
+                Text(TodayText.why).font(.subheadline)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .rotationEffect(.degrees(showsWhy ? 90 : 0))
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: TouchTarget.minimum)
+            .contentShape(.rect)
+        }
+        .accessibilityValue(TodayText.expansion(showsWhy))
+        .accessibilityIdentifier(AccessibilityID.todayWhy(row.id))
     }
 
     // MARK: - Botón de ahora

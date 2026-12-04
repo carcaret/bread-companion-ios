@@ -33,7 +33,7 @@ public enum ChangeText {
         switch field {
         case .start: "Hora"
         case .grams(let name): name
-        case .waterCelsius: "Agua"
+        case .waterCelsius: "Temperatura del agua"
         case .added: "Paso nuevo"
         }
     }

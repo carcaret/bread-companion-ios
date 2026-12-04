@@ -70,7 +70,12 @@ final class TodayTests: XCTestCase {
         // En la demo aún no se puede terminar: ni es la hora de listo ni están hechos los pasos.
         XCTAssertFalse(app.buttons[AccessibilityID.todayFinish].exists)
         copy.tap()
-        XCTAssertTrue(app.descendants(matching: .any)[AccessibilityID.todayCopied].appears(timeout: 5), app.debugDescription)
+        let copied = app.descendants(matching: .any)[AccessibilityID.todayCopied]
+        XCTAssertTrue(copied.appears(timeout: 5), app.debugDescription)
+        // Otro toque no lo apaga: «Copiado» dura 2 s desde el último.
+        copy.tap()
+        Thread.sleep(forTimeInterval: 0.7)
+        XCTAssertTrue(copied.exists, "«Copiado» se apagó al copiar otra vez")
         let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
         XCTAssertTrue(text.hasPrefix("Pan de trigo con masa madre de trigo"), "Copiado: «\(text)»")
         XCTAssertTrue(text.contains("Pendiente:"), text)
@@ -85,11 +90,41 @@ final class TodayTests: XCTestCase {
         XCTAssertTrue(refresh.hasValue(prefix: "Hecho, plegado", timeout: 5), "\(String(describing: refresh.value))")
         refresh.tap()
         XCTAssertTrue(refresh.hasValue(prefix: "Hecho, desplegado", timeout: 5), "\(String(describing: refresh.value))")
-        let guide = app.buttons["Ver en la guía"]
+        let guide = app.buttons[AccessibilityID.todayGuide("refresh-1")]
         XCTAssertTrue(guide.appears(timeout: 5), app.debugDescription)
-        XCTAssertTrue(app.buttons["¿Por qué?"].exists || app.staticTexts["¿Por qué?"].exists, app.debugDescription)
+        // Las dos zonas de toque, de 44 pt como poco.
+        let why = app.buttons[AccessibilityID.todayWhy("refresh-1")]
+        XCTAssertTrue(why.exists, app.debugDescription)
+        XCTAssertGreaterThanOrEqual(why.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(guide.frame.height, 44)
+        XCTAssertTrue(why.hasValue(prefix: "plegado", timeout: 2))
+        why.tap()
+        XCTAssertTrue(why.hasValue(prefix: "desplegado", timeout: 5))
         guide.tap()
         XCTAssertTrue(app.navigationBars["Cómo se comporta una masa madre"].appears(timeout: 10), app.debugDescription)
+    }
+
+    /// Si no se puede guardar, lo dice aunque haya una hoja abierta: tras «Todavía no», encima de
+    /// «Qué ha cambiado»; tras «Sí», al cerrarse la hoja del control.
+    @MainActor
+    func testAvisoDeGuardadoConUnaHoja() {
+        for (answer, staysOnChanges) in [("notYet", true), ("ready", false)] {
+            let app = XCUIApplication.launchDemo(.saveFails)
+            let look = app.buttons[AccessibilityID.todayLook]
+            XCTAssertTrue(look.appears(timeout: 20), app.debugDescription)
+            look.tap()
+            let option = app.buttons[AccessibilityID.controlAnswer(answer)]
+            XCTAssertTrue(option.appears(timeout: 10))
+            option.tap()
+            // iOS repite el identificador en el botón de dentro del botón del aviso: el primero.
+            let ok = app.alerts.buttons[AccessibilityID.saveErrorOK].firstMatch
+            XCTAssertTrue(ok.appears(timeout: 10), "\(answer): \(app.debugDescription)")
+            if answer == "notYet" { capture(app, "14-no-se-pudo-guardar") }
+            ok.tap()
+            XCTAssertTrue(ok.waitForNonExistence(timeout: 10))
+            XCTAssertEqual(app.buttons[AccessibilityID.changesOK].exists, staysOnChanges, app.debugDescription)
+            app.terminate()
+        }
     }
 
     /// Sin horneada lo dice, y «Empezar un pan» abre «Nuevo plan».

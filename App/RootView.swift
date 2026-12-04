@@ -29,7 +29,7 @@ struct RootView: View {
         TabView {
             Tab(TabText.today, systemImage: "oven") {
                 NavigationStack {
-                    TodayScreen(model: root.today, guide: root.guide)
+                    TodayScreen(model: root.today, app: root.model, guide: root.guide)
                         .navigationTitle(TabText.today)
                 }
             }
@@ -38,14 +38,9 @@ struct RootView: View {
             Tab(TabText.guide, systemImage: "book") { stack(TabText.guide) }
             Tab(TabText.settings, systemImage: "gearshape") { stack(TabText.settings) }
         }
-        // Si un cambio no se pudo guardar, cualquier pantalla lo dice.
-        .alert(DataErrorText.saveTitle,
-               isPresented: Binding(presentedWhile: { root.model.saveError != nil }, onDismiss: { root.model.dismissSaveError() }),
-               presenting: root.model.saveError) { _ in
-            Button(DataErrorText.ok) { root.model.dismissSaveError() }
-        } message: { error in
-            Text(error)
-        }
+        // Si un cambio no se pudo guardar, cualquier pantalla lo dice (las hojas, también: ver
+        // `saveErrorAlert`).
+        .saveErrorAlert(root.model)
     }
 
     /// Por ahora, un marcador con el nombre de la pantalla (las pantallas llegan en las tareas

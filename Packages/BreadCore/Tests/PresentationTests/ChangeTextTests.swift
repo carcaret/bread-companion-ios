@@ -17,9 +17,18 @@ struct ChangeTextTests {
         #expect(ChangeText.rows(changes, plan: plan) == [
             ChangeText.Row(step: "Refrescar otra vez", what: "Hora", old: "22:00", new: "07:30"),
             ChangeText.Row(step: "Amasar", what: "Levadura fresca", old: "0 g", new: "3 g"),
-            ChangeText.Row(step: "Refrescar otra vez", what: "Agua", old: "29 °C", new: "27 °C"),
+            ChangeText.Row(step: "Refrescar otra vez", what: "Temperatura del agua", old: "29 °C", new: "27 °C"),
             ChangeText.Row(step: "Pliegue 3", what: "Paso nuevo", old: "", new: "12:15"),
         ])
+    }
+
+    @Test("los gramos de agua y su temperatura no se llaman igual")
+    func waterGramsAndTemperature() {
+        let rows = ChangeText.rows([
+            PlanChange(stepID: "mix", field: .grams("Agua"), old: "575 g", new: "661 g"),
+            PlanChange(stepID: "mix", field: .waterCelsius, old: "30 °C", new: "28 °C"),
+        ], plan: plan)
+        #expect(rows.map(\.what) == ["Agua", "Temperatura del agua"])
     }
 
     @Test("un paso que no está en el plan se nombra por su id")

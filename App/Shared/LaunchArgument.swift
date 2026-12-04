@@ -9,6 +9,8 @@ enum LaunchArgument: String {
     case unreadableData = "-datos-ilegibles"
     /// Con `demo`, sin datos guardados: el primer arranque.
     case emptyData = "-sin-datos"
+    /// Con `demo`, ningún cambio se puede guardar (el aviso «No se pudo guardar»).
+    case saveFails = "-guardar-falla"
 
     func isPresent(in arguments: [String]) -> Bool {
         arguments.contains(rawValue)

@@ -7,6 +7,8 @@ import ViewModels
 /// ofrece empezar un pan.
 struct TodayScreen: View {
     let model: TodayModel
+    /// Para el aviso de guardado dentro de las hojas.
+    let app: AppModel
     let guide: GuideModel
     @State private var expanded: Set<String> = []
     @State private var sheet: TodaySheet?
@@ -27,7 +29,9 @@ struct TodayScreen: View {
             }
         }
         .background(Color(uiColor: .systemGroupedBackground))
-        .sheet(item: sheetBinding, content: sheetContent)
+        .sheet(item: sheetBinding) { sheet in
+            sheetContent(sheet).saveErrorAlert(app)
+        }
         .navigationDestination(item: $guideEntryID) { id in
             if let entry = guide.entry(id: id) {
                 GuideEntryPreview(entry: entry)
@@ -38,7 +42,8 @@ struct TodayScreen: View {
         }
         .task(id: copies) {
             guard copies > 0 else { return }
-            try? await Task.sleep(for: .seconds(2))
+            // Otro «Copiar» cancela esta espera: el aviso sigue hasta 2 s después del último.
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
             withAnimation { showsCopied = false }
         }
     }

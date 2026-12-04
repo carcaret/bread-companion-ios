@@ -21,6 +21,12 @@ struct TodayTextTests {
         #expect(TodayText.stepValue(TodayText.stateDone, expanded: true) == "Hecho, desplegado")
     }
 
+    @Test("«¿Por qué?» dice si está plegado o desplegado")
+    func expansion() {
+        #expect(TodayText.expansion(false) == "plegado")
+        #expect(TodayText.expansion(true) == "desplegado")
+    }
+
     @Test("los botones y avisos de la pantalla")
     func labels() {
         #expect(TodayText.markDone == "Hecho")

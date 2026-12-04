@@ -33,7 +33,12 @@ public enum TodayText {
     public static let stateControl = "Control"
     /// Y si está desplegado: «Ahora, plegado».
     public static func stepValue(_ state: String, expanded: Bool) -> String {
-        "\(state), \(expanded ? "desplegado" : "plegado")"
+        "\(state), \(expansion(expanded))"
+    }
+
+    /// Si algo que se abre y se cierra («¿Por qué?») está abierto.
+    public static func expansion(_ expanded: Bool) -> String {
+        expanded ? "desplegado" : "plegado"
     }
 
     // MARK: - Hojas

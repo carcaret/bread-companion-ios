@@ -10,6 +10,7 @@ struct DemoEnvironment {
     let isDemo: Bool
     let isDataUnreadable: Bool
     let isDataEmpty: Bool
+    let isSaveFailing: Bool
     /// En la demo, el fichero donde escribir también lo que se copia, si el test lo pide.
     let copiedTextFile: URL?
 
@@ -18,6 +19,7 @@ struct DemoEnvironment {
         isDemo = LaunchArgument.demo.isPresent(in: arguments)
         isDataUnreadable = LaunchArgument.unreadableData.isPresent(in: arguments)
         isDataEmpty = LaunchArgument.emptyData.isPresent(in: arguments)
+        isSaveFailing = LaunchArgument.saveFails.isPresent(in: arguments)
         copiedTextFile = isDemo ? environment[LaunchEnvironment.copiedTextFile].map { URL(fileURLWithPath: $0) } : nil
     }
 
@@ -25,7 +27,8 @@ struct DemoEnvironment {
     var clock: any Clock { FixedClock(instant: DemoData.now) }
 
     /// Un fichero nuevo en una carpeta temporal con los datos de ejemplo; con `-sin-datos`, sin
-    /// nada (el primer arranque); con `-datos-ilegibles`, estropeado (la pantalla de error).
+    /// nada (el primer arranque); con `-datos-ilegibles`, estropeado (la pantalla de error); con
+    /// `-guardar-falla`, ningún cambio se guarda (el aviso «No se pudo guardar»).
     func store(recipes: [Recipe]) -> any BreadDataStore {
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("demo-\(UUID().uuidString)")
@@ -36,7 +39,7 @@ struct DemoEnvironment {
             try? Data("esto no es un bread-data.json".utf8).write(to: file)
             return store
         }
-        return DemoStore(file: store, seed: isDataEmpty ? nil : DemoData.make(recipes: recipes))
+        return DemoStore(file: store, seed: isDataEmpty ? nil : DemoData.make(recipes: recipes), failsSaving: isSaveFailing)
     }
 }
 
@@ -46,10 +49,12 @@ struct DemoEnvironment {
 actor DemoStore: BreadDataStore {
     private let file: JSONFileBreadDataStore
     private var seed: BreadData?
+    private let failsSaving: Bool
 
-    init(file: JSONFileBreadDataStore, seed: BreadData?) {
+    init(file: JSONFileBreadDataStore, seed: BreadData?, failsSaving: Bool) {
         self.file = file
         self.seed = seed
+        self.failsSaving = failsSaving
     }
 
     func load() async throws -> BreadData? {
@@ -61,7 +66,13 @@ actor DemoStore: BreadDataStore {
     }
 
     func save(_ data: BreadData) async throws {
+        if failsSaving { throw SaveFailure() }
         seed = nil
         try await file.save(data)
     }
+}
+
+/// El error de guardar con `-guardar-falla`.
+private struct SaveFailure: Error, CustomStringConvertible {
+    var description: String { "La demo no guarda nada." }
 }
