@@ -521,6 +521,17 @@ struct BakeEngineTests {
         #expect(after == bake)
     }
 
+    @Test("markDone solo apunta pasos con manos: una espera (reposo, enfriado) o el horno no se marcan")
+    func markDoneOnlyHands() throws {
+        let bake = try plannedBake(try october3())
+        for id in ["rest", "cool", "oven-1"] {
+            let step = try step(bake.plan, id)
+            let (after, changes) = BakeEngine.markDone(bake, stepID: id, at: step.start.adding(minutes: step.minutes + 60))
+            #expect(changes.isEmpty, "\(id)")
+            #expect(after == bake, "\(id)")
+        }
+    }
+
     @Test("marcar un paso ya hecho o que no está en el plan no cambia nada")
     func markDoneTwiceOrUnknown() throws {
         let bake = try october3WithFirstRefresh()

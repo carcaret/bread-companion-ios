@@ -24,9 +24,11 @@ public enum BakeEngine {
     static let changeGrams = 1.0
     static let changeCelsius = 1.0
 
-    /// Apunta el paso. Marcado más de 10 min tarde, rehace lo que queda desde ahora.
+    /// Apunta un paso con manos (`kind == .hands`). Marcado más de 10 min tarde, rehace lo que queda
+    /// desde ahora. Las esperas, los controles (se responden con `answer`) y el horno no se marcan:
+    /// la horneada no cambia.
     public static func markDone(_ bake: Bake, stepID: String, at: Instant) -> (Bake, [PlanChange]) {
-        guard bake.done[stepID] == nil, let step = bake.plan.steps.first(where: { $0.id == stepID }), step.kind != .control
+        guard bake.done[stepID] == nil, let step = bake.plan.steps.first(where: { $0.id == stepID }), step.kind == .hands
         else { return (bake, []) }
         var marked = bake
         marked.done[stepID] = at
