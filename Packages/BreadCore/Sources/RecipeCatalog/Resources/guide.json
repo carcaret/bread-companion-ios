@@ -1,0 +1,86 @@
+[
+  {
+    "id": "agua-templada",
+    "section": "Términos",
+    "title": "Agua templada",
+    "body": "«Templada» quiere decir entre 26 y 28 °C. Para saberlo sin termómetro, moja la muñeca: no debe notarse ni fría ni caliente. Las levaduras vivas no aguantan más de 35 °C, así que nunca pases de ahí; la excepción es el agua del escaldado, que va casi hirviendo. La app calcula la temperatura del agua para que la masa acabe a la temperatura buscada.\n\nFuente: Taller de masas y métodos, Ibán Yarza"
+  },
+  {
+    "id": "pico-masa-madre",
+    "section": "Términos",
+    "title": "El pico de la masa madre",
+    "body": "Es el momento en que la masa madre ha subido todo lo que va a subir, justo antes de empezar a bajar. Una de trigo crece al menos el doble, tiene el techo abombado, burbujas en el cristal y huele a yogur. Una firme, con duplicar o 2,5 veces ya está en su punto. Una de centeno crece poco: se abomba, se agrieta, le salen agujeritos y huele claramente ácida. Úsala en el pico, no pasada.\n\nFuente: Taller de masas y métodos, Ibán Yarza"
+  },
+  {
+    "id": "refresco",
+    "section": "Términos",
+    "title": "Refresco",
+    "body": "Darle de comer a la masa madre con harina y agua nuevas. Se cuenta como masa madre : harina : agua. El de víspera, 1:10:6, tarda entre 8 y 12 horas; el del mismo día, 1:1:1 a 25–28 °C, entre hora y media y cuatro. Si la masa madre no ha arrancado, no la diluyas más: espera o refresca con poca proporción.\n\nFuente: Taller de masas y métodos, Ibán Yarza"
+  },
+  {
+    "id": "escaldado",
+    "section": "Términos",
+    "title": "Escaldado",
+    "body": "Parte de la harina de centeno se mezcla con agua a unos 90 °C y se deja reposar de víspera. El calor cuece parte del almidón: la miga queda más tierna, jugosa y se conserva mejor. Es el único momento en que el agua puede pasar de 35 °C.\n\nFuente: Taller de masas y métodos, Ibán Yarza"
+  },
+  {
+    "id": "trabajar-en-el-bol",
+    "section": "Términos",
+    "title": "Trabajar en el bol",
+    "body": "La masa de centeno es pegajosa y no se amasa sobre la mesa. Se trabaja dentro del bol, de 5 a 10 minutos, con la mano mojada: así no se pega y se reparte bien. Cuando todo está mezclado y liso, ya vale.\n\nFuente: Taller de masas y métodos, Ibán Yarza"
+  },
+  {
+    "id": "porcentaje-del-panadero",
+    "section": "Ideas",
+    "title": "Porcentaje del panadero",
+    "body": "Todos los ingredientes se cuentan como porcentaje del peso de la harina, que siempre es el 100 %. Un pan con 65 % de agua y 2 % de sal lleva 650 g de agua y 20 g de sal por cada kilo de harina. Así se comparan recetas y se cambia la cantidad sin rehacer cuentas. La masa madre y el fermento también cuentan, con su harina y su agua dentro.\n\nFuente: Taller de masas y métodos, Ibán Yarza"
+  },
+  {
+    "id": "temperatura-tiempo-fermento",
+    "section": "Ideas",
+    "title": "Temperatura, tiempo y fermento",
+    "body": "Tres cosas se compensan: más calor, más fermento o más tiempo. Con más calor o más fermento, la masa fermenta antes; con menos, tarda más. La velocidad sube con la temperatura hasta unos 30 °C y en la nevera casi se para. Por eso el plan mueve la masa entre la casa, el horno con la luz y la nevera, y por eso mirar la masa dice más que el reloj.\n\nFuente: Taller de masas y métodos, Ibán Yarza"
+  },
+  {
+    "id": "masa-madre",
+    "section": "Ideas",
+    "title": "Cómo se comporta una masa madre",
+    "body": "Es un cultivo vivo: tras muchos días en la nevera arranca lento y puede pedir un refresco más. Con calor sube rápido y se acidifica menos; en frío tarda y se vuelve más ácida. La app apunta cuánto tarda la tuya en cada control y ajusta las siguientes horneadas a su ritmo.\n\nFuente: Taller de masas y métodos, Ibán Yarza"
+  },
+  {
+    "id": "centeno-acidez",
+    "section": "Ideas",
+    "title": "Por qué el centeno quiere acidez",
+    "body": "El centeno tiene poco gluten y mucha enzima que deshace el almidón. La acidez de la masa madre frena esas enzimas y deja que la miga se sostenga. Sin ella, la miga queda pastosa. Por eso el centeno va con masa madre y no admite sustituirla por levadura.\n\nFuente: Taller de masas y métodos, Ibán Yarza"
+  },
+  {
+    "id": "masa-pasada",
+    "section": "Ideas",
+    "title": "Masa pasada o sin fuerza",
+    "body": "Si la masa fermenta de más, se hunde, huele a alcohol o a acetona y se pega. Si se pasa un poco, úsala igual: con el agua más fría en el siguiente paso, se corrige. Si le falta fuerza, ayudan los pliegues y una fermentación final más corta; no la dejes crecer más a ver si mejora."
+  },
+  {
+    "id": "fermento-de-vispera",
+    "section": "Ideas",
+    "title": "Fermento de víspera",
+    "body": "Una parte de la harina, con su agua y una pizca de levadura, fermenta la noche anterior. Da sabor y adelanta trabajo: al día siguiente se mezcla con el resto de la masa. En la nevera va más lento y se puede alargar.\n\nFuente: Taller de masas y métodos, Ibán Yarza"
+  },
+  {
+    "id": "pliegues",
+    "section": "Ideas",
+    "title": "Pliegues",
+    "body": "Estirar la masa por un lado y doblarla sobre sí misma, varias veces durante la primera fermentación. Dan fuerza sin amasar más y se hacen con la mano mojada."
+  },
+  {
+    "id": "horno",
+    "section": "Ideas",
+    "title": "El horno",
+    "body": "El pan de trigo se hornea en olla de hierro a 250 °C, 20 minutos con tapa y 25 sin ella, bajando a 220–230 °C. El centeno va en molde: 10 minutos a 250 °C y después a 200 °C hasta unos 70 minutos en total; está hecho cuando el centro llega a 98 °C. Si la olla está ocupada, la segunda pieza espera en la nevera.\n\nFuente: Taller de masas y métodos, Ibán Yarza"
+  },
+  {
+    "id": "conservacion",
+    "section": "Después del horno",
+    "title": "Conservar el pan",
+    "body": "Envuélvelo en una tela de algodón o de lino, nunca en plástico: el plástico ablanda la corteza y favorece el moho. El pan de centeno necesita unas 24 horas envuelto antes de cortarlo para que la miga termine de asentarse.\n\nFuente: Taller de masas y métodos, Ibán Yarza"
+  }
+]
