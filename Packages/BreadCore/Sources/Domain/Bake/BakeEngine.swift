@@ -10,13 +10,11 @@ public enum BakeEngine {
     static let lateMinutes = 10
     /// «Sí» más lejos que esto de lo previsto (en fracción) rehace el plan.
     static let readyTolerance = 0.15
-    /// «Todavía no»: va por el 70 % y le falta un 30 % de lo que dura de verdad.
-    static let notYetProgress = 0.7
+    /// «Todavía no»: le falta un 30 % de lo que dura de verdad (va por el 70 %,
+    /// `ControlObservation.notYetProgress`).
     static let notYetRemaining = 0.3
     /// «Todavía no» en un refresco con otro detrás, si se sigue ya: el siguiente va así de lento.
     static let weakStarterSlowdown = 1.3
-    /// «Se ha pasado»: estaba lista al 85 % de lo transcurrido.
-    static let overdoneShare = 0.85
     /// «Se ha pasado»: el siguiente paso con agua apunta a esto menos.
     static let overdoneWaterOffset = -2.0
     /// Lo mínimo que cuenta como cambio al enseñarlo.
@@ -32,15 +30,16 @@ public enum BakeEngine {
         marked.done[stepID] = at
         guard at.adding(minutes: -step.attendedMinutes) - step.start > lateMinutes else { return (marked, []) }
         // Lo que estaba fermentando sigue: no vuelve a empezar desde `at`.
-        let done = doneSteps(marked, through: lastDoneIndex(marked))
-        let resume = ResumePoint(done: done, at: at, remainingFraction: remainingFraction(of: done, at: at),
+        let done = doneSteps(marked, through: lastDoneIndex(marked), moving: stepID)
+        let resume = ResumePoint(done: done, at: at, remainingFraction: remainingFraction(of: done, at: at, controls: marked.controls),
                                  factorOverride: marked.factorOverride)
         return replan(marked, resume: resume, boost: [bake.plan.options.yeastBoost])
     }
 
     /// Apunta la respuesta al control `stepID` y ajusta lo que queda:
-    /// - «Sí»: el control queda hecho; si lo transcurrido se aparta más de un 15 % de lo previsto, se
-    ///   rehace el plan con la velocidad observada.
+    /// - «Sí»: el control queda hecho; si la duración observada (`ControlObservation`: lo
+    ///   transcurrido, como mucho lo esperado) se aparta más de un 15 % de lo esperado, se rehace el
+    ///   plan con esa velocidad. Un control retrasado por un hueco no cambia nada.
     /// - «Todavía no»: la espera sigue abierta; se estima que va por el 70 %, se rehace el plan con
     ///   esa velocidad y el 30 % que falta, y el control vuelve al final. Si no llega a la hora, se
     ///   prueba con levadura de apoyo y, si tampoco, se acepta la hora nueva. En un refresco con
@@ -48,8 +47,11 @@ public enum BakeEngine {
     ///   refresco va un 30 % más lento, porque la masa madre está floja) y gana el mejor plan: uno
     ///   que llega a uno que no; entre dos que llegan, el de menor `Planner.score`; entre dos que no,
     ///   el que menos se retrasa. En empate, esperar.
-    /// - «Se ha pasado»: el control queda hecho; estaba lista al 85 % de lo transcurrido, y el
-    ///   siguiente paso con agua apunta a una masa 2 °C más fría.
+    /// - «Se ha pasado»: el control queda hecho; estaba lista al 85 % de lo transcurrido (como mucho,
+    ///   de lo esperado), y el siguiente paso con agua apunta a una masa 2 °C más fría.
+    ///
+    /// Lo esperado es lo previsto (`idealMinutes`) o, tras un «Todavía no» en el mismo control, lo
+    /// que este estimó.
     ///
     /// Un control de horno (sin fermentación) solo se apunta.
     public static func answer(
@@ -63,6 +65,8 @@ public enum BakeEngine {
 
         let elapsed = at - actual(controlled, markedAt: bake.done[controlledID]).start
         let predicted = controlled.idealMinutes ?? controlled.minutes
+        let expected = ControlObservation.expectedMinutes(predicted: predicted, earlier: bake.controls, stepID: stepID)
+        let observed = ControlObservation.minutes(answer, elapsed: elapsed, expected: expected)
         var answered = bake
         answered.controls.append(ControlRecord(stepID: stepID, answer: answer, at: at, process: controlled.process,
                                                predictedMinutes: predicted, elapsedMinutes: elapsed))
@@ -71,22 +75,19 @@ public enum BakeEngine {
 
         // La velocidad con la que se previó el paso controlado, corregida con lo observado.
         let factor = controlled.factor ?? currentFactor(process, bake: bake)
-        func learning(_ observed: Double) -> [FermentationProcess: Double] {
-            var overrides = bake.factorOverride
-            overrides[process] = factor * observed / Double(predicted)
-            return overrides
-        }
+        var learned = bake.factorOverride
+        learned[process] = factor * observed / Double(predicted)
         let boost = bake.plan.options.yeastBoost
         switch answer {
         case .ready:
-            guard abs(Double(elapsed - predicted)) / Double(predicted) > readyTolerance else { return (answered, []) }
-            let resume = resumePoint(answered, through: lastDoneIndex(answered), at: at, remainingFraction: 1,
-                                     factorOverride: learning(Double(elapsed)))
+            guard abs(observed - expected) / expected > readyTolerance else { return (answered, []) }
+            let resume = resumePoint(answered, through: lastDoneIndex(answered), moving: stepID, at: at, remainingFraction: 1,
+                                     factorOverride: learned)
             return replan(answered, resume: resume, boost: [boost])
         case .notYet:
             // a) Esperar lo que falta.
-            let waiting = resumePoint(answered, through: Swift.max(lastDoneIndex(answered), controlIndex - 1), at: at,
-                                      remainingFraction: notYetRemaining, factorOverride: learning(Double(elapsed) / notYetProgress))
+            let waiting = resumePoint(answered, through: Swift.max(lastDoneIndex(answered), controlIndex - 1), moving: stepID, at: at,
+                                      remainingFraction: notYetRemaining, factorOverride: learned)
             var best = search(answered, resume: waiting, boost: [false, true]).map { (answered, waiting, $0) }
             // b) Seguir ya con el refresco siguiente, más lento.
             if case .refresh = controlled.action,
@@ -97,7 +98,8 @@ public enum BakeEngine {
                 going.done[stepID] = at
                 var overrides = bake.factorOverride
                 overrides[process] = (next.factor ?? currentFactor(process, bake: bake)) * weakStarterSlowdown
-                let resume = resumePoint(going, through: lastDoneIndex(going), at: at, remainingFraction: 1, factorOverride: overrides)
+                let resume = resumePoint(going, through: lastDoneIndex(going), moving: stepID, at: at, remainingFraction: 1,
+                                         factorOverride: overrides)
                 if let outcome = search(going, resume: resume, boost: [false, true]),
                    best.map({ outcome.isBetter(than: $0.2, request: bake.request) }) ?? true {
                     best = (going, resume, outcome)
@@ -106,8 +108,8 @@ public enum BakeEngine {
             guard let (chosen, resume, outcome) = best else { return (answered, []) }
             return apply(outcome.plan, to: chosen, resume: resume)
         case .overdone:
-            var resume = resumePoint(answered, through: lastDoneIndex(answered), at: at, remainingFraction: 1,
-                                     factorOverride: learning(Double(elapsed) * overdoneShare))
+            var resume = resumePoint(answered, through: lastDoneIndex(answered), moving: stepID, at: at, remainingFraction: 1,
+                                     factorOverride: learned)
             resume.nextWaterTargetOffset = overdoneWaterOffset
             return replan(answered, resume: resume, boost: [boost])
         }
@@ -179,22 +181,28 @@ public enum BakeEngine {
     /// constructor se la aplica a la primera fermentación que empieza en `at` (un refresco nuevo),
     /// que con 0 no duraría nada.
     private static func resumePoint(
-        _ bake: Bake, through last: Int, at: Instant, remainingFraction: Double, factorOverride: [FermentationProcess: Double]
+        _ bake: Bake, through last: Int, moving id: String, at: Instant, remainingFraction: Double,
+        factorOverride: [FermentationProcess: Double]
     ) -> ResumePoint {
-        ResumePoint(done: doneSteps(bake, through: last), at: at, remainingFraction: remainingFraction, factorOverride: factorOverride)
+        ResumePoint(done: doneSteps(bake, through: last, moving: id), at: at, remainingFraction: remainingFraction,
+                    factorOverride: factorOverride)
     }
 
-    /// Los pasos del plan hasta `last`, con su hora real si se marcaron lejos de la prevista.
-    private static func doneSteps(_ bake: Bake, through last: Int) -> [PlannedStep] {
-        bake.plan.steps.prefix(last + 1).map { actual($0, markedAt: bake.done[$0.id]) }
+    /// Los pasos del plan hasta `last`. El que se marca o se responde ahora (`id`) va con su hora
+    /// real si se aparta más de 10 min de la prevista; los demás, tal como están en el plan: lo que
+    /// se hizo en una operación anterior ya quedó en el plan entonces y no cambia después (un «Sí»
+    /// tardío que no rehace el plan no mueve el control en un replan posterior).
+    private static func doneSteps(_ bake: Bake, through last: Int, moving id: String) -> [PlannedStep] {
+        bake.plan.steps.prefix(last + 1).map { $0.id == id ? actual($0, markedAt: bake.done[$0.id]) : $0 }
     }
 
     /// Lo que falta de la espera de fermentación que sigue en marcha entre los pasos hechos (el
     /// bloque mientras quedan pliegues, un refresco sin su control): 1 − lo transcurrido desde su
-    /// inicio / `idealMinutes`, como mínimo 0. Sin ninguna en marcha, 1.
+    /// inicio / lo esperado, como mínimo 0. Lo esperado es `idealMinutes` o, tras un «Todavía no» en
+    /// su control, lo que este estimó (`ControlObservation.expectedMinutes`). Sin ninguna en marcha, 1.
     ///
     /// Sigue en marcha la última espera hecha si detrás solo hay pliegues u hornos (que no la cierran).
-    static func remainingFraction(of done: [PlannedStep], at: Instant) -> Double {
+    static func remainingFraction(of done: [PlannedStep], at: Instant, controls: [ControlRecord]) -> Double {
         guard let index = done.lastIndex(where: { step in
             switch step.action {
             case .refresh, .preferment: true
@@ -207,7 +215,8 @@ public enum BakeEngine {
         }
         let wait = done[index]
         guard stillRunning, wait.process != nil, let ideal = wait.idealMinutes, ideal > 0 else { return 1 }
-        return Swift.max(0, 1 - Double(at - wait.start) / Double(ideal))
+        let expected = ControlObservation.expectedMinutes(predicted: ideal, earlier: controls, stepID: "control-\(wait.id)")
+        return Swift.max(0, 1 - Double(at - wait.start) / expected)
     }
 
     /// El índice del último paso marcado (−1 si ninguno).

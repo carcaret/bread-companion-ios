@@ -110,6 +110,40 @@ struct SpeedLearningTests {
             == SpeedLearning.learn(from: single).starters)
     }
 
+    @Test("tres controles el doble de lentos en una horneada suben el factor lo mismo que uno solo")
+    func oneUpdatePerBake() throws {
+        let request = try request()
+        guard case .plan(let plan) = Planner.plan(request) else { throw NoPlan() }
+        var bake = Bake(id: "horneada", request: request, plan: plan)
+        let when = try at("2026-10-03", 9)
+        // «Todavía no» con lo transcurrido = 1,4 × lo previsto: la observada es el doble.
+        bake.controls = try ["control-refresh-1", "control-refresh-2", "control-bulk"].map { id in
+            let control = try #require(plan.steps.first { $0.id == id })
+            guard case .control(let controlled) = control.action else { throw NoPlan() }
+            let step = try #require(plan.steps.first { $0.id == controlled })
+            let predicted = try #require(step.idealMinutes)
+            return ControlRecord(stepID: id, answer: .notYet, at: when, process: step.process, predictedMinutes: predicted,
+                                 elapsedMinutes: predicted * 14 / 10)
+        }
+        #expect(bake.controls.count == 3)
+        let factor = SpeedLearning.learn(from: bake).starters[0].factor
+        #expect(isClose(factor, SpeedLearning.update(factor: 1, observedOverPredicted: 2), digits: 2), "\(factor)")
+        #expect(isClose(factor, 1.23, digits: 2))
+    }
+
+    @Test("'todavía no' y después 'sí' a la hora nueva: cuenta como más lenta")
+    func notYetThenReadyIsSlower() throws {
+        let request = try request()
+        let (bake, bulk, control) = try bakeWithBulk(request)
+        let predicted = bulk.idealMinutes ?? bulk.minutes
+        let when = try at("2026-10-03", 9)
+        var slow = bake
+        // A la hora prevista no estaba; a 1/0,7 de lo previsto, sí.
+        slow.controls = [record(control, bulk, .notYet, elapsed: predicted, at: when),
+                         record(control, bulk, .ready, elapsed: predicted * 10 / 7, at: when)]
+        #expect(SpeedLearning.learn(from: slow).starters[0].factor > 1.05)
+    }
+
     @Test("con levadura fresca, un 'todavía no' en el bloque sube yeastFactor y no toca la masa madre")
     func freshYeastNotYetRaisesYeastFactor() throws {
         let base = try request()

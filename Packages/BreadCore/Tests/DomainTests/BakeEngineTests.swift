@@ -301,7 +301,8 @@ struct BakeEngineTests {
         let plan = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
         let refresh = try step(plan, "refresh-1")
         let predicted = try #require(refresh.idealMinutes)
-        let (bake, _) = BakeEngine.markDone(Bake(id: "horneada", request: request, plan: plan), stepID: "refresh-1", at: refresh.start.adding(minutes: 10))
+        let (bake, _) = BakeEngine.markDone(Bake(id: "horneada", request: request, plan: plan), stepID: "refresh-1",
+                                            at: refresh.start.adding(minutes: 10))
         let firstAt = refresh.start.adding(minutes: predicted)
         let (first, _) = BakeEngine.answer(bake, stepID: "control-refresh-1", .notYet, at: firstAt)
         let second = firstAt.adding(minutes: 60)
@@ -322,7 +323,8 @@ struct BakeEngineTests {
         let options = PlanOptions(fermentRatio: 0.15, lastRefreshInoculum: 0.5, bulkPlace: .ambient, proofPlace: .ambient, yeastBoost: false)
         let plan = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
         let refresh = try step(plan, "refresh-1")
-        let (bake, _) = BakeEngine.markDone(Bake(id: "horneada", request: request, plan: plan), stepID: "refresh-1", at: refresh.start.adding(minutes: 10))
+        let (bake, _) = BakeEngine.markDone(Bake(id: "horneada", request: request, plan: plan), stepID: "refresh-1",
+                                            at: refresh.start.adding(minutes: 10))
         let (after, changes) = BakeEngine.answer(bake, stepID: "control-refresh-1", .notYet, at: refresh.start.adding(minutes: 40 * 60))
 
         #expect(changes.isEmpty)
@@ -482,6 +484,74 @@ struct BakeEngineTests {
         let (unknown, alsoNone) = BakeEngine.markDone(bake, stepID: "no-existe", at: refresh.start)
         #expect(alsoNone.isEmpty)
         #expect(unknown == bake)
+    }
+
+    // MARK: - Lo observado cuando el control llega tarde por un hueco
+
+    /// Las opciones del 3 de octubre con el refresco 1 a las 17:30: su pico (450 min) cae a la 1:00,
+    /// en el sueño, y su control espera a las 7:30 (840 min). Refresco 1 marcado a su hora.
+    private func refreshControlDelayedBySleep() throws -> Bake {
+        let start = try at("2026-10-02", 17, 30)
+        let request = try october3(earliest: start, readyBy: try at("2026-10-04", 12))
+        let options = PlanOptions(fermentRatio: 0.25, lastRefreshInoculum: 0.1, bulkPlace: .ambient, proofPlace: .ambient,
+                                  yeastBoost: false, firstRefreshInoculum: 0.5)
+        let plan = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
+        let refresh = try step(plan, "refresh-1")
+        #expect(refresh.minutes > (try #require(refresh.idealMinutes)) * 3 / 2, "el refresco 1 no se alarga")
+        let (marked, _) = BakeEngine.markDone(Bake(id: "horneada", request: request, plan: plan), stepID: "refresh-1",
+                                              at: refresh.start.adding(minutes: 10))
+        return marked
+    }
+
+    @Test("'sí' a la hora de un control retrasado por el sueño: ni cambia el plan ni aprende que fuera más lenta")
+    func readyAfterSleepChangesNothing() throws {
+        let bake = try refreshControlDelayedBySleep()
+        let control = try step(bake.plan, "control-refresh-1")
+        let (after, changes) = BakeEngine.answer(bake, stepID: "control-refresh-1", .ready, at: control.start)
+
+        #expect(changes.isEmpty, "\(changes)")
+        #expect(after.plan == bake.plan)
+        #expect(after.factorOverride.isEmpty)
+        #expect(SpeedLearning.learn(from: after).starters[0].factor == 1)
+    }
+
+    @Test("'se ha pasado' en un bloque alargado por la noche: aprende que iba más rápida, no más lenta")
+    func overdoneInStretchedBulkIsFaster() throws {
+        // Levadura al 1 % el viernes a las 20:00: el bloque acaba hacia las 23:20 y su control
+        // espera a las 7:30.
+        let start = try at("2026-10-02", 20)
+        let request = PlanRequest(
+            recipe: try recipe("wheat"), ferment: .freshYeast, pieces: 2, pieceWeight: 960, anchor: .startAt(start),
+            earliestStart: start, home: Home(day: 22, night: 19, ovenLight: 27), gaps: [sleep], extraBlocked: [],
+            equipment: Equipment(pots: 1, molds: []), starters: [], yeastFactor: 1, utcOffsets: UTCOffsets(fixed: offset))
+        let options = PlanOptions(fermentRatio: 0.01, lastRefreshInoculum: nil, bulkPlace: .ambient, proofPlace: .ambient,
+                                  yeastBoost: false)
+        let plan = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
+        let bulk = try step(plan, "bulk")
+        #expect(bulk.minutes > (try #require(bulk.idealMinutes)) * 2, "el bloque no se alarga")
+        let control = try step(plan, "control-bulk")
+        let (after, _) = BakeEngine.answer(Bake(id: "horneada", request: request, plan: plan), stepID: "control-bulk", .overdone,
+                                           at: control.start)
+
+        let factor = try #require(after.factorOverride[.bulk(.freshYeast)])
+        #expect(isClose(factor, 0.85, digits: 9))
+        #expect(SpeedLearning.learn(from: after).yeastFactor < 1)
+    }
+
+    @Test("'todavía no' en el bloque y un pliegue marcado después: el control sigue donde lo dejó el 'todavía no'")
+    func foldMarkedAfterNotYetKeepsSlowerBulk() throws {
+        // El pliegue 4 sin marcar cuenta como hecho tras el «todavía no»; si se marca después, lo
+        // que falta del bloque se cuenta con lo estimado por el «todavía no», no con lo previsto.
+        let request = try october3()
+        let bake = try plannedBake(request)
+        let control = try step(bake.plan, "control-bulk")
+        let (waiting, _) = BakeEngine.answer(bake, stepID: "control-bulk", .notYet, at: control.start)
+        let moved = try step(waiting.plan, "control-bulk").start
+        #expect(moved > control.start)
+
+        let (after, _) = BakeEngine.markDone(waiting, stepID: "fold-4", at: control.start.adding(minutes: 15))
+        let shift = try step(after.plan, "control-bulk").start - moved
+        #expect(abs(shift) <= 15, "el control del bloque se mueve \(shift) min")
     }
 
     @Test("una horneada se guarda y se lee en JSON sin perder nada, con su petición")
