@@ -49,6 +49,7 @@ private final class Builder {
     let waterOffsetStepID: String?
 
     init(_ request: PlanRequest, options: PlanOptions, start: Instant, resume: ResumePoint?) throws {
+        let start = request.utcOffsets.localize(start)
         self.request = request
         self.options = options
         self.resume = resume

@@ -85,7 +85,7 @@ public enum Planner {
                 if excess > stretchAllowance { score += stretchPenalty * (excess - stretchAllowance) }
             }
         }
-        if case .readyBy(let target) = request.anchor, plan.ready < target {
+        if case .readyBy(let target) = request.anchor, plan.ready.secondsSinceEpoch < target.secondsSinceEpoch {
             score += earlyPenaltyPerHour * Double(target - plan.ready) / 60
         }
         return score
@@ -320,7 +320,7 @@ private struct Search {
         }
         func onTime(_ index: Int) -> Bool {
             guard let plan = plan(index) else { return false }
-            return plan.ready <= target
+            return plan.ready.secondsSinceEpoch <= target.secondsSinceEpoch
         }
 
         // Ni empezando lo antes posible llega: haría falta empezar antes.
@@ -338,7 +338,8 @@ private struct Search {
         if low < lastIndex { consider(plan(low + 1), mustStartBeforeEarliest: false) }
         let windowStart = target.adding(minutes: -Planner.readyWindowMinutes)
         for index in stride(from: low, through: Swift.max(0, low - Planner.earlierStarts), by: -1) {
-            guard let plan = plan(index), plan.ready <= target, plan.ready >= windowStart else { continue }
+            guard let plan = plan(index), plan.ready.secondsSinceEpoch <= target.secondsSinceEpoch,
+                  plan.ready.secondsSinceEpoch >= windowStart.secondsSinceEpoch else { continue }
             consider(plan, mustStartBeforeEarliest: false)
         }
     }
@@ -374,9 +375,9 @@ private struct Search {
         let done = Set(resume?.done.map(\.id) ?? [])
         let pending = plan.steps.filter { !done.contains($0.id) }
         var conflicts: [Conflict] = handsInGaps(pending).map { .handsInGap(stepID: $0) }
-        let startsEarly = resume == nil && pending.first.map { $0.start < request.earliestStart } == true
+        let startsEarly = resume == nil && pending.first.map { $0.start.secondsSinceEpoch < request.earliestStart.secondsSinceEpoch } == true
         if mustStartBeforeEarliest || startsEarly { conflicts.append(.startsBeforeEarliest) }
-        if case .readyBy(let target) = request.anchor, plan.ready > target {
+        if case .readyBy(let target) = request.anchor, plan.ready.secondsSinceEpoch > target.secondsSinceEpoch {
             conflicts.append(.lateBy(minutes: plan.ready - target))
         }
         return conflicts

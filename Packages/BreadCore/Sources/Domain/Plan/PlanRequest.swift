@@ -113,6 +113,16 @@ public struct UTCOffsets: Codable, Sendable, Equatable {
     }
 }
 
+extension UTCOffsets {
+    /// El mismo momento con la diferencia con UTC de su día local, en dos pasadas: el día con la
+    /// diferencia que trae, la diferencia de ese día y, con ella, otra vez el día. Así la hora local
+    /// de un paso, la casa de día o de noche y el «HH:MM» de un cambio cuadran tras el cambio de hora.
+    func localize(_ instant: Instant) -> Instant {
+        let first = Instant(secondsSinceEpoch: instant.secondsSinceEpoch, utcOffsetSeconds: seconds(on: instant.localDate))
+        return Instant(secondsSinceEpoch: instant.secondsSinceEpoch, utcOffsetSeconds: seconds(on: first.localDate))
+    }
+}
+
 /// Lo que recibe el planificador. Se guarda con la horneada: los replanes la vuelven a usar.
 public struct PlanRequest: Codable, Sendable, Equatable {
     public let recipe: Recipe

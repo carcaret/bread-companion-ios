@@ -660,6 +660,56 @@ struct PlanBuilderTests {
         #expect(PlanBuilder.build(request, options: options, start: start, resume: nil) == nil)
     }
 
+    // MARK: - Cambio de hora
+
+    /// España en 2026: verano (+2 h) desde el 29 de marzo, invierno (+1 h) desde el 25 de octubre.
+    private let spain2026 = UTCOffsets([(from: "2026-03-29", seconds: 7200), (from: "2026-10-25", seconds: 3600)])
+
+    @Test("noche del 24 al 25 de octubre: el sueño 23:30–7:30 local se respeta y el plan dice las horas locales de cada día")
+    func daylightSavingPlan() throws {
+        // Levadura al 1 % el sábado 24 a las 20:00 (+2 h): el bloque acaba de noche y el formado
+        // espera al final del sueño, que el domingo es a las 7:30 de invierno.
+        let start = try instant("2026-10-24", 20, offset: 7200)
+        let sleep = Gap(weekdays: everyDay, start: TimeOfDay(hour: 23, minute: 30), end: TimeOfDay(hour: 7, minute: 30))
+        let wheat = try recipe("wheat")
+        let request = PlanRequest(
+            recipe: wheat, ferment: .freshYeast, pieces: 2, pieceWeight: wheat.pieceWeight, anchor: .startAt(start),
+            earliestStart: start, home: Home(day: 22, night: 19, ovenLight: 27), gaps: [sleep], extraBlocked: [],
+            equipment: Equipment(pots: 1, molds: []), starters: [], yeastFactor: 1, utcOffsets: spain2026)
+        let options = PlanOptions(fermentRatio: 0.01, lastRefreshInoculum: nil, bulkPlace: .ambient, proofPlace: .ambient,
+                                  yeastBoost: false)
+        let plan = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
+
+        // Cada hora va con la diferencia con UTC de su día.
+        for step in plan.steps {
+            #expect(step.start.utcOffsetSeconds == spain2026.seconds(on: step.start.localDate),
+                    "\(step.id) a las \(step.start.localTime) con \(step.start.utcOffsetSeconds)")
+        }
+        let shape = try step(plan, "shape")
+        #expect(shape.start == (try instant("2026-10-25", 7, 30, offset: 3600)))
+        #expect(shape.start.localTime == (hour: 7, minute: 30, second: 0))
+        let spans = blockedSpans([sleep], extra: [], from: start, to: start.adding(minutes: 48 * 60), utcOffset: spain2026.seconds(on:))
+        for step in plan.steps where step.kind != .wait {
+            let presence = Span(start: step.start, end: step.start.adding(minutes: max(step.attendedMinutes, 1)))
+            #expect(!spans.contains { $0.overlaps(presence) }, "\(step.id) cae en el sueño")
+        }
+    }
+
+    @Test("la noche del cambio de hora la casa está a la temperatura de noche de 22:00 a 8:00 locales")
+    func daylightSavingNightTemperature() throws {
+        let fermentation = Fermentation(process: .bulk(.freshYeast), inoculum: 0.01, hydration: 0.65, place: .ambient,
+                                        mixCelsius: 25, factor: 1, coldStartDays: nil)
+        let home = Home(day: 22, night: 19, ovenLight: 27)
+        let temperature = fermentation.temperature(mixedAt: try instant("2026-10-24", 12, offset: 7200), home: home, offsets: spain2026)
+        // Instantes escritos con la diferencia de verano, como los da `adding(minutes:)` desde el sábado.
+        #expect(temperature(try instant("2026-10-24", 21, 59, offset: 7200)) == 22)
+        #expect(temperature(try instant("2026-10-24", 22, offset: 7200)) == 19)
+        // 8:59 de verano son las 7:59 de invierno: todavía de noche.
+        #expect(temperature(try instant("2026-10-25", 8, 59, offset: 7200)) == 19)
+        // 9:00 de verano son las 8:00 de invierno: ya de día.
+        #expect(temperature(try instant("2026-10-25", 9, offset: 7200)) == 22)
+    }
+
     @Test("un plan se guarda y se lee en JSON sin perder nada")
     func codableRoundTrip() throws {
         let plan = try #require(try wheatPlan())

@@ -30,18 +30,20 @@ struct Fermentation {
     var fixedMinutes: Int?
 
     /// Temperatura de la masa a cada hora, con la mezcla hecha en `mixedAt`. En la nevera no hay
-    /// ventana de mezcla: el modelo ya enfría la masa al entrar.
-    func temperature(mixedAt: Instant, home: Home) -> (Instant) -> Double {
+    /// ventana de mezcla: el modelo ya enfría la masa al entrar. La hora local de cada instante es
+    /// la de su día según `offsets` (de noche, de 22:00 a 8:00 locales, también tras el cambio de hora).
+    func temperature(mixedAt: Instant, home: Home, offsets: UTCOffsets) -> (Instant) -> Double {
         let place = place
-        if fixedMinutes != nil || place == .fridge { return { home.celsius(at: $0, place: place) } }
+        let ambient = { (instant: Instant) in home.celsius(at: offsets.localize(instant), place: place) }
+        if fixedMinutes != nil || place == .fridge { return ambient }
         let freshUntil = mixedAt.secondsSinceEpoch + Self.freshMixMinutes * 60
         let mixCelsius = mixCelsius
-        return { $0.secondsSinceEpoch < freshUntil ? mixCelsius : home.celsius(at: $0, place: place) }
+        return { $0.secondsSinceEpoch < freshUntil ? mixCelsius : ambient($0) }
     }
 
     /// Minutos desde `start`: `fraction` de lo que pide el modelo (o de la duración elegida).
     /// `coldStart` dice si cuenta el arranque en frío (no, si la espera ya estaba en marcha).
-    func minutes(start: Instant, mixedAt: Instant, home: Home, fraction: Double, coldStart: Bool) throws -> Int {
+    func minutes(start: Instant, mixedAt: Instant, home: Home, offsets: UTCOffsets, fraction: Double, coldStart: Bool) throws -> Int {
         guard fraction.isFinite, fraction >= 0 else { throw PlanFailure.invalidOptions }
         let full: Double
         if let fixedMinutes {
@@ -52,7 +54,7 @@ struct Fermentation {
             else { throw PlanFailure.invalidInput }
             guard let model = FermentationModel.duration(
                 process, inoculum: inoculum, hydration: hydration, start: start,
-                temperature: temperature(mixedAt: mixedAt, home: home), factor: factor,
+                temperature: temperature(mixedAt: mixedAt, home: home, offsets: offsets), factor: factor,
                 coldStartDays: coldStart ? coldStartDays : nil
             ) else { throw PlanFailure.fermentationTooLong }
             full = Double(model) * scale
@@ -61,8 +63,8 @@ struct Fermentation {
     }
 
     /// Media de la temperatura en pasos de 15 min sobre `minutes` minutos desde `start`.
-    func meanCelsius(start: Instant, minutes: Int, mixedAt: Instant, home: Home) -> Double {
-        let temperature = temperature(mixedAt: mixedAt, home: home)
+    func meanCelsius(start: Instant, minutes: Int, mixedAt: Instant, home: Home, offsets: UTCOffsets) -> Double {
+        let temperature = temperature(mixedAt: mixedAt, home: home, offsets: offsets)
         let samples = Swift.max(1, (minutes + 14) / 15)
         var sum = 0.0
         for sample in 0..<samples { sum += temperature(start.adding(minutes: sample * 15)) }
@@ -72,7 +74,8 @@ struct Fermentation {
 
 /// El reloj de la simulación: coloca los pasos uno tras otro respetando los huecos, alarga la
 /// espera anterior cuando un paso con manos tiene que esperar y, al reanudar, copia los pasos
-/// hechos y salta a `ResumePoint.at`.
+/// hechos y salta a `ResumePoint.at`. Cada hora que coloca lleva la diferencia con UTC de su día
+/// (`UTCOffsets.localize`).
 struct Timeline {
     /// Cuánto tiempo desde el principio se miran los huecos.
     static let windowMinutes = 7 * 24 * 60
@@ -88,6 +91,7 @@ struct Timeline {
     }
 
     private let home: Home
+    private let offsets: UTCOffsets
     private let spans: [Span]
     private let earliestStart: Instant
     private let done: [String: PlannedStep]
@@ -102,12 +106,13 @@ struct Timeline {
 
     init(request: PlanRequest, start: Instant, resume: ResumePoint?) {
         home = request.home
+        offsets = request.utcOffsets
         earliestStart = request.earliestStart
         self.resume = resume
         var done: [String: PlannedStep] = [:]
         for step in resume?.done ?? [] { done[step.id] = step }
         self.done = done
-        cursor = start
+        cursor = request.utcOffsets.localize(start)
         let windowStart = Swift.min(resume?.at.secondsSinceEpoch ?? start.secondsSinceEpoch, start.secondsSinceEpoch)
         let windowEnd = Swift.max(resume?.at.secondsSinceEpoch ?? start.secondsSinceEpoch, start.secondsSinceEpoch)
         spans = blockedSpans(
@@ -160,11 +165,12 @@ struct Timeline {
         settle(at: start)
         let (made, fermentation) = try make(start)
         var step = made
-        let ideal = try fermentation.minutes(start: start, mixedAt: start, home: home, fraction: fraction, coldStart: fraction >= 1)
+        let ideal = try fermentation.minutes(start: start, mixedAt: start, home: home, offsets: offsets, fraction: fraction,
+                                             coldStart: fraction >= 1)
         step.start = start
         step.minutes = ideal
         step.idealMinutes = ideal
-        step.meanCelsius = fermentation.meanCelsius(start: start, minutes: ideal, mixedAt: start, home: home)
+        step.meanCelsius = fermentation.meanCelsius(start: start, minutes: ideal, mixedAt: start, home: home, offsets: offsets)
         step.process = fermentation.process
         step.factor = fermentation.factor
         openWait(step, fermentation: fermentation, mixedAt: start)
@@ -181,17 +187,18 @@ struct Timeline {
     ) throws -> PlannedStep {
         if let step = done[id] { return adoptDone(step, wait: fermentation, mixedAt: mixedAt ?? step.start) }
         let fraction = try enterResume(startsFermentation: fermentation != nil)
-        var start = earliest(notBefore: nil)
+        var start = offsets.localize(earliest(notBefore: nil))
         // Un control pendiente se hace al acabar la espera que controla; esta empieza después.
         if pendingControl != nil { start = attend(start, minutes: 0, inclusiveEnd: true) }
         settle(at: start)
         let mixedAt = mixedAt ?? start
         var step = PlannedStep(id: id, action: action, kind: .wait, start: start, minutes: minutes, place: place)
         if let fermentation {
-            let ideal = try fermentation.minutes(start: start, mixedAt: mixedAt, home: home, fraction: fraction, coldStart: fraction >= 1)
+            let ideal = try fermentation.minutes(start: start, mixedAt: mixedAt, home: home, offsets: offsets, fraction: fraction,
+                                                 coldStart: fraction >= 1)
             step.minutes = ideal
             step.idealMinutes = ideal
-            step.meanCelsius = fermentation.meanCelsius(start: start, minutes: ideal, mixedAt: mixedAt, home: home)
+            step.meanCelsius = fermentation.meanCelsius(start: start, minutes: ideal, mixedAt: mixedAt, home: home, offsets: offsets)
             step.process = fermentation.process
             step.factor = fermentation.factor
         }
@@ -243,7 +250,7 @@ struct Timeline {
             return step
         }
         _ = try enterResume(startsFermentation: false)
-        let step = make(start)
+        let step = make(offsets.localize(start))
         steps.append(step)
         return step
     }
@@ -281,7 +288,7 @@ struct Timeline {
             guard overlaps else { break }
             start = blockEnd
         }
-        return Instant(secondsSinceEpoch: start, utcOffsetSeconds: instant.utcOffsetSeconds)
+        return offsets.localize(Instant(secondsSinceEpoch: start, utcOffsetSeconds: instant.utcOffsetSeconds))
     }
 
     /// El paso siguiente empieza en `instant`: el control pendiente va a esa hora y la espera
@@ -311,7 +318,8 @@ struct Timeline {
         var step = steps[wait.index]
         step.minutes = instant - step.start
         if let fermentation = wait.fermentation {
-            step.meanCelsius = fermentation.meanCelsius(start: step.start, minutes: step.minutes, mixedAt: wait.mixedAt, home: home)
+            step.meanCelsius = fermentation.meanCelsius(start: step.start, minutes: step.minutes, mixedAt: wait.mixedAt, home: home,
+                                                        offsets: offsets)
         }
         steps[wait.index] = step
     }
@@ -351,7 +359,7 @@ struct Timeline {
     private mutating func enterResume(startsFermentation: Bool) throws -> Double {
         guard let resume, !resumed else { return 1 }
         resumed = true
-        cursor = resume.at
+        cursor = offsets.localize(resume.at)
         if startsFermentation {
             // Una espera nueva empieza en `at`: la hecha que estuviera abierta se da por acabada.
             open = nil
@@ -366,7 +374,7 @@ struct Timeline {
                 coldLeft = Swift.max(0, FermentationModel.coldStartMinutes(days: days) - (resume.at - wait.mixedAt))
             }
             let progressStart = resume.at.adding(minutes: coldLeft)
-            let remaining = try fermentation.minutes(start: progressStart, mixedAt: wait.mixedAt, home: home,
+            let remaining = try fermentation.minutes(start: progressStart, mixedAt: wait.mixedAt, home: home, offsets: offsets,
                                                      fraction: resume.remainingFraction, coldStart: false)
             wait.end = progressStart.adding(minutes: remaining)
         }
