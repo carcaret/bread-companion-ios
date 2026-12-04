@@ -104,37 +104,6 @@ final class TodayTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Cómo se comporta una masa madre"].appears(timeout: 10), app.debugDescription)
     }
 
-    /// Si no se puede guardar, lo dice aunque haya una hoja abierta: tras «Todavía no», encima de
-    /// «Qué ha cambiado»; tras «Sí», al cerrarse la hoja del control.
-    @MainActor
-    func testAvisoDeGuardadoConUnaHoja() {
-        for (answer, staysOnChanges) in [("notYet", true), ("ready", false)] {
-            let app = XCUIApplication.launchDemo(.saveFails)
-            let look = app.buttons[AccessibilityID.todayLook]
-            XCTAssertTrue(look.appears(timeout: 20), app.debugDescription)
-            look.tap()
-            let option = app.buttons[AccessibilityID.controlAnswer(answer)]
-            XCTAssertTrue(option.appears(timeout: 10))
-            option.tap()
-            // iOS repite el identificador en el botón de dentro del botón del aviso: el primero.
-            let ok = app.alerts.buttons[AccessibilityID.saveErrorOK].firstMatch
-            XCTAssertTrue(ok.appears(timeout: 10), "\(answer): \(app.debugDescription)")
-            // Sigue ahí, quieto: no se lo lleva la hoja que se cierra o se cambia, y no aparece y
-            // desaparece (iOS 26.4, con dos avisos activos a la vez).
-            for _ in 0..<6 {
-                Thread.sleep(forTimeInterval: 0.5)
-                XCTAssertTrue(ok.exists, "\(answer): el aviso desapareció solo")
-            }
-            if answer == "notYet" { capture(app, "14-no-se-pudo-guardar") }
-            // Por coordenadas: en iOS 26.4 el botón del aviso no da punto de toque («Activation
-            // point invalid», CI 2026-12-04) aunque se ve y se puede tocar.
-            ok.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            XCTAssertTrue(ok.waitForNonExistence(timeout: 10))
-            XCTAssertEqual(app.buttons[AccessibilityID.changesOK].exists, staysOnChanges, app.debugDescription)
-            app.terminate()
-        }
-    }
-
     /// Sin horneada lo dice, y «Empezar un pan» abre «Nuevo plan».
     @MainActor
     func testSinPanEmpezarUnPan() {

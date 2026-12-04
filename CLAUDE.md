@@ -63,7 +63,7 @@ Los tests de interfaz arrancan la app con argumentos (`App/Shared/LaunchArgument
 - `-demo`: el reloj parado el vie 2 oct 2026 a las 22:55 (+2 h) y datos de ejemplo en una carpeta temporal (`Application/DemoSeed.swift`, con su test en Linux; la app los pide en `App/Demo/DemoData.swift`): masas madre de trigo (15 g, 23 sep) y de centeno (10 g, 29 sep), el pan de trigo para el sáb 3 a las 16:00 en curso, hecho con el planificador y con `refresh-1` marcado, y una horneada en el historial con la nota «Se aplanó al sacarla». Sin avisos del iPhone. Si el test arranca con la variable `PAN_DEMO_COPIADO` (`LaunchEnvironment`), lo que copia «Copiar plan para Claude» va también a ese fichero (`App/Demo/DemoClipboard.swift`): los tests de interfaz no pueden leer el portapapeles (en iOS 26.4 se quedan esperando el permiso de pegar).
 - `-demo -sin-datos`: el primer arranque, sin nada guardado.
 - `-demo -datos-ilegibles`: el fichero de datos estropeado (la pantalla de error).
-- `-demo -guardar-falla`: ningún cambio se guarda (el aviso «No se pudo guardar», que sale también encima de una hoja: `App/Shared/SaveErrorAlert.swift`).
+- `-demo -guardar-falla`: ningún cambio se guarda (el aviso «No se pudo guardar», que sale también encima de una hoja: `App/Shared/SaveErrorAlert.swift`). Sin test de interfaz: en iOS 26.4 el aviso se ve, pero XCUITest no consigue tocar su «Vale» (pendiente).
 
 ## Reglas
 
