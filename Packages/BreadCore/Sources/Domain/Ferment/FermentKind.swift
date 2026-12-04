@@ -4,7 +4,7 @@ public enum FermentKind: String, Codable, Sendable {
 }
 
 /// Cada fermentación que el modelo sabe medir.
-public enum Process: Hashable, Sendable, Codable {
+public enum FermentationProcess: Hashable, Sendable, Codable {
     /// Refresco de un fermento.
     case refresh(FermentKind)
     /// Fermento de levadura de víspera.

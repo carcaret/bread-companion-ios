@@ -35,9 +35,9 @@ private func line(_ a: (x: Double, y: Double), _ b: (x: Double, y: Double), at x
 }
 
 /// Logaritmo en base 2 sin Foundation: exponente exacto más el logaritmo de la mantisa por la
-/// serie de atanh (la mantisa se lleva a [0,707; 1,414] para que converja deprisa).
+/// serie de atanh; 0 si el valor no es finito o es ≤ 0 (los llamadores ya lo filtran) (la mantisa se lleva a [0,707; 1,414] para que converja deprisa).
 func log2Value(_ value: Double) -> Double {
-    precondition(value > 0, "log2 de un valor no positivo")
+    guard value.isFinite, value > 0 else { return 0 }
     var mantissa = value.significand
     var exponent = Double(value.exponent)
     if mantissa > 1.4142135623730951 {

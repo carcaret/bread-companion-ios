@@ -8,7 +8,7 @@ public struct FermentationModel: Sendable {
     private static let fridgeCoolingMinutes = 120
     private static let fridgeTemperature = 4.0
 
-    /// Minutos que tarda el proceso empezando en `start`, o `nil` si pasa de 48 h.
+    /// Minutos que tarda el proceso empezando en `start`, o `nil` si pasa de 48 h o si el inóculo no es finito o es ≤ 0.
     ///
     /// - `temperature`: la temperatura de la masa en el instante dado.
     /// - `hydration`: la de la masa madre; solo cuenta en `.refresh` (< 0,8 -> horas × 1,2).
@@ -20,7 +20,7 @@ public struct FermentationModel: Sendable {
     /// (≤ 6 °C) las 2 primeras horas cuentan a la media entre la temperatura de entrada (la del
     /// paso anterior; 21 °C si se empieza dentro) y 4 °C.
     public static func duration(
-        _ process: Process,
+        _ process: FermentationProcess,
         inoculum: Double,
         hydration: Double,
         start: Instant,
@@ -28,6 +28,7 @@ public struct FermentationModel: Sendable {
         factor: Double,
         coldStartDays: Int?
     ) -> Int? {
+        guard inoculum.isFinite, inoculum > 0 else { return nil }
         // La firmeza (hidratación < 0,8) solo ralentiza el refresco de la masa madre.
         var firmness = 1.0
         if case .refresh = process, hydration < 0.8 { firmness = 1.2 }

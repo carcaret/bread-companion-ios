@@ -2,7 +2,7 @@
 /// sobre `log2(inóculo)`, extrapolando con la pendiente del tramo extremo.
 public enum ReferenceCurves {
     /// Horas a 21 °C. `.dryYeast` se trata como levadura fresca con el inóculo × 3.
-    public static func hoursAt21(_ process: Process, inoculum: Double) -> Double {
+    public static func hoursAt21(_ process: FermentationProcess, inoculum: Double) -> Double {
         switch process {
         case .refresh(let kind):
             return curve(kind == .ryeStarter ? refreshRye : refreshWheat, inoculum)
@@ -39,7 +39,7 @@ public enum ReferenceCurves {
 
     private static func curve(_ table: [(Double, Double)], _ inoculum: Double) -> Double {
         let points = table.map { (x: log2Value($0.0), y: $0.1) }.sorted { $0.x < $1.x }
-        let hours = interpolate(points, at: log2Value(max(inoculum, 1e-6)), extrapolate: true)
+        let hours = interpolate(points, at: log2Value(inoculum.isFinite && inoculum > 0 ? max(inoculum, 1e-6) : 1e-6), extrapolate: true)
         return max(hours, minimumHours)
     }
 }
