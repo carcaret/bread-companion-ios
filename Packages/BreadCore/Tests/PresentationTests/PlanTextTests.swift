@@ -84,14 +84,17 @@ struct PlanTextTests {
         #expect(PlanText.status(earlier, now: now) == .onTime)
     }
 
-    @Test("si ya pasó la hora de listo y quedan pasos, el retraso cuenta hasta ahora; con todo hecho, no")
+    @Test("si ya pasó la hora de listo y quedan pasos con manos o controles, el retraso cuenta hasta ahora; con ellos hechos, no")
     func overrun() throws {
         guard case .plan(let plan) = Planner.plan(try request()) else { throw Failure() }
         let bake = Bake(id: "b", request: try request(), plan: plan)
         let after = plan.ready.adding(minutes: 25)
         #expect(PlanText.status(bake, now: after) == .late(minutes: 25))
+        // Como en la app: solo se marcan los pasos con manos y los controles; las esperas y el
+        // horno pasan solos con la hora.
         var finished = bake
-        for step in plan.steps { finished.done[step.id] = step.start }
+        for step in plan.steps where step.kind == .hands || step.kind == .control { finished.done[step.id] = step.start }
+        #expect(plan.steps.contains { $0.kind == .wait || $0.kind == .oven })
         #expect(PlanText.status(finished, now: after) == .onTime)
     }
 

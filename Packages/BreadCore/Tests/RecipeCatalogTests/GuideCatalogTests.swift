@@ -25,6 +25,15 @@ struct GuideCatalogTests {
         #expect(entries.first { $0.id == "conservacion" }?.section == "Después del horno")
     }
 
+    @Test("«Masa pasada» dice que se responda «Se ha pasado» y que la app ajusta sola, sin invitar a cambiar el plan")
+    func overdoneFollowsThePlan() throws {
+        let entry = try #require(try GuideCatalog.all().first { $0.id == "masa-pasada" })
+        #expect(entry.body.contains("«Se ha pasado»"))
+        #expect(entry.body.contains("la app"))
+        #expect(!entry.body.contains("pliegues"))
+        #expect(!entry.body.contains("más corta"))
+    }
+
     @Test("las entradas que salen de las hojas citan la fuente")
     func sourcesAreCited() throws {
         let source = "Fuente: Taller de masas y métodos, Ibán Yarza"

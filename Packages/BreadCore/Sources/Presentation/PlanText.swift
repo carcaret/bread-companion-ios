@@ -38,11 +38,12 @@ public enum PlanText {
         "Listo \(TimeText.weekdayShort(plan.ready.localDate)) \(TimeText.hourMinute(plan.ready))"
     }
 
-    /// Si el pan va a tiempo respecto al plan con que empezó la horneada. Si quedan pasos por hacer
-    /// y ya se ha pasado la hora de listo del plan, cuenta el retraso hasta `now`.
+    /// Si el pan va a tiempo respecto al plan con que empezó la horneada. Si quedan pasos con manos o
+    /// controles por hacer y ya se ha pasado la hora de listo del plan, cuenta el retraso hasta
+    /// `now`. Las esperas y el horno no cuentan: nunca se marcan, pasan solos con la hora.
     public static func status(_ bake: Bake, now: Instant) -> Status {
         var expected = bake.plan.ready
-        let unfinished = bake.plan.steps.contains { bake.done[$0.id] == nil }
+        let unfinished = bake.plan.steps.contains { ($0.kind == .hands || $0.kind == .control) && bake.done[$0.id] == nil }
         if unfinished, now > expected { expected = now }
         let late = expected - bake.firstReady
         return late >= lateThresholdMinutes ? .late(minutes: late) : .onTime
