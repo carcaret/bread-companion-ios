@@ -9,8 +9,3 @@ enum Theme {
     /// Un retraso.
     static let warn = Color(red: 0xC7 / 255, green: 0x77 / 255, blue: 0x00 / 255)
 }
-
-/// Las zonas de toque de 44 × 44 pt que pide Apple, como en gym.
-enum TouchTarget {
-    static let minimum: CGFloat = 44
-}

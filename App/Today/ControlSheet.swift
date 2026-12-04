@@ -30,11 +30,13 @@ struct ControlSheet: View {
                         }
                     }
                 }
-                HStack(alignment: .top, spacing: 8) {
+                // Los tres del mismo alto, aunque «Se ha pasado» lleve su pista debajo.
+                HStack(spacing: 8) {
                     ForEach(Self.answers, id: \.self) { option in
                         answerButton(option)
                     }
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
             .padding(20)
         }
@@ -55,7 +57,7 @@ struct ControlSheet: View {
                 }
             }
             .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity, minHeight: 56)
+            .frame(maxWidth: .infinity, minHeight: 56, maxHeight: .infinity)
         }
         .buttonStyle(.bordered)
         .tint(Theme.control)

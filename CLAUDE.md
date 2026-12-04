@@ -45,14 +45,14 @@ maqueta/                     la maqueta HTML de referencia
 
 La referencia es el CI de GitHub: la app, `AppleAdapters` y los tests de interfaz se dan por buenos cuando el job `app` está en verde, y **todo tiene que funcionar sin Xcode en el Mac** (nada puede depender de él). Se hace push a la rama de la PR y se espera el resultado (`gh run list --branch <rama> --limit 1` para el id y `gh run watch <id> --exit-status`; si falla, `gh run view <id> --log-failed`). Las capturas: `gh run download <id> -n capturas -D <carpeta>`; el log entero y el `.xcresult` (con el vídeo de los fallos), en el artefacto `diagnostico-app`.
 
-Si el Mac tiene Xcode, se puede usar para iterar más rápido (compilar, pasar los tests de interfaz en un simulador), siempre con `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` delante de cada comando (`xcodebuild`, `xcrun simctl`), sin cambiar `xcode-select` ni usar `sudo`. Es opcional: cada cambio se sigue verificando en el CI.
+Si el Mac tiene Xcode, se puede usar para iterar más rápido (compilar, pasar los tests de interfaz en el simulador del iPhone Air), siempre con `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` delante de cada comando (`xcodebuild`, `xcrun simctl`), sin cambiar `xcode-select` ni usar `sudo`. Es opcional: cada cambio se sigue verificando en el CI.
 
 ### CI
 
 `.github/workflows/build.yml`, en cada PR y en `master`:
 
 - `core-linux`: los tests del paquete con la misma imagen que `test.sh`. Si cambia la versión de Swift, cambiarla en `test.sh` y en `build.yml`.
-- `app` (`macos-26`): XcodeGen (`scripts/ci-xcodegen.sh`), el simulador del iPhone (de la caché si ya está migrado, `scripts/ci-simulator.sh`), `build-for-testing` y `test-without-building` (un test que falla se repite una vez). Sube las capturas de los tests (`capture(app, "nombre")` en `UITests`) como artefacto `capturas`.
+- `app` (`macos-26`): XcodeGen (`scripts/ci-xcodegen.sh`), el simulador del iPhone Air, el del usuario (o el primer iPhone si el runner no lo tiene, con un aviso en el log; de la caché si ya está migrado, `scripts/ci-simulator.sh`), `build-for-testing` y `test-without-building` (un test que falla se repite una vez). Sube las capturas de los tests (`capture(app, "nombre")` en `UITests`) como artefacto `capturas`.
 - `release-build`: la app en Release sin firmar, `BreadCompanion.ipa` y su `.sha256`.
 - `publish`: solo en `push` a `master` y con todo lo anterior en verde, la release `latest` («Build N»), que firma e instala el NAS.
 
@@ -60,7 +60,7 @@ Si el Mac tiene Xcode, se puede usar para iterar más rápido (compilar, pasar l
 
 Los tests de interfaz arrancan la app con argumentos (`App/Shared/LaunchArgument.swift`, compartido con `UITests`):
 
-- `-demo`: el reloj parado el vie 2 oct 2026 a las 22:55 (+2 h) y datos de ejemplo en una carpeta temporal (`Application/DemoSeed.swift`, con su test en Linux; la app los pide en `App/Demo/DemoData.swift`): masas madre de trigo (15 g, 23 sep) y de centeno (10 g, 29 sep), el pan de trigo para el sáb 3 a las 16:00 en curso, hecho con el planificador y con `refresh-1` marcado, y una horneada en el historial con la nota «Se aplanó al sacarla». Sin avisos del iPhone.
+- `-demo`: el reloj parado el vie 2 oct 2026 a las 22:55 (+2 h) y datos de ejemplo en una carpeta temporal (`Application/DemoSeed.swift`, con su test en Linux; la app los pide en `App/Demo/DemoData.swift`): masas madre de trigo (15 g, 23 sep) y de centeno (10 g, 29 sep), el pan de trigo para el sáb 3 a las 16:00 en curso, hecho con el planificador y con `refresh-1` marcado, y una horneada en el historial con la nota «Se aplanó al sacarla». Sin avisos del iPhone. «Copiar plan para Claude» copia también en un portapapeles con nombre (`App/Shared/DemoPasteboard.swift`): el general no se puede leer desde los tests de interfaz, que van en segundo plano.
 - `-demo -sin-datos`: el primer arranque, sin nada guardado.
 - `-demo -datos-ilegibles`: el fichero de datos estropeado (la pantalla de error).
 

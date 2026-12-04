@@ -8,7 +8,7 @@
 # copia se hace antes de instalar la app: no lleva datos de ningún test.
 #
 #   ci-simulator.sh pick
-#       elige el iPhone y el runtime y deja en $GITHUB_OUTPUT devtype, runtime y key (la clave de
+#       elige el iPhone (el Air si está) y el runtime y deja en $GITHUB_OUTPUT devtype, runtime y key (la clave de
 #       la caché: cambia con el runtime y con Xcode)
 #   ci-simulator.sh start <tipo de aparato> <runtime>
 #       registra el de la caché (si está) o crea uno nuevo, lo arranca en segundo plano y deja
@@ -27,8 +27,14 @@ case "$1" in
     pick)
         json=$(xcrun simctl list devices available -j)
         mark "servicio de simuladores listo"
+        # El iPhone Air (el del usuario: las capturas tienen que verse bien en él) si el runner lo
+        # tiene; si no, el primer iPhone.
         device=$(jq -c '[.devices | to_entries[] | select(.key | contains("iOS")) | .key as $rt
-                         | .value[] | select(.name | startswith("iPhone")) | . + {runtime: $rt}][0]' <<< "$json")
+                         | .value[] | select(.name | startswith("iPhone")) | . + {runtime: $rt}]
+                        | (map(select(.name == "iPhone Air"))[0] // .[0])' <<< "$json")
+        if [ "$(jq -r .name <<< "$device")" != "iPhone Air" ]; then
+            echo "::warning::El runner no tiene el simulador del iPhone Air; se usa el primer iPhone"
+        fi
         devtype=$(jq -r .deviceTypeIdentifier <<< "$device")
         runtime=$(jq -r .runtime <<< "$device")
         build=$(xcrun simctl list runtimes -j | jq -r --arg r "$runtime" '.runtimes[] | select(.identifier == $r) | .buildversion')

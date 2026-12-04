@@ -30,8 +30,9 @@ struct CompositionRoot {
             recipes: recipes,
             guide: Self.bundled("la guía", GuideCatalog.all)
         )
-        // El portapapeles también en la demo: los tests de interfaz miran lo copiado.
-        today = TodayModel(app: model, clock: clock, clipboard: PasteboardClipboard())
+        // El portapapeles también en la demo, y además en uno con nombre: los tests de interfaz
+        // miran lo copiado ahí (el general no lo pueden leer).
+        today = TodayModel(app: model, clock: clock, clipboard: PasteboardClipboard(mirror: demo.isDemo ? DemoPasteboard.name : nil))
         starters = StartersModel(app: model)
         history = HistoryModel(app: model)
         guide = GuideModel(app: model)

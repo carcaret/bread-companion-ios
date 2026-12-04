@@ -63,7 +63,9 @@ final class TodayTests: XCTestCase {
     @MainActor
     func testCopiarPlanParaClaude() {
         let app = XCUIApplication.launchDemo()
-        UIPasteboard.general.string = ""
+        // El portapapeles con nombre de la demo: el general no se puede leer desde aquí.
+        let pasteboard = UIPasteboard(name: UIPasteboard.Name(DemoPasteboard.name), create: true)
+        pasteboard?.string = ""
         let copy = app.buttons[AccessibilityID.todayCopy]
         XCTAssertTrue(copy.appears(timeout: 20), app.debugDescription)
         app.scrollTo(copy)
@@ -71,7 +73,7 @@ final class TodayTests: XCTestCase {
         XCTAssertFalse(app.buttons[AccessibilityID.todayFinish].exists)
         copy.tap()
         XCTAssertTrue(app.descendants(matching: .any)[AccessibilityID.todayCopied].appears(timeout: 5), app.debugDescription)
-        let text = UIPasteboard.general.string ?? ""
+        let text = pasteboard?.string ?? ""
         XCTAssertTrue(text.hasPrefix("Pan de trigo con masa madre de trigo"), text)
         XCTAssertTrue(text.contains("Pendiente:"), text)
     }
