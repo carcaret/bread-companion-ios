@@ -60,6 +60,40 @@ struct AppModelTests {
         #expect(await store.storage.data?.yeastFactor == 1.5)
     }
 
+    @Test("hasta que termina de cargar no está cargada; tras cargar bien, sí")
+    func isLoaded() async throws {
+        let app = try model(InMemoryBreadDataStore(storage: .init(BreadDataStoreContract.sample)))
+        #expect(!app.isLoaded)
+        await app.start()
+        #expect(app.isLoaded)
+    }
+
+    @Test("con el fichero ilegible no queda cargada; al reintentar con el fichero ya bien, sí")
+    func isLoadedAfterRetry() async throws {
+        let store = InMemoryBreadDataStore(storage: .init(BreadDataStoreContract.sample))
+        await store.storage.fail(loading: true)
+        let app = try model(store)
+        await app.start()
+        #expect(!app.isLoaded)
+        await store.storage.fail()
+        await app.start()
+        #expect(app.isLoaded)
+        #expect(app.loadError == nil)
+    }
+
+    @Test("el aviso de que no se pudo guardar se puede cerrar")
+    func dismissSaveError() async throws {
+        let store = InMemoryBreadDataStore()
+        let app = try model(store)
+        await app.start()
+        await store.storage.fail(saving: true)
+        await app.update { $0.yeastFactor = 1.4 }
+        #expect(app.saveError != nil)
+        app.dismissSaveError()
+        #expect(app.saveError == nil)
+        #expect(app.data.yeastFactor == 1.4)
+    }
+
     @Test("con el fichero ilegible: queda el error y ningún cambio se guarda (no se machaca)")
     func unreadable() async throws {
         let store = InMemoryBreadDataStore(storage: .init(BreadDataStoreContract.sample))

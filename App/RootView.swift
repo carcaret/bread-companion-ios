@@ -2,8 +2,9 @@ import Presentation
 import SwiftUI
 import ViewModels
 
-/// La raíz: las pestañas de la maqueta, cada una con su pila de navegación. Si los datos guardados
-/// no se pueden leer, en lugar de las pestañas lo dice (y no deja tocar nada).
+/// La raíz: las pestañas de la maqueta, cada una con su pila de navegación. Hasta que se leen los
+/// datos, solo un indicador de carga (las pestañas saldrían con los datos iniciales); si no se
+/// pueden leer, en lugar de las pestañas lo dice (y no deja tocar nada).
 struct RootView: View {
     let root: CompositionRoot
 
@@ -11,8 +12,10 @@ struct RootView: View {
         Group {
             if root.model.loadError != nil {
                 DataLoadErrorView(model: root.model)
-            } else {
+            } else if root.model.isLoaded {
                 tabs
+            } else {
+                ProgressView()
             }
         }
         // La app está solo en español: selectores de fecha y hora también.

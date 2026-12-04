@@ -33,7 +33,7 @@ let package = Package(
         .target(name: "BreadCoreTesting", dependencies: ["Application", "Domain", "RecipeCatalog"]),
         .testTarget(name: "DomainTests", dependencies: ["Domain", "RecipeCatalog"]),
         .testTarget(name: "RecipeCatalogTests", dependencies: ["RecipeCatalog", "Domain"]),
-        .testTarget(name: "ApplicationTests", dependencies: ["Application", "Domain", "RecipeCatalog", "BreadCoreTesting"]),
+        .testTarget(name: "ApplicationTests", dependencies: ["Application", "Domain", "RecipeCatalog", "Presentation", "BreadCoreTesting"]),
         .testTarget(name: "PresentationTests", dependencies: ["Presentation", "Domain", "RecipeCatalog"]),
         .testTarget(name: "AdaptersTests", dependencies: ["Adapters", "Application", "Domain", "BreadCoreTesting"]),
         .testTarget(

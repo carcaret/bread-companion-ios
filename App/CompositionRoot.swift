@@ -43,11 +43,23 @@ struct CompositionRoot {
         NewPlanModel(app: model, clock: clock)
     }
 
-    /// Application Support del iPhone; en el improbable caso de que no exista, la carpeta temporal
-    /// (los datos no sobrevivirían, pero la app arranca).
+    /// El fichero de Application Support del iPhone. Si no se puede ni saber dónde está, nada de
+    /// guardar en otro sitio en silencio (se perdería al cerrar): la app enseña el error de los datos.
     private static func store() -> any BreadDataStore {
-        (try? JSONFileBreadDataStore.applicationSupport())
-            ?? JSONFileBreadDataStore(file: FileManager.default.temporaryDirectory.appendingPathComponent("bread-data.json"))
+        do {
+            return try JSONFileBreadDataStore.applicationSupport()
+        } catch {
+            return UnavailableStore(error: error)
+        }
+    }
+
+    /// Un almacén que no se puede usar: leer y guardar fallan con el error de por qué.
+    private struct UnavailableStore: BreadDataStore {
+        let error: any Error
+
+        func load() async throws -> BreadData? { throw error }
+
+        func save(_ data: BreadData) async throws { throw error }
     }
 
     /// Las recetas y la guía van dentro de la app (y sus tests comprueban que se leen): si no se

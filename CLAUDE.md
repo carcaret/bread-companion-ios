@@ -16,7 +16,7 @@ Packages/BreadCore/          paquete Swift, un módulo por capa (las dependencia
   Sources/Domain/            modelo y reglas puras (porcentaje del panadero, fermentos, tiempo y
                              temperatura, planificador, aprendizaje); Time/ tiene LocalDate e Instant. No importa Foundation
   Sources/RecipeCatalog/     las recetas y la guía, como JSON en Resources/. Depende de Domain
-  Sources/Application/       los datos de la app (BreadData, PlanDraft) y los puertos (Ports/: almacén, reloj, avisos, portapapeles)
+  Sources/Application/       los datos de la app (BreadData, PlanDraft, DemoSeed: los de la demo) y los puertos (Ports/: almacén, reloj, avisos, portapapeles)
   Sources/Presentation/      los textos de las pantallas, en español
   Sources/ViewModels/        el estado de cada pantalla (@Observable): AppModel, TodayModel, NewPlanModel…
   Sources/Adapters/          el fichero JSON y el reloj del sistema (SystemClock)
@@ -58,7 +58,7 @@ En el Mac de trabajo **no hay Xcode** y no se instala: nada de `xcodebuild`, `xc
 
 Los tests de interfaz arrancan la app con argumentos (`App/Shared/LaunchArgument.swift`, compartido con `UITests`):
 
-- `-demo`: el reloj parado el vie 2 oct 2026 a las 22:55 (+2 h) y datos de ejemplo en una carpeta temporal (`App/Demo/DemoData.swift`): masas madre de trigo (15 g, 23 sep) y de centeno (10 g, 29 sep), el pan de trigo para el sáb 3 a las 16:00 en curso, hecho con el planificador y con `refresh-1` marcado, y una horneada en el historial con la nota «Se aplanó al sacarla». Sin avisos del iPhone.
+- `-demo`: el reloj parado el vie 2 oct 2026 a las 22:55 (+2 h) y datos de ejemplo en una carpeta temporal (`Application/DemoSeed.swift`, con su test en Linux; la app los pide en `App/Demo/DemoData.swift`): masas madre de trigo (15 g, 23 sep) y de centeno (10 g, 29 sep), el pan de trigo para el sáb 3 a las 16:00 en curso, hecho con el planificador y con `refresh-1` marcado, y una horneada en el historial con la nota «Se aplanó al sacarla». Sin avisos del iPhone.
 - `-demo -sin-datos`: el primer arranque, sin nada guardado.
 - `-demo -datos-ilegibles`: el fichero de datos estropeado (la pantalla de error).
 
