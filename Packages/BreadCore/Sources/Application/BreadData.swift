@@ -106,9 +106,8 @@ public struct BreadData: Codable, Sendable, Equatable {
         return true
     }
 
-    /// La masa madre del plan de la horneada activa es la primera del tipo de fermento pedido.
+    /// La masa madre del plan de la horneada activa es el tarro de su petición.
     private func isUsedByActiveBake(_ id: String) -> Bool {
-        guard let request = activeBake?.request, request.ferment.isStarter else { return false }
-        return request.starters.first { $0.kind == request.ferment }?.id == id
+        activeBake?.request.jar?.id == id
     }
 }
