@@ -13,6 +13,8 @@ public enum BakeEngine {
     /// «Todavía no»: va por el 70 % y le falta un 30 % de lo que dura de verdad.
     static let notYetProgress = 0.7
     static let notYetRemaining = 0.3
+    /// «Todavía no» en un refresco con otro detrás, si se sigue ya: el siguiente va así de lento.
+    static let weakStarterSlowdown = 1.3
     /// «Se ha pasado»: estaba lista al 85 % de lo transcurrido.
     static let overdoneShare = 0.85
     /// «Se ha pasado»: el siguiente paso con agua apunta a esto menos.
@@ -38,7 +40,11 @@ public enum BakeEngine {
     ///   rehace el plan con la velocidad observada.
     /// - «Todavía no»: la espera sigue abierta; se estima que va por el 70 %, se rehace el plan con
     ///   esa velocidad y el 30 % que falta, y el control vuelve al final. Si no llega a la hora, se
-    ///   prueba con levadura de apoyo y, si tampoco, se acepta la hora nueva.
+    ///   prueba con levadura de apoyo y, si tampoco, se acepta la hora nueva. En un refresco con
+    ///   otro refresco detrás se prueba también a seguir ya (el control queda hecho y el siguiente
+    ///   refresco va un 30 % más lento, porque la masa madre está floja) y gana el mejor plan: uno
+    ///   que llega a uno que no; entre dos que llegan, el de menor `Planner.score`; entre dos que no,
+    ///   el que menos se retrasa. En empate, esperar.
     /// - «Se ha pasado»: el control queda hecho; estaba lista al 85 % de lo transcurrido, y el
     ///   siguiente paso con agua apunta a una masa 2 °C más fría.
     ///
@@ -71,15 +77,33 @@ public enum BakeEngine {
         switch answer {
         case .ready:
             guard abs(Double(elapsed - predicted)) / Double(predicted) > readyTolerance else { return (answered, []) }
-            let resume = resumePoint(answered, through: lastDoneIndex(answered), at: at, remainingFraction: 0,
+            let resume = resumePoint(answered, through: lastDoneIndex(answered), at: at, remainingFraction: 1,
                                      factorOverride: learning(Double(elapsed)))
             return replan(answered, resume: resume, request: request, boost: [boost])
         case .notYet:
-            let resume = resumePoint(answered, through: Swift.max(lastDoneIndex(answered), controlIndex - 1), at: at,
-                                     remainingFraction: notYetRemaining, factorOverride: learning(Double(elapsed) / notYetProgress))
-            return replan(answered, resume: resume, request: request, boost: [false, true])
+            // a) Esperar lo que falta.
+            let waiting = resumePoint(answered, through: Swift.max(lastDoneIndex(answered), controlIndex - 1), at: at,
+                                      remainingFraction: notYetRemaining, factorOverride: learning(Double(elapsed) / notYetProgress))
+            var best = search(answered, resume: waiting, request: request, boost: [false, true]).map { (answered, waiting, $0) }
+            // b) Seguir ya con el refresco siguiente, más lento.
+            if case .refresh = controlled.action,
+               let next = bake.plan.steps[(controlIndex + 1)...].first(where: { step in
+                   if case .refresh = step.action { bake.done[step.id] == nil } else { false }
+               }) {
+                var going = answered
+                going.done[stepID] = at
+                var overrides = bake.factorOverride
+                overrides[process] = (next.factor ?? currentFactor(process, bake: bake, request: request)) * weakStarterSlowdown
+                let resume = resumePoint(going, through: lastDoneIndex(going), at: at, remainingFraction: 1, factorOverride: overrides)
+                if let outcome = search(going, resume: resume, request: request, boost: [false, true]),
+                   best.map({ outcome.isBetter(than: $0.2, request: request) }) ?? true {
+                    best = (going, resume, outcome)
+                }
+            }
+            guard let (chosen, resume, outcome) = best else { return (answered, []) }
+            return apply(outcome.plan, to: chosen, resume: resume)
         case .overdone:
-            var resume = resumePoint(answered, through: lastDoneIndex(answered), at: at, remainingFraction: 0,
+            var resume = resumePoint(answered, through: lastDoneIndex(answered), at: at, remainingFraction: 1,
                                      factorOverride: learning(Double(elapsed) * overdoneShare))
             resume.nextWaterTargetOffset = overdoneWaterOffset
             return replan(answered, resume: resume, request: request, boost: [boost])
@@ -88,20 +112,47 @@ public enum BakeEngine {
 
     // MARK: - Rehacer
 
-    /// Prueba el planificador con cada valor de `allowYeastBoost` hasta que uno encaja; si ninguno,
-    /// se queda con el más cercano del último. Sin ningún plan posible, el plan no cambia.
+    /// Un plan rehecho: si encaja y, si no, cuánto se retrasa.
+    private struct Outcome {
+        let plan: Plan
+        let fits: Bool
+        let lateMinutes: Int
+
+        /// Uno que encaja gana a uno que no; entre dos que encajan, el de menor puntuación; entre dos
+        /// que no, el que menos se retrasa.
+        func isBetter(than other: Outcome, request: PlanRequest) -> Bool {
+            if fits != other.fits { return fits }
+            if fits { return Planner.score(plan, request: request) < Planner.score(other.plan, request: request) - Planner.tolerance }
+            return lateMinutes < other.lateMinutes
+        }
+    }
+
+    /// Rehace lo que queda y lo aplica; sin ningún plan posible, el plan no cambia.
     private static func replan(_ bake: Bake, resume: ResumePoint, request: PlanRequest, boost: [Bool]) -> (Bake, [PlanChange]) {
-        var chosen: Plan?
-        attempts: for allow in boost {
+        guard let outcome = search(bake, resume: resume, request: request, boost: boost) else { return (bake, []) }
+        return apply(outcome.plan, to: bake, resume: resume)
+    }
+
+    /// Prueba el planificador con cada valor de `allowYeastBoost` hasta que uno encaja; si ninguno,
+    /// se queda con el más cercano del último (`nil` si no hay ninguno).
+    private static func search(_ bake: Bake, resume: ResumePoint, request: PlanRequest, boost: [Bool]) -> Outcome? {
+        var outcome: Outcome?
+        for allow in boost {
             switch Planner.plan(request, resume: resume, pinned: bake.plan.options, allowYeastBoost: allow) {
             case .plan(let plan):
-                chosen = plan
-                break attempts
-            case .noFit(let closest, _):
-                chosen = closest
+                return Outcome(plan: plan, fits: true, lateMinutes: 0)
+            case .noFit(let closest, let conflicts):
+                let late = conflicts.lazy.compactMap { conflict -> Int? in
+                    if case .lateBy(let minutes) = conflict { minutes } else { nil }
+                }.first ?? 0
+                outcome = closest.map { Outcome(plan: $0, fits: false, lateMinutes: late) }
             }
         }
-        guard let plan = chosen else { return (bake, []) }
+        return outcome
+    }
+
+    /// La horneada con el plan nuevo, lo aprendido y lo que ha cambiado.
+    private static func apply(_ plan: Plan, to bake: Bake, resume: ResumePoint) -> (Bake, [PlanChange]) {
         var replanned = bake
         replanned.plan = plan
         replanned.factorOverride = resume.factorOverride
@@ -110,6 +161,10 @@ public enum BakeEngine {
 
     /// Los pasos hechos del plan (hasta `last`, con su hora real si se marcaron lejos de la prevista)
     /// y lo que queda desde `at`.
+    ///
+    /// Con el control hecho no queda espera abierta y `remainingFraction` tiene que ser 1: el
+    /// constructor se la aplica a la primera fermentación que empieza en `at` (un refresco nuevo),
+    /// que con 0 no duraría nada.
     private static func resumePoint(
         _ bake: Bake, through last: Int, at: Instant, remainingFraction: Double, factorOverride: [FermentationProcess: Double]
     ) -> ResumePoint {
