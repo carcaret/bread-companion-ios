@@ -249,7 +249,7 @@ private struct Search {
     /// días o menos no lo lleva y el constructor no mira esa opción.)
     func wakeUpStepID() -> String? {
         guard request.ferment == .wheatStarter || request.ferment == .ryeStarter,
-              let jar = request.starters.first(where: { $0.kind == request.ferment }) else { return nil }
+              let jar = request.jar else { return nil }
         let latestStart: Instant
         if let fixedStart {
             latestStart = fixedStart

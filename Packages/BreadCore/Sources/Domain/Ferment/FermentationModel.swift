@@ -19,6 +19,13 @@ public struct FermentationModel: Sendable {
     /// Se integra en pasos de 15 min con la temperatura del inicio de cada paso. En la nevera
     /// (≤ 6 °C) las 2 primeras horas cuentan a la media entre la temperatura de entrada (la del
     /// paso anterior; 21 °C si se empieza dentro) y 4 °C.
+    /// Los minutos del principio en los que un fermento que sale de la nevera tras `days` días no
+    /// avanza: `60 + 12 × días`, como mucho 240, redondeados hacia arriba a 15.
+    static func coldStartMinutes(days: Int) -> Int {
+        let cold = min(240, 60 + 12 * days)
+        return (cold + stepMinutes - 1) / stepMinutes * stepMinutes
+    }
+
     public static func duration(
         _ process: FermentationProcess,
         inoculum: Double,
@@ -35,11 +42,7 @@ public struct FermentationModel: Sendable {
         let hours = ReferenceCurves.hoursAt21(process, inoculum: inoculum) * factor * firmness
         guard hours > 0 else { return nil }
 
-        var elapsed = 0
-        if let days = coldStartDays {
-            let cold = min(240, 60 + 12 * days)
-            elapsed = (cold + stepMinutes - 1) / stepMinutes * stepMinutes
-        }
+        var elapsed = coldStartDays.map(coldStartMinutes(days:)) ?? 0
 
         var progress = 0.0
         var previous: Double?

@@ -26,11 +26,14 @@ public enum BakeEngine {
 
     /// Apunta el paso. Marcado más de 10 min tarde, rehace lo que queda desde ahora.
     public static func markDone(_ bake: Bake, stepID: String, at: Instant, request: PlanRequest) -> (Bake, [PlanChange]) {
-        guard bake.done[stepID] == nil, let step = bake.plan.steps.first(where: { $0.id == stepID }) else { return (bake, []) }
+        guard bake.done[stepID] == nil, let step = bake.plan.steps.first(where: { $0.id == stepID }), step.kind != .control
+        else { return (bake, []) }
         var marked = bake
         marked.done[stepID] = at
         guard at.adding(minutes: -step.attendedMinutes) - step.start > lateMinutes else { return (marked, []) }
-        let resume = resumePoint(marked, through: lastDoneIndex(marked), at: at, remainingFraction: 1,
+        // Lo que estaba fermentando sigue: no vuelve a empezar desde `at`.
+        let done = doneSteps(marked, through: lastDoneIndex(marked))
+        let resume = ResumePoint(done: done, at: at, remainingFraction: remainingFraction(of: done, at: at),
                                  factorOverride: marked.factorOverride)
         return replan(marked, resume: resume, request: request, boost: [bake.plan.options.yeastBoost])
     }
@@ -113,17 +116,21 @@ public enum BakeEngine {
     // MARK: - Rehacer
 
     /// Un plan rehecho: si encaja y, si no, cuánto se retrasa.
-    private struct Outcome {
+    struct Outcome {
         let plan: Plan
         let fits: Bool
-        let lateMinutes: Int
+        /// Minutos de retraso si el planificador lo dice (`.lateBy`); `nil` si no hay dato.
+        let lateMinutes: Int?
 
         /// Uno que encaja gana a uno que no; entre dos que encajan, el de menor puntuación; entre dos
         /// que no, el que menos se retrasa.
         func isBetter(than other: Outcome, request: PlanRequest) -> Bool {
             if fits != other.fits { return fits }
             if fits { return Planner.score(plan, request: request) < Planner.score(other.plan, request: request) - Planner.tolerance }
-            return lateMinutes < other.lateMinutes
+            // Sin `.lateBy` no hay dato de retraso: no gana a uno que lo tiene.
+            guard let lateMinutes else { return false }
+            guard let otherLate = other.lateMinutes else { return true }
+            return lateMinutes < otherLate
         }
     }
 
@@ -134,18 +141,24 @@ public enum BakeEngine {
     }
 
     /// Prueba el planificador con cada valor de `allowYeastBoost` hasta que uno encaja; si ninguno,
-    /// se queda con el más cercano del último (`nil` si no hay ninguno).
+    /// se queda con el más cercano del último intento que lo tenga (`nil` si ninguno).
     private static func search(_ bake: Bake, resume: ResumePoint, request: PlanRequest, boost: [Bool]) -> Outcome? {
+        ladder(boost: boost) { Planner.plan(request, resume: resume, pinned: bake.plan.options, allowYeastBoost: $0) }
+    }
+
+    /// La escalera de `search` con cada intento dado por `attempt`.
+    static func ladder(boost: [Bool], attempt: (Bool) -> PlanResult) -> Outcome? {
         var outcome: Outcome?
         for allow in boost {
-            switch Planner.plan(request, resume: resume, pinned: bake.plan.options, allowYeastBoost: allow) {
+            switch attempt(allow) {
             case .plan(let plan):
-                return Outcome(plan: plan, fits: true, lateMinutes: 0)
+                return Outcome(plan: plan, fits: true, lateMinutes: nil)
             case .noFit(let closest, let conflicts):
                 let late = conflicts.lazy.compactMap { conflict -> Int? in
                     if case .lateBy(let minutes) = conflict { minutes } else { nil }
-                }.first ?? 0
-                outcome = closest.map { Outcome(plan: $0, fits: false, lateMinutes: late) }
+                }.first
+                // Un intento sin ningún plan no borra el más cercano de uno anterior.
+                if let closest { outcome = Outcome(plan: closest, fits: false, lateMinutes: late) }
             }
         }
         return outcome
@@ -168,8 +181,33 @@ public enum BakeEngine {
     private static func resumePoint(
         _ bake: Bake, through last: Int, at: Instant, remainingFraction: Double, factorOverride: [FermentationProcess: Double]
     ) -> ResumePoint {
-        let done = bake.plan.steps.prefix(last + 1).map { actual($0, markedAt: bake.done[$0.id]) }
-        return ResumePoint(done: done, at: at, remainingFraction: remainingFraction, factorOverride: factorOverride)
+        ResumePoint(done: doneSteps(bake, through: last), at: at, remainingFraction: remainingFraction, factorOverride: factorOverride)
+    }
+
+    /// Los pasos del plan hasta `last`, con su hora real si se marcaron lejos de la prevista.
+    private static func doneSteps(_ bake: Bake, through last: Int) -> [PlannedStep] {
+        bake.plan.steps.prefix(last + 1).map { actual($0, markedAt: bake.done[$0.id]) }
+    }
+
+    /// Lo que falta de la espera de fermentación que sigue en marcha entre los pasos hechos (el
+    /// bloque mientras quedan pliegues, un refresco sin su control): 1 − lo transcurrido desde su
+    /// inicio / `idealMinutes`, como mínimo 0. Sin ninguna en marcha, 1.
+    ///
+    /// Sigue en marcha la última espera hecha si detrás solo hay pliegues u hornos (que no la cierran).
+    static func remainingFraction(of done: [PlannedStep], at: Instant) -> Double {
+        guard let index = done.lastIndex(where: { step in
+            switch step.action {
+            case .refresh, .preferment: true
+            default: step.kind == .wait
+            }
+        }) else { return 1 }
+        let stillRunning = done[(index + 1)...].allSatisfy { step in
+            if case .fold = step.action { return true }
+            return step.kind == .oven
+        }
+        let wait = done[index]
+        guard stillRunning, wait.process != nil, let ideal = wait.idealMinutes, ideal > 0 else { return 1 }
+        return Swift.max(0, 1 - Double(at - wait.start) / Double(ideal))
     }
 
     /// El índice del último paso marcado (−1 si ninguno).
@@ -189,14 +227,9 @@ public enum BakeEngine {
     }
 
     /// El factor que usa el plan para ese proceso: lo aprendido en esta horneada o, si no, el de la
-    /// masa madre (con masa madre) o el de la levadura.
+    /// petición (`PlanRequest.baseFactor`, el mismo que usa el constructor).
     private static func currentFactor(_ process: FermentationProcess, bake: Bake, request: PlanRequest) -> Double {
-        if let override = bake.factorOverride[process] { return override }
-        if let jar = request.starters.first(where: { $0.kind == request.ferment }),
-           request.ferment == .wheatStarter || request.ferment == .ryeStarter {
-            return jar.factor
-        }
-        return request.yeastFactor
+        bake.factorOverride[process] ?? request.baseFactor
     }
 
     // MARK: - Cambios

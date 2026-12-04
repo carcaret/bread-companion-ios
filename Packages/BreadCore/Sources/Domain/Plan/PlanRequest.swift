@@ -62,6 +62,18 @@ public struct StarterState: Codable, Sendable, Equatable {
     }
 }
 
+extension PlanRequest {
+    /// El tarro de masa madre del fermento pedido (`nil` si el fermento no es masa madre o no hay).
+    var jar: StarterState? {
+        guard ferment == .wheatStarter || ferment == .ryeStarter else { return nil }
+        return starters.first { $0.kind == ferment }
+    }
+
+    /// El factor de velocidad aprendido que usa un plan sin sustitutos: el de la masa madre con
+    /// masa madre; si no, el de la levadura.
+    var baseFactor: Double { jar?.factor ?? yeastFactor }
+}
+
 /// De qué punto se cuenta el plan: cuándo tiene que estar listo o cuándo se empieza.
 public enum Anchor: Sendable {
     case readyBy(Instant)

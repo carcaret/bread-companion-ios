@@ -345,8 +345,9 @@ struct Timeline {
 
     /// En el primer paso no hecho de una reanudación, el reloj salta a `at`. Si lo abierto es una
     /// espera de fermentación ya hecha, lo que queda de ella dura el modelo desde `at` ×
-    /// `remainingFraction`. Devuelve la fracción para el propio paso si es una espera de
-    /// fermentación (1 en cualquier otro caso).
+    /// `remainingFraction` (sin arranque en frío); si la espera empezó hace menos que su arranque en
+    /// frío (un refresco recién sacado de la nevera), lo que queda de él va antes. Devuelve la
+    /// fracción para el propio paso si es una espera de fermentación (1 en cualquier otro caso).
     private mutating func enterResume(startsFermentation: Bool) throws -> Double {
         guard let resume, !resumed else { return 1 }
         resumed = true
@@ -359,9 +360,15 @@ struct Timeline {
         guard var wait = open else { return 1 }
         wait.end = resume.at
         if let fermentation = wait.fermentation {
-            let remaining = try fermentation.minutes(start: resume.at, mixedAt: wait.mixedAt, home: home,
+            // Lo que quede del arranque en frío va primero; lo que avanza empieza al acabar.
+            var coldLeft = 0
+            if let days = fermentation.coldStartDays, fermentation.fixedMinutes == nil {
+                coldLeft = Swift.max(0, FermentationModel.coldStartMinutes(days: days) - (resume.at - wait.mixedAt))
+            }
+            let progressStart = resume.at.adding(minutes: coldLeft)
+            let remaining = try fermentation.minutes(start: progressStart, mixedAt: wait.mixedAt, home: home,
                                                      fraction: resume.remainingFraction, coldStart: false)
-            wait.end = resume.at.adding(minutes: remaining)
+            wait.end = progressStart.adding(minutes: remaining)
         }
         open = wait
         return 1

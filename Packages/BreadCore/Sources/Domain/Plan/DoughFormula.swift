@@ -39,7 +39,7 @@ struct DoughFormula {
         var freshYeast = 0.0
         switch request.ferment {
         case .wheatStarter, .ryeStarter:
-            guard let jar = request.starters.first(where: { $0.kind == request.ferment }),
+            guard let jar = request.jar,
                   let inoculum = options.lastRefreshInoculum, inoculum.isFinite, inoculum > 0
             else { throw PlanFailure.invalidOptions }
             let days = jar.lastRefreshed.days(until: start.localDate)

@@ -308,9 +308,7 @@ private final class Builder {
 
     /// El aprendido de la masa madre o de la levadura, salvo que la reanudación lo sustituya.
     private func factor(_ process: FermentationProcess) -> Double {
-        if let override = resume?.factorOverride[process] { return override }
-        if case .starter(let jar, _) = formula.preparation { return jar.factor }
-        return request.yeastFactor
+        resume?.factorOverride[process] ?? request.baseFactor
     }
 
     /// Lo que se suma al objetivo de temperatura del paso `id` al calcular su agua.
