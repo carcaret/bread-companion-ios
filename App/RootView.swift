@@ -2,9 +2,10 @@ import Presentation
 import SwiftUI
 import ViewModels
 
-/// La raíz: las pestañas de la maqueta, cada una con su pila de navegación. Hasta que se leen los
-/// datos, solo un indicador de carga (las pestañas saldrían con los datos iniciales); si no se
-/// pueden leer, en lugar de las pestañas lo dice (y no deja tocar nada).
+/// La raíz: las pestañas de la maqueta, cada una con su pila de navegación, y el aviso de que un
+/// cambio no se pudo guardar. Hasta que se leen los datos, solo un indicador de carga (las pestañas
+/// saldrían con los datos iniciales); si no se pueden leer, en lugar de las pestañas lo dice (y no
+/// deja tocar nada).
 struct RootView: View {
     let root: CompositionRoot
 
@@ -26,11 +27,24 @@ struct RootView: View {
 
     private var tabs: some View {
         TabView {
-            Tab(TabText.today, systemImage: "oven") { stack(TabText.today) }
+            Tab(TabText.today, systemImage: "oven") {
+                NavigationStack {
+                    TodayScreen(model: root.today, guide: root.guide)
+                        .navigationTitle(TabText.today)
+                }
+            }
             Tab(TabText.starters, systemImage: "flask") { stack(TabText.starters) }
             Tab(TabText.history, systemImage: "book.closed") { stack(TabText.history) }
             Tab(TabText.guide, systemImage: "book") { stack(TabText.guide) }
             Tab(TabText.settings, systemImage: "gearshape") { stack(TabText.settings) }
+        }
+        // Si un cambio no se pudo guardar, cualquier pantalla lo dice.
+        .alert(DataErrorText.saveTitle,
+               isPresented: Binding(presentedWhile: { root.model.saveError != nil }, onDismiss: { root.model.dismissSaveError() }),
+               presenting: root.model.saveError) { _ in
+            Button(DataErrorText.ok) { root.model.dismissSaveError() }
+        } message: { error in
+            Text(error)
         }
     }
 

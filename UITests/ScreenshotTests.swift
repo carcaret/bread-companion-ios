@@ -1,7 +1,8 @@
 import XCTest
 
 /// Recorre las pantallas principales y guarda una captura de cada una en el resultado de los
-/// tests; el CI las publica como artefacto "capturas" (ver CLAUDE.md).
+/// tests; el CI las publica como artefacto "capturas" (ver CLAUDE.md). Las de «Hoy» por dentro (la
+/// hoja de un control, la de los cambios, sin pan) las guarda `TodayTests` al pasar por ellas.
 final class ScreenshotTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false

@@ -10,3 +10,14 @@ extension XCUIElement {
         exists || waitForExistence(timeout: timeout)
     }
 }
+
+extension XCUIElement {
+    /// Espera a que el valor de accesibilidad empiece por `prefix` (el de un paso de «Hoy»: «Ahora,
+    /// plegado»).
+    @MainActor
+    func hasValue(prefix: String, timeout: TimeInterval) -> Bool {
+        if (value as? String)?.hasPrefix(prefix) == true { return true }
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value BEGINSWITH %@", prefix), object: self)
+        return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+    }
+}

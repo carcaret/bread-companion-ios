@@ -46,6 +46,26 @@ struct DemoSeedTests {
         #expect(current == ["control-refresh-1"])
     }
 
+    // Los tests de interfaz de «Hoy» (UITests/TodayTests.swift) cuentan con esto.
+    @Test("en la demo, «Todavía no» en el control de ahora cambia el plan")
+    func notYetChangesThePlan() throws {
+        let bake = try #require(try data().activeBake)
+        let (_, changes) = BakeEngine.answer(bake, stepID: "control-refresh-1", .notYet, at: try now())
+        #expect(!changes.isEmpty)
+    }
+
+    @Test("en la demo, tras «Sí» en el control, el paso de ahora es con manos y marcarlo no cambia el plan")
+    func readyLeavesAHandsStep() throws {
+        let bake = try #require(try data().activeBake)
+        let now = try now()
+        let (answered, readyChanges) = BakeEngine.answer(bake, stepID: "control-refresh-1", .ready, at: now)
+        #expect(readyChanges.isEmpty)
+        let current = try #require(StepState.current(in: answered, now: now))
+        #expect(current.kind == .hands)
+        let (_, doneChanges) = BakeEngine.markDone(answered, stepID: current.id, at: now)
+        #expect(doneChanges.isEmpty)
+    }
+
     @Test("en el historial, una horneada con la nota «Se aplanó al sacarla»")
     func historyWithNote() throws {
         let history = try data().history

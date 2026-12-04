@@ -17,4 +17,14 @@ extension XCUIApplication {
         tabBars.buttons[title].tap()
         XCTAssertTrue(navigationBars[title].appears(timeout: timeout), "No se abrió \(title)")
     }
+
+    /// Desplaza la pantalla hacia arriba hasta que se pueda tocar el elemento (como mucho, `swipes` veces).
+    @MainActor
+    func scrollTo(_ element: XCUIElement, swipes: Int = 8) {
+        var count = 0
+        while !element.isHittable, count < swipes {
+            swipeUp()
+            count += 1
+        }
+    }
 }
