@@ -25,6 +25,10 @@ public final class AppModel {
     private let clock: any Clock
     /// Los avisos del iPhone; sin ellos (la demo, los tests), no se programan.
     private let reminders: (any Reminders)?
+    /// El último guardado (con su reprogramación de avisos) encargado. Cada uno espera al anterior:
+    /// así hay un solo escritor, en orden, y en el fichero y en los avisos queda el último cambio
+    /// aunque lleguen muchos seguidos (los Stepper de Ajustes lanzan uno por toque).
+    private var lastWrite: Task<Void, Never>?
 
     public init(store: any BreadDataStore, clock: any Clock, reminders: (any Reminders)?, recipes: [Recipe], guide: [GuideEntry]) {
         self.store = store
@@ -46,7 +50,8 @@ public final class AppModel {
             loadError = String(describing: error)
             return
         }
-        await reschedule()
+        let loaded = data
+        await serialized { [self] in await reschedule(for: loaded) }
     }
 
     /// Un cambio de cualquier pantalla: se ve al momento, se guarda y se reprograman los avisos. Si
@@ -56,13 +61,15 @@ public final class AppModel {
         var newData = data
         change(&newData)
         data = newData
-        do {
-            try await store.save(newData)
-            saveError = nil
-        } catch {
-            saveError = String(describing: error)
+        await serialized { [self] in
+            do {
+                try await store.save(newData)
+                saveError = nil
+            } catch {
+                saveError = String(describing: error)
+            }
+            await reschedule(for: newData)
         }
-        await reschedule()
     }
 
     /// Cierra el aviso de que el último cambio no se pudo guardar.
@@ -70,8 +77,20 @@ public final class AppModel {
         saveError = nil
     }
 
-    /// Sustituye los avisos por los de la horneada en curso desde ahora; sin horneada, los quita.
-    private func reschedule() async {
+    /// Hace `work` cuando termine lo encargado antes, y espera a que acabe.
+    private func serialized(_ work: @escaping @MainActor @Sendable () async -> Void) async {
+        let previous = lastWrite
+        let task = Task { @MainActor in
+            await previous?.value
+            await work()
+        }
+        lastWrite = task
+        await task.value
+    }
+
+    /// Sustituye los avisos por los de la horneada en curso de esos datos desde ahora; sin
+    /// horneada, los quita.
+    private func reschedule(for data: BreadData) async {
         guard let reminders else { return }
         let planned = data.activeBake.map { ReminderPlanner.reminders(for: $0, now: clock.now()) } ?? []
         await reminders.replace(with: planned)

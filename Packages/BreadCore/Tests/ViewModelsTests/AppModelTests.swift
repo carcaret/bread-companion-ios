@@ -118,6 +118,37 @@ struct AppModelTests {
         #expect(await store.storage.data == BreadDataStoreContract.sample)
     }
 
+    // MARK: - Orden de los guardados
+
+    @Test("dos cambios seguidos se guardan uno detrás de otro y en orden: en el fichero queda el último")
+    func savesInOrder() async throws {
+        let store = SlowFirstSaveStore()
+        let app = AppModel(store: store, clock: FixedClock(now: try now()), reminders: nil, recipes: try RecipeCatalog.all(), guide: [])
+        await app.start()
+        // Como los Stepper de Ajustes: un Task por toque.
+        let first = Task { await app.update { $0.yeastFactor = 1.4 } }
+        let second = Task { await app.update { $0.yeastFactor = 1.5 } }
+        await first.value
+        await second.value
+        #expect(await store.saved.map(\.yeastFactor) == [1.4, 1.5])
+        #expect(app.data.yeastFactor == 1.5)
+    }
+
+    @Test("los avisos se reprograman uno detrás de otro, nunca dos a la vez, y quedan los del último cambio")
+    func reschedulesInOrder() async throws {
+        let reminders = SlowReminders()
+        let app = AppModel(store: InMemoryBreadDataStore(storage: .init(BreadDataStoreContract.sample)), clock: FixedClock(now: try now()),
+                           reminders: reminders, recipes: try RecipeCatalog.all(), guide: [])
+        await app.start()
+        let first = Task { await app.update { $0.yeastFactor = 1.4 } }
+        let second = Task { await app.update { $0.finishActiveBake(note: nil) } }
+        await first.value
+        await second.value
+        #expect(reminders.mostAtOnce == 1)
+        #expect(reminders.replacements.count == 3)
+        #expect(reminders.replacements.last == [])
+    }
+
     // MARK: - Avisos
 
     @Test("al arrancar con una horneada en curso, programa sus avisos")
@@ -164,5 +195,36 @@ struct AppModelTests {
 
         await app.update { $0.finishActiveBake(note: nil) }
         #expect(reminders.replacements.last == [])
+    }
+}
+
+/// Un almacén cuyo primer guardado tarda y los demás no; apunta lo guardado en el orden en que
+/// termina. Sin nada guardado al arrancar.
+private actor SlowFirstSaveStore: BreadDataStore {
+    private(set) var saved: [BreadData] = []
+    private var calls = 0
+
+    func load() async throws -> BreadData? { nil }
+
+    func save(_ data: BreadData) async throws {
+        calls += 1
+        if calls == 1 { try await Task.sleep(for: .milliseconds(300)) }
+        saved.append(data)
+    }
+}
+
+/// Avisos que tardan en sustituirse: apunta cuántas sustituciones llegaron a ir a la vez.
+@MainActor
+private final class SlowReminders: Reminders {
+    private(set) var replacements: [[Reminder]] = []
+    private(set) var mostAtOnce = 0
+    private var running = 0
+
+    func replace(with reminders: [Reminder]) async {
+        running += 1
+        mostAtOnce = max(mostAtOnce, running)
+        try? await Task.sleep(for: .milliseconds(100))
+        running -= 1
+        replacements.append(reminders)
     }
 }
