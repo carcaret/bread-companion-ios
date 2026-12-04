@@ -1,7 +1,7 @@
-/// Un momento concreto y la diferencia con UTC que tenía el iPhone entonces: cuándo se tomó una
-/// medida de Salud. La hora local importa (las medidas de la mañana no son las de la tarde), y en
-/// España cambia con el horario de verano.
-public struct Instant: Hashable, Comparable, Sendable {
+/// Un momento concreto y la diferencia con UTC que tenía el iPhone entonces. La hora local importa
+/// (la masa no fermenta igual de noche que de día) y en España cambia con el horario de verano,
+/// así que cada `Instant` lleva la diferencia con UTC con la que se creó.
+public struct Instant: Hashable, Comparable, Sendable, Codable {
     /// Segundos desde el 1970-01-01 00:00:00 UTC.
     public let secondsSinceEpoch: Int
     /// Lo que la hora local va por delante de UTC, en segundos (+3600 en invierno en España).
@@ -54,36 +54,5 @@ public struct Instant: Hashable, Comparable, Sendable {
     private static func floorDivision(_ value: Int, _ divisor: Int) -> Int {
         let quotient = value / divisor
         return value % divisor < 0 ? quotient - 1 : quotient
-    }
-}
-
-/// Cuándo es una medida: un momento, o un día entero cuando quien la escribió no dio la hora
-/// (MacroFactor guarda el peso de 0:00 a 23:59).
-public enum MeasurementTime: Hashable, Comparable, Sendable {
-    case instant(Instant)
-    case day(LocalDate)
-
-    /// Un intervalo de Salud: un solo momento si empieza y acaba a la vez; si no, el día en que
-    /// empieza.
-    public init(start: Instant, end: Instant) {
-        self = start == end ? .instant(start) : .day(start.localDate)
-    }
-
-    /// El día local.
-    public var localDate: LocalDate {
-        switch self {
-        case .instant(let instant): instant.localDate
-        case .day(let day): day
-        }
-    }
-
-    /// Por días; dentro de un día, el día entero antes que sus momentos.
-    public static func < (lhs: MeasurementTime, rhs: MeasurementTime) -> Bool {
-        switch (lhs, rhs) {
-        case (.instant(let a), .instant(let b)): a < b
-        case (.day(let a), .day(let b)): a < b
-        case (.day(let a), .instant(let b)): a <= b.localDate
-        case (.instant(let a), .day(let b)): a.localDate < b
-        }
     }
 }

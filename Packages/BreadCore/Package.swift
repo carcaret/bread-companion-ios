@@ -14,7 +14,7 @@ let package = Package(
     targets: [
         .target(name: "Domain"),
         .target(name: "RecipeCatalog", dependencies: ["Domain"], resources: [.process("Resources")]),
-        .testTarget(name: "DomainTests", dependencies: ["Domain"]),
+        .testTarget(name: "DomainTests", dependencies: ["Domain", "RecipeCatalog"]),
         .testTarget(name: "RecipeCatalogTests", dependencies: ["RecipeCatalog", "Domain"]),
     ]
 )

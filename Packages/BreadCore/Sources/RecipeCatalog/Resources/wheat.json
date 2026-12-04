@@ -1,0 +1,35 @@
+{
+  "id": "wheat",
+  "name": "Pan de trigo",
+  "hydration": 0.65,
+  "saltRatio": 0.02,
+  "extras": [],
+  "scald": null,
+  "ferments": [
+    { "kind": "wheatStarter", "hydration": 1, "allowed": [0.1, 0.3], "preferred": [0.15, 0.2] },
+    { "kind": "yeastPreferment", "hydration": 0.6, "allowed": [0.642, 0.642], "preferred": [0.642, 0.642] },
+    { "kind": "freshYeast", "hydration": 0, "allowed": [0.004, 0.02], "preferred": [0.004, 0.01] }
+  ],
+  "steps": [
+    { "step": "mix", "minutes": 20 },
+    { "step": "rest", "minutes": 25 },
+    { "step": "bulk", "folds": 4, "foldEvery": 30 },
+    { "step": "shape", "minutes": 30 },
+    { "step": "proof" },
+    { "step": "bake", "minutes": 45, "ovenCelsius": [250, 230] },
+    { "step": "cool", "minutes": 50 }
+  ],
+  "pieceWeight": 960,
+  "vessel": { "type": "pot" },
+  "rules": {
+    "doughCelsius": [24, 26],
+    "refreshCelsius": [25, 28],
+    "maxWaterCelsius": 35,
+    "fridgeProofAbove": 23,
+    "fridgeProofHours": [8, 14]
+  },
+  "controls": [
+    { "after": "refresh", "signals": ["Crece 2× o más", "Techo abombado", "Burbujas en el cristal", "Huele a yogur"] },
+    { "after": "bulk", "signals": ["Crece un 50–75 %", "Bordes abombados", "Burbujas", "Tiembla al mover el recipiente"] }
+  ]
+}
