@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · App del pan</title>
+<style>
+  :root {
+    --acc: #9a5b2e; --acc-soft: #f4e7dc; --bg: #f2f2f7; --card: #fff; --txt: #1c1c1e;
+    --sub: #6e6e73; --sep: #e2e2e7; --ok: #2e8b57; --warn: #c77700; --bad: #c0392b; --ctl: #6a4fb3;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Helvetica, Arial, sans-serif;
+         background: #d9d4cf; color: var(--txt); display: flex; gap: 32px; justify-content: center; align-items: flex-start; padding: 24px; }
+  .guide { width: 260px; font-size: 14px; line-height: 1.4; }
+  .guide h1 { font-size: 18px; margin: 0 0 8px; }
+  .guide p { color: #444; }
+  .guide button { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 8px 10px; border: 0; border-radius: 8px;
+                  background: #fff; cursor: pointer; font-size: 14px; }
+  .guide button:hover { background: var(--acc-soft); }
+  .phone { width: 390px; height: 844px; background: var(--bg); border-radius: 48px; border: 10px solid #111; position: relative;
+           overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,.3); flex-shrink: 0; }
+  .status { height: 44px; display: flex; justify-content: space-between; align-items: center; padding: 0 28px; font-weight: 600; font-size: 15px; }
+  .screen { position: absolute; top: 44px; bottom: 83px; left: 0; right: 0; overflow-y: auto; display: none; padding-bottom: 20px; }
+  .screen.on { display: block; }
+  .screen.full { bottom: 0; }
+  .tabbar { position: absolute; bottom: 0; left: 0; right: 0; height: 83px; background: rgba(249,249,249,.95); border-top: 1px solid var(--sep);
+            display: flex; justify-content: space-around; padding-top: 6px; }
+  .tab { font-size: 10px; color: #8e8e93; text-align: center; cursor: pointer; width: 70px; }
+  .tab .ic { font-size: 22px; display: block; }
+  .tab.on { color: var(--acc); }
+  .nav { padding: 6px 16px 4px; }
+  .nav .back { color: var(--acc); cursor: pointer; font-size: 16px; }
+  .nav h1 { font-size: 30px; margin: 4px 0 2px; }
+  .nav .sub { color: var(--sub); font-size: 14px; }
+  .card { background: var(--card); border-radius: 12px; margin: 10px 16px; overflow: hidden; }
+  .sec { font-size: 13px; color: var(--sub); text-transform: uppercase; margin: 18px 32px 4px; }
+  .row { padding: 11px 16px; border-bottom: 1px solid var(--sep); display: flex; gap: 10px; align-items: flex-start; cursor: default; }
+  .row:last-child { border-bottom: 0; }
+  .row.tap { cursor: pointer; }
+  .row .grow { flex: 1; }
+  .row .t { font-size: 16px; }
+  .row .s { font-size: 13px; color: var(--sub); margin-top: 2px; }
+  .chev { color: #c7c7cc; }
+  .btn { display: block; margin: 12px 16px; padding: 14px; text-align: center; border-radius: 12px; background: var(--acc); color: #fff;
+         font-weight: 600; font-size: 16px; cursor: pointer; border: 0; width: calc(100% - 32px); }
+  .btn.sec2 { background: var(--acc-soft); color: var(--acc); }
+  .btn.small { display: inline-block; width: auto; margin: 4px 4px 0 0; padding: 8px 12px; font-size: 14px; }
+  .pill { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--acc-soft); color: var(--acc); font-weight: 600; }
+  .pill.ok { background: #e3f3ea; color: var(--ok); } .pill.warn { background: #fdf0dc; color: var(--warn); } .pill.ctl { background: #ece7f8; color: var(--ctl); }
+  .pill.bad { background: #f9e1de; color: var(--bad); }
+  /* pasos */
+  .step { padding: 10px 16px; border-bottom: 1px solid var(--sep); cursor: pointer; }
+  .step:last-child { border-bottom: 0; }
+  .step .head { display: flex; gap: 10px; align-items: baseline; }
+  .step .hr { width: 46px; font-variant-numeric: tabular-nums; color: var(--sub); font-size: 14px; flex-shrink: 0; }
+  .step .mk { width: 18px; text-align: center; flex-shrink: 0; }
+  .step .ti { flex: 1; font-size: 15px; }
+  .step.done .ti { color: var(--sub); text-decoration: line-through; }
+  .step.now { background: #fffaf3; }
+  .step.now .ti { font-weight: 700; }
+  .step.ctl .ti { color: var(--ctl); }
+  .step.gap { background: repeating-linear-gradient(45deg, #f7f7f9, #f7f7f9 6px, #efeff3 6px, #efeff3 12px); color: var(--sub); cursor: default; font-size: 13px; }
+  .step .body { display: none; margin: 8px 0 4px 74px; font-size: 14px; }
+  .step.open .body { display: block; }
+  table.ing { border-collapse: collapse; width: 100%; font-size: 14px; }
+  table.ing td { padding: 3px 0; border-bottom: 1px dotted var(--sep); }
+  table.ing td:last-child { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  details { margin-top: 8px; color: #333; }
+  details summary { color: var(--acc); cursor: pointer; font-size: 14px; }
+  a.g { color: var(--acc); text-decoration: underline dotted; cursor: pointer; }
+  .banner { margin: 10px 16px; padding: 12px 14px; border-radius: 12px; background: #fff; border-left: 4px solid var(--ctl); font-size: 14px; }
+  .banner b { display: block; font-size: 15px; margin-bottom: 4px; }
+  .big { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  /* hojas modales */
+  .sheet-bg { position: absolute; inset: 0; background: rgba(0,0,0,.35); display: none; z-index: 10; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 88%; overflow-y: auto; background: var(--bg); border-radius: 14px 14px 0 0;
+           display: none; z-index: 11; padding-bottom: 30px; }
+  .sheet.on, .sheet-bg.on { display: block; }
+  .grab { width: 36px; height: 5px; background: #c7c7cc; border-radius: 3px; margin: 8px auto; }
+  .sheet h2 { margin: 4px 16px 4px; font-size: 20px; }
+  .sheet .lead { margin: 0 16px; color: var(--sub); font-size: 14px; }
+  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 16px; }
+  .opt { background: #fff; border-radius: 12px; padding: 12px; cursor: pointer; border: 2px solid transparent; }
+  .opt:hover { border-color: var(--acc); }
+  .opt b { display: block; } .opt span { font-size: 12px; color: var(--sub); }
+  .result { display: none; }
+  .result.on { display: block; }
+  .diff { font-size: 14px; }
+  .diff .old { color: var(--sub); text-decoration: line-through; margin-right: 6px; }
+  .diff .new { color: var(--ok); font-weight: 600; }
+  /* asistente */
+  .choice { background: #fff; border-radius: 12px; margin: 8px 16px; padding: 12px 14px; cursor: pointer; border: 2px solid transparent; }
+  .choice.sel { border-color: var(--acc); }
+  .choice b { font-size: 16px; } .choice div { font-size: 13px; color: var(--sub); margin-top: 3px; }
+  .seg { display: flex; background: #e3e3e8; border-radius: 9px; padding: 2px; margin: 8px 16px; }
+  .seg div { flex: 1; text-align: center; padding: 7px; font-size: 14px; border-radius: 7px; cursor: pointer; }
+  .seg div.on { background: #fff; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+  .stepper { display: flex; align-items: center; gap: 10px; }
+  .stepper span { background: #e3e3e8; border-radius: 8px; padding: 2px 12px; font-size: 18px; cursor: pointer; }
+  /* línea de tiempo */
+  .tl { position: relative; height: 34px; margin: 10px 0 4px; background: #f4f4f6; border-radius: 6px; }
+  .tl .night { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(45deg, #dcdce3, #dcdce3 4px, #ececf1 4px, #ececf1 8px); border-radius: 4px; }
+  .tl .wait { position: absolute; top: 13px; height: 8px; background: #e6cdb8; border-radius: 4px; }
+  .tl .fridge { position: absolute; top: 13px; height: 8px; background: #a9c8e8; border-radius: 4px; }
+  .tl .hand { position: absolute; top: 7px; width: 10px; height: 20px; margin-left: -5px; background: var(--acc); border-radius: 3px; }
+  .tl .oven { position: absolute; top: 7px; height: 20px; background: var(--bad); border-radius: 3px; opacity: .8; }
+  .tlax { display: flex; justify-content: space-between; font-size: 10px; color: var(--sub); }
+  .legend { font-size: 11px; color: var(--sub); margin: 6px 16px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 3px; }
+  .toast { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); background: rgba(30,30,30,.9); color: #fff; padding: 10px 16px;
+           border-radius: 20px; font-size: 14px; z-index: 20; display: none; white-space: nowrap; }
+  pre.copy { background: #fff; margin: 10px 16px; padding: 12px; border-radius: 12px; font-size: 11px; white-space: pre-wrap; }
+  .bar { height: 8px; border-radius: 4px; background: var(--acc); display: inline-block; vertical-align: middle; }
+  .muted { color: var(--sub); font-size: 13px; }
+  .p16 { padding: 0 16px; }
+</style>
+</head>
+<body>
+
+<div class="guide">
+  <h1>Maqueta de la app del pan</h1>
+  <p>Fea y aproximada. Todo se puede tocar: pestañas, pasos, botones. Recorridos sugeridos:</p>
+  <button onclick="go('hoy'); openStep('s2')">1 · Horneada en curso: el control de la noche</button>
+  <button onclick="go('n1')">2 · Crear un plan nuevo</button>
+  <button onclick="go('hoy'); copyPlan()">3 · Copiar el plan para Claude</button>
+  <button onclick="go('masas')">4 · Masas madre</button>
+  <button onclick="go('hist')">5 · Historial</button>
+  <button onclick="go('guia')">6 · Guía</button>
+  <button onclick="go('ajustes')">7 · Ajustes</button>
+  <p class="muted">Datos de ejemplo sacados de tus dos conversaciones. Los números del motor son de mentira salvo los 615 g.</p>
+</div>
+
+<div class="phone" id="phone">
+  <div class="status"><span id="clock">22:55</span><span>5G ▮▮▮</span></div>
+
+  <!-- ============ HOY ============ -->
+  <div class="screen on" id="hoy">
+    <div class="nav">
+      <div class="sub">Viernes 2 oct · 22:55</div>
+      <h1>Hoy</h1>
+    </div>
+    <div class="card" style="padding:14px 16px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div><b style="font-size:17px">Pan de trigo con masa madre</b><div class="muted">2 piezas de 960 g · olla · pan 1 listo sáb 13:45</div></div>
+        <span class="pill ok">en hora</span>
+      </div>
+      <div style="margin-top:10px;font-size:14px">Siguiente: <b>control del refresco 1</b> ahora</div>
+    </div>
+
+    <div class="sec">Plan</div>
+    <div class="card" id="steps"></div>
+
+    <button class="btn sec2" onclick="copyPlan()">Copiar plan para Claude</button>
+  </div>
+
+  <!-- ============ NUEVO 1: receta ============ -->
+  <div class="screen" id="n1">
+    <div class="nav"><span class="back" onclick="go('hoy')">‹ Hoy</span><h1>Nuevo plan</h1><div class="sub">1 de 3 · ¿Qué pan?</div></div>
+    <div class="choice sel" onclick="sel(this)"><b>Pan de trigo</b><div>Básico, 60–65 % de agua · olla</div></div>
+    <div class="choice" onclick="sel(this)"><b>Pan de centeno con escaldado</b><div>Ibán Yarza · moldes · reposa 24 h antes de cortar</div></div>
+    <div class="choice" style="opacity:.45"><b>Chapata · focaccia · brioche</b><div>Más adelante</div></div>
+    <button class="btn" onclick="go('n2')">Siguiente</button>
+  </div>
+
+  <!-- ============ NUEVO 2: fermento y cantidad ============ -->
+  <div class="screen" id="n2">
+    <div class="nav"><span class="back" onclick="go('n1')">‹ Pan</span><h1>Pan de trigo</h1><div class="sub">2 de 3 · Fermento y cantidad</div></div>
+    <div class="sec">Fermento</div>
+    <div class="choice sel" onclick="sel(this)"><b>Masa madre de trigo</b><div>Tienes 15 g en la nevera</div></div>
+    <div class="choice" onclick="sel(this)"><b>Fermento de víspera (levadura)</b><div>200 g de harina + 120 g de agua + 1 g de levadura por 500 g</div></div>
+    <div class="choice" onclick="sel(this)"><b>Levadura directa</b><div>2–10 g por 500 g de harina, según el tiempo</div></div>
+    <div class="sec">Cantidad</div>
+    <div class="seg"><div class="on">Piezas</div><div>Gramos de masa</div><div>Molde</div></div>
+    <div class="card">
+      <div class="row"><div class="grow t">Piezas</div><div class="stepper"><span>−</span><b>2</b><span>+</span></div></div>
+      <div class="row"><div class="grow t">Peso por pieza</div><div class="stepper"><span>−</span><b>960 g</b><span>+</span></div></div>
+      <div class="row"><div class="grow t">Hidratación</div><div class="stepper"><span>−</span><b>65 %</b><span>+</span></div></div>
+    </div>
+    <div class="p16 muted">Harina total 1.160 g · agua total 754 g · sal 23 g. Con 2 piezas y 1 olla, la segunda espera en la nevera.</div>
+    <button class="btn" onclick="go('n3')">Siguiente</button>
+  </div>
+
+  <!-- ============ NUEVO 3: cuándo ============ -->
+  <div class="screen" id="n3">
+    <div class="nav"><span class="back" onclick="go('n2')">‹ Fermento</span><h1>¿Cuándo?</h1><div class="sub">3 de 3 · Hora y temperatura</div></div>
+    <div class="seg"><div onclick="segSel(this)">Empiezo a las…</div><div class="on" onclick="segSel(this)">Listo a las…</div></div>
+    <div class="card">
+      <div class="row"><div class="grow t">Pan listo</div><b>Sáb 3 oct · 14:00</b></div>
+      <div class="row"><div class="grow t">Puedo empezar desde</div><b>Vie 11:30</b></div>
+    </div>
+    <div class="sec">Temperatura de casa</div>
+    <div class="card">
+      <div class="row"><div class="grow t">De día</div><b>21 °C</b></div>
+      <div class="row"><div class="grow t">De noche</div><b>19 °C</b></div>
+      <div class="row"><div class="grow"><div class="s">Previsión Madrid: vie máx. 24 °C, sáb máx. 20 °C (más fresco)</div></div></div>
+    </div>
+    <div class="sec">No puedo actuar</div>
+    <div class="card">
+      <div class="row"><div class="grow"><div class="t">Dormir</div><div class="s">Vie 23:30 → sáb 7:30 (de ajustes)</div></div><span class="pill">editar</span></div>
+      <div class="row"><div class="grow"><div class="t">+ Añadir hueco solo para este plan</div></div></div>
+    </div>
+    <button class="btn" onclick="go('n4')">Hacer el plan</button>
+  </div>
+
+  <!-- ============ NUEVO 4: planes ============ -->
+  <div class="screen" id="n4">
+    <div class="nav"><span class="back" onclick="go('n3')">‹ Cuándo</span><h1>Tu plan</h1><div class="sub">Pan de trigo · 2 × 960 g · listo sáb 13:45</div></div>
+    <div class="card" style="padding:12px 16px">
+      <div class="tl" id="tl1"></div>
+      <div class="tlax"><span>vie 8</span><span>12</span><span>16</span><span>20</span><span>0</span><span>4</span><span>8</span><span>12</span><span>sáb 16</span></div>
+      <div class="legend" style="margin:8px 0 0"><span><i style="background:var(--acc)"></i>tú haces algo</span><span><i style="background:#e6cdb8"></i>esperas</span><span><i style="background:var(--bad)"></i>horno</span><span><i style="background:#dcdce3"></i>duermes</span></div>
+    </div>
+    <div class="card">
+      <div class="row"><div class="grow t">Vie 11:45</div><div>Refrescar la masa madre</div></div>
+      <div class="row"><div class="grow t">Vie 23:00</div><div>Refrescar otra vez</div></div>
+      <div class="row"><div class="grow t">Sáb 8:00</div><div>Amasar</div></div>
+      <div class="row"><div class="grow t">Sáb 8:30–10:00</div><div>4 pliegues</div></div>
+      <div class="row"><div class="grow t">Sáb 11:15</div><div>Formar</div></div>
+      <div class="row"><div class="grow t">Sáb 13:00</div><div>Hornear</div></div>
+    </div>
+    <button class="btn" onclick="go('hoy'); toast('Plan creado · te avisaré en cada paso')">Empezar</button>
+  </div>
+
+  <!-- ============ MASAS MADRE ============ -->
+  <div class="screen" id="masas">
+    <div class="nav"><h1>Masas madre</h1></div>
+    <div class="card">
+      <div class="row tap" onclick="go('masa1')"><div class="grow"><div class="t">Trigo</div>
+        <div class="s">15 g en la nevera · refrescada el 23 sep</div></div><span class="chev">›</span></div>
+      <div class="row tap"><div class="grow"><div class="t">Centeno</div>
+        <div class="s">10 g en la nevera · refrescada el 29 sep</div></div><span class="chev">›</span></div>
+    </div>
+    <button class="btn sec2">+ Nueva masa madre</button>
+  </div>
+
+  <div class="screen" id="masa1">
+    <div class="nav"><span class="back" onclick="go('masas')">‹ Masas madre</span><h1>Trigo</h1></div>
+    <div class="card">
+      <div class="row"><div class="grow t">Tienes</div><b>15 g</b></div>
+      <div class="row"><div class="grow t">Refrescada el</div><b>23 sep</b></div>
+    </div>
+    <p class="p16 muted">No tienes que hacer nada aquí. Cada plan empieza refrescándola, y al terminar te dice cuánto guardar en la nevera.</p>
+  </div>
+
+  <!-- ============ HISTORIAL ============ -->
+  <div class="screen" id="hist">
+    <div class="nav"><h1>Historial</h1></div>
+    <div class="card">
+      <div class="row tap" onclick="go('hist1')"><div class="grow"><div class="t">Pan de trigo con masa madre</div>
+        <div class="s">3 oct · 2 × 960 g · <span class="pill bad">se aplanó</span></div></div><span class="chev">›</span></div>
+      <div class="row tap"><div class="grow"><div class="t">Pan de centeno con escaldado</div>
+        <div class="s">14 nov · 2 moldes de 20 cm · <span class="pill ok">bien</span></div></div><span class="chev">›</span></div>
+      <div class="row tap"><div class="grow"><div class="t">Pasar masa madre a centeno</div>
+        <div class="s">11–13 nov · 3 refrescos</div></div><span class="chev">›</span></div>
+    </div>
+  </div>
+
+  <div class="screen" id="hist1">
+    <div class="nav"><span class="back" onclick="go('hist')">‹ Historial</span><h1 style="font-size:24px">Trigo con masa madre</h1><div class="sub">3 oct 2026 · 2 × 960 g · casa 19–21 °C</div></div>
+    <div class="sec">Tu nota</div>
+    <div class="card" style="padding:12px 16px;font-size:14px">Ha quedado bien de sabor, pero al sacar la masa no tenía tensión y se aplanó en las dos fases.</div>
+    <div class="sec">Previsto y real</div>
+    <div class="card">
+      <div class="row"><div class="grow"><div class="t">Refresco 1</div><div class="s">Control 23:00: <span class="pill warn">todavía no</span> → la app cambió el refresco 2</div></div><div class="diff"><span class="old">10 h</span><span class="new">14 h</span></div></div>
+      <div class="row"><div class="grow"><div class="t">Bloque</div><div class="s">Control: <span class="pill bad">se ha pasado</span> · creció casi 2×</div></div><div class="diff"><span class="old">3,5 h</span><span class="new">3 h</span></div></div>
+      <div class="row"><div class="grow"><div class="t">Horno</div></div><div class="diff"><span class="old">13:45</span><span class="new">14:30</span></div></div>
+    </div>
+    <div class="sec">Para la próxima (lo propone la app)</div>
+    <div class="card" style="padding:12px 16px;font-size:14px">
+      Masa madre al 15–20 % en vez del 26 %, o masa a 24–25 °C. Cortar el bloque al 50–75 %. Fermentación final en nevera.
+    </div>
+  </div>
+
+  <!-- ============ GUÍA ============ -->
+  <div class="screen" id="guia">
+    <div class="nav"><h1>Guía</h1></div>
+    <div class="sec">Términos</div>
+    <div class="card">
+      <div class="row tap" onclick="go('g1')"><div class="grow t">Agua templada</div><span class="chev">›</span></div>
+      <div class="row tap"><div class="grow t">Pico de la masa madre</div><span class="chev">›</span></div>
+      <div class="row tap"><div class="grow t">Refresco</div><span class="chev">›</span></div>
+      <div class="row tap"><div class="grow t">Trabajar en el bol (centeno)</div><span class="chev">›</span></div>
+      <div class="row tap"><div class="grow t">Escaldado</div><span class="chev">›</span></div>
+    </div>
+    <div class="sec">Ideas</div>
+    <div class="card">
+      <div class="row tap"><div class="grow t">Porcentaje del panadero</div><span class="chev">›</span></div>
+      <div class="row tap"><div class="grow t">Temperatura, tiempo y fermento</div><span class="chev">›</span></div>
+      <div class="row tap"><div class="grow t">Cómo se comporta una masa madre</div><span class="chev">›</span></div>
+      <div class="row tap"><div class="grow t">Por qué el centeno quiere acidez</div><span class="chev">›</span></div>
+      <div class="row tap"><div class="grow t">Masa pasada o sin fuerza</div><span class="chev">›</span></div>
+    </div>
+    <div class="sec">Después del horno</div>
+    <div class="card">
+      <div class="row tap"><div class="grow t">Conservar el pan</div><span class="chev">›</span></div>
+    </div>
+  </div>
+
+  <div class="screen" id="g1">
+    <div class="nav"><span class="back" onclick="go('guia')">‹ Guía</span><h1>Agua templada</h1></div>
+    <div class="card" style="padding:14px 16px;font-size:15px;line-height:1.45">
+      <div class="big">26–28 °C</div>
+      <p>Al tacto se nota apenas tibia, algo más fresca que la piel.</p>
+      <p><b>Sin termómetro:</b> mezcla agua del grifo con un chorro de agua caliente y pruébala en la muñeca. Tiene que notarse neutra o muy poco tibia.</p>
+      <p><b>Límite:</b> por encima de unos 35 °C las levaduras sufren. El agua del escaldado es otra cosa: va recién hervida.</p>
+      <p class="muted">En cada plan, la app te da la temperatura exacta del agua para que la masa quede a la temperatura que busca.</p>
+    </div>
+  </div>
+
+  <!-- ============ AJUSTES ============ -->
+  <div class="screen" id="ajustes">
+    <div class="nav"><h1>Ajustes</h1></div>
+    <div class="sec">Cuándo no puedo actuar</div>
+    <div class="card">
+      <div class="row"><div class="grow"><div class="t">Dormir</div><div class="s">Todos los días · 23:30 → 7:30</div></div><span class="chev">›</span></div>
+      <div class="row"><div class="grow"><div class="t">Trabajo</div><div class="s">L–V · 9:00 → 17:00</div></div><span class="chev">›</span></div>
+      <div class="row"><div class="grow t" style="color:var(--acc)">+ Añadir hueco</div></div>
+    </div>
+    <div class="sec">Sitios</div>
+    <div class="card">
+      <div class="row"><div class="grow"><div class="t">Casa</div><div class="s">Se pregunta en cada plan (día y noche)</div></div></div>
+      <div class="row"><div class="grow"><div class="t">Horno apagado con la luz</div><div class="s">Medido el 3 oct</div></div><b>27 °C</b></div>
+      <div class="row"><div class="grow t">Nevera</div><b>4 °C</b></div>
+    </div>
+    <div class="sec">Equipo</div>
+    <div class="card">
+      <div class="row"><div class="grow t">Ollas de hierro</div><b>1</b></div>
+      <div class="row"><div class="grow t">Moldes</div><b>2 × 20 cm</b></div>
+      <div class="row"><div class="grow t">Amasado</div><b>A mano</b></div>
+    </div>
+    <div class="sec">Sincronización</div>
+    <div class="card">
+      <div class="row"><div class="grow"><div class="t">GitHub · bread-data</div><div class="s">Subido hace 2 min</div></div><span class="pill ok">al día</span></div>
+    </div>
+  </div>
+
+  <!-- ============ HOJAS ============ -->
+  <div class="sheet-bg" id="bg" onclick="closeSheets()"></div>
+
+  <div class="sheet" id="control">
+    <div class="grab"></div>
+    <h2>¿Está lista la masa madre?</h2>
+    <p class="lead">Refrescaste la masa madre a las 11:45.</p>
+    <div class="sec">Qué mirar</div>
+    <div class="card">
+      <div class="row"><div class="grow"><div class="t">Ha crecido el doble y tiene el techo abombado</div></div></div>
+      <div class="row"><div class="grow"><div class="t">Huele ácida, como a yogur</div></div></div>
+      <div class="row"><div class="grow"><div class="t">Tiene burbujas pegadas al cristal</div></div></div>
+    </div>
+    <div class="sec">¿Está lista?</div>
+    <div class="opts" style="grid-template-columns:1fr 1fr 1fr">
+      <div class="opt" onclick="ctl('si')"><b>Sí</b></div>
+      <div class="opt" onclick="ctl('no')"><b>Todavía no</b></div>
+      <div class="opt" onclick="ctl('pasada')"><b>Se ha pasado</b><span>hundida o arrugada</span></div>
+    </div>
+    <div class="result" id="r-si">
+      <div class="banner" style="border-color:var(--ok)"><b>Perfecto, sigue el plan</b></div>
+      <button class="btn" onclick="closeSheets()">Vale</button>
+    </div>
+    <div class="result" id="r-no">
+      <div class="banner" style="border-color:var(--warn)"><b>He cambiado el plan</b>
+        Tu masa madre va lenta. Este refresco lleva más masa madre y agua más templada, para que llegue a mañana. Las horas de mañana no cambian.</div>
+      <div class="card" style="padding:10px 16px">
+        <div class="diff">Refresco 2: <span class="old">30 g + 138 g + 138 g</span><span class="new">todo + 122 g + 122 g</span></div>
+        <div class="diff">Agua: <span class="old">27 °C</span><span class="new">32 °C</span></div>
+      </div>
+      <button class="btn" onclick="closeSheets(); toast('Plan actualizado')">Vale</button>
+    </div>
+    <div class="result" id="r-pasada">
+      <div class="banner" style="border-color:var(--bad)"><b>Úsala igual</b>Si huele ácida pero no a acetona, sirve. He enfriado un poco el agua del siguiente paso para que no se pase otra vez.</div>
+      <button class="btn" onclick="closeSheets(); toast('Plan actualizado')">Vale</button>
+    </div>
+  </div>
+
+  <div class="sheet" id="copiar">
+    <div class="grab"></div>
+    <h2>Copiado para Claude</h2>
+    <p class="lead">Pégalo en una conversación y añade tu foto o tu duda.</p>
+<pre class="copy">Pan de trigo con masa madre · 2 × 960 g · olla
+Objetivo: listo sáb 3 oct 14:00. Casa 21 °C día / 19 °C noche.
+Fórmula: harina 1.160 g (100 %), agua 754 g (65 %), sal 23 g (2 %).
+
+Masa madre de trigo: 15 g en nevera, sin refrescar 9 días.
+La app la considera un 25 % más lenta que la referencia.
+
+Hecho:
+- vie 11:45 Refresco 1: 5 g MM + 60 g harina + 36 g agua 27 °C (firme 60 %)
+
+Ahora (vie 22:55):
+- Control refresco 1: lleva 11 h a ~25 °C. Pendiente de mirar.
+
+Pendiente:
+- vie 23:00 Refresco 2: 30 g + 138 g harina + 138 g agua 27 °C
+- sáb 7:30 Control: masa madre en pico
+- sáb 8:00 Mezcla: 300 g MM + 1.000 g harina + 600 g agua 30 °C + 23 g sal
+- …</pre>
+    <button class="btn" onclick="closeSheets()">Listo</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="tabbar">
+    <div class="tab on" data-t="hoy" onclick="go('hoy')"><span class="ic">🍞</span>Hoy</div>
+    <div class="tab" data-t="masas" onclick="go('masas')"><span class="ic">🫙</span>Masas madre</div>
+    <div class="tab" data-t="hist" onclick="go('hist')"><span class="ic">📓</span>Historial</div>
+    <div class="tab" data-t="guia" onclick="go('guia')"><span class="ic">📖</span>Guía</div>
+    <div class="tab" data-t="ajustes" onclick="go('ajustes')"><span class="ic">⚙️</span>Ajustes</div>
+  </div>
+</div>
+
+<script>
+const STEPS = [
+  {id:'s1', st:'done', h:'11:45', d:'vie', t:'Refresco 1', body:`
+    <table class="ing"><tr><td>Masa madre de trigo (de la nevera)</td><td>5 g</td></tr><tr><td>Harina</td><td>60 g</td></tr><tr><td>Agua a 27 °C</td><td>36 g</td></tr></table>
+    <div class="muted" style="margin-top:6px">Hecho a las 11:52. Guardaste 10 g de reserva en la nevera.</div>`},
+  {id:'s2', st:'now ctl', h:'22:55', t:'Control: ¿está lista la masa madre?', body:`
+    <div>Lleva 11 h. Mira si está lista.</div>
+    <button class="btn small" onclick="event.stopPropagation(); sheet('control')">Hacer el control</button>`},
+  {id:'s3', st:'', h:'23:00', t:'Refresco 2 · para toda la noche', body:`
+    <table class="ing"><tr><td>Refresco 1</td><td>30 g</td></tr><tr><td>Harina</td><td>138 g</td></tr><tr><td>Agua a <a class="g" onclick="event.stopPropagation(); go('g1')">27 °C</a></td><td>138 g</td></tr></table>
+    <div style="margin-top:6px">Mezcla, pásala a un tarro estrecho, marca el nivel con una goma y tápala del todo.</div>
+    <details onclick="event.stopPropagation()"><summary>¿Por qué?</summary>Proporción 1:4,6 a 19–21 °C de noche: llega al pico hacia las 7:30–8:00. Tapada del todo porque no necesita aire; lo que le hace daño es que se seque.</details>`},
+  {gap:true, t:'Dormir · 23:30 → 7:30 · sin pasos con manos'},
+  {id:'s4', st:'ctl', h:'7:30', d:'sáb', t:'Control: masa madre en pico', body:`<div>Abombada, llena de burbujas, huele a yogur. Si está plana pero no hundida, también vale.</div>`},
+  {id:'s5', st:'', h:'8:00', t:'Mezcla final', body:`
+    <table class="ing"><tr><td>Masa madre</td><td>300 g</td></tr><tr><td>Harina panificable</td><td>1.000 g</td></tr><tr><td>Agua a 30 °C</td><td>600 g</td></tr><tr><td>Sal</td><td>23 g</td></tr></table>
+    <div style="margin-top:6px">Disuelve la masa madre en el agua, añade la harina, mezcla. Sal a los 20–30 min. Aparta 5 g de masa madre para la nevera.</div>
+    <details onclick="event.stopPropagation()"><summary>¿Por qué 30 °C?</summary>Para que la masa quede a 25–26 °C con la harina a 19 °C y la casa fresca del sábado. <a class="g">Temperatura de la masa</a>.</details>`},
+  {id:'s6', st:'', h:'8:30', t:'Pliegues · 4 tandas cada 30 min', body:`<div>Avisos a las 8:30, 9:00, 9:30 y 10:00. Después, déjala quieta.</div>`},
+  {id:'s7', st:'ctl', h:'11:15', t:'Control: fin del bloque', body:`<div>Ha crecido un 50–75 %, bordes abombados, tiembla al mover el recipiente. Mejor en un recipiente recto: en un bol curvo engaña.</div>`},
+  {id:'s8', st:'', h:'11:15', t:'Preformado, 20 min, formado', body:`<div>Al cuenco con paño enharinado (harina de arroz o sémola).</div>`},
+  {id:'s9', st:'', h:'12:00', t:'Fermentación final · 1 h · pan 2 a la nevera', body:`<div>Horno con la olla dentro a 250 °C a las 12:15.</div>`},
+  {id:'s10', st:'', h:'13:00', t:'Hornear pan 1', body:`<div>20 min con tapa a 250 °C + 25 min sin tapa a 220–230 °C. Corte de 0,5–1 cm.</div>`},
+  {id:'s11', st:'', h:'13:55', t:'Hornear pan 2', body:`<div>Recalienta la olla 10 min con la tapa puesta.</div>`},
+  {id:'s12', st:'', h:'14:45', t:'Enfriar 45–60 min antes de cortar', body:`<div>Sobre una rejilla.</div>`},
+];
+const MK = {done:'✔', now:'●', ctl:'◆', '':'○'};
+function renderSteps(){
+  let day='';
+  document.getElementById('steps').innerHTML = STEPS.map(s=>{
+    if(s.gap) return `<div class="step gap">😴 ${s.t}</div>`;
+    const cls = s.st.split(' ')[0];
+    const mk = s.st.includes('now') ? '●' : s.st.includes('ctl') ? '◆' : MK[cls]||'○';
+    const dd = s.d ? `<div class="muted" style="margin:-2px 0 4px 0">${s.d==='vie'?'Viernes':'Sábado'}</div>`:'';
+    return `<div class="step ${s.st}" id="${s.id}" onclick="this.classList.toggle('open')">
+      <div class="head"><span class="hr">${s.h}</span><span class="mk">${mk}</span><span class="ti">${s.t}</span></div>
+      <div class="body">${s.body}</div></div>`;
+  }).join('');
+}
+renderSteps();
+
+function hpos(h){ return ((h-8)/32*100).toFixed(1)+'%'; } // vie 8:00 → sáb 16:00
+(function(){
+  const hands=[11.75,23,32,32.5,33,33.5,34,35.25], waits=[[11.75,23],[23,32],[32,35.25],[35.25,37]], oven=[[37,38.75]];
+  const w=(a,b)=>((b-a)/32*100).toFixed(1)+'%';
+  document.getElementById('tl1').innerHTML =
+    `<div class="night" style="left:${hpos(23.5)};width:${w(23.5,31.5)}"></div>` +
+    waits.map(x=>`<div class="wait" style="left:${hpos(x[0])};width:${w(x[0],x[1])}"></div>`).join('') +
+    oven.map(x=>`<div class="oven" style="left:${hpos(x[0])};width:${w(x[0],x[1])}"></div>`).join('') +
+    hands.map(h=>`<div class="hand" style="left:${hpos(h)}"></div>`).join('');
+})();
+
+const TABS = {hoy:'hoy', n1:'hoy', n2:'hoy', n3:'hoy', n4:'hoy', masas:'masas', masa1:'masas', hist:'hist', hist1:'hist', guia:'guia', g1:'guia', ajustes:'ajustes'};
+function go(id){
+  closeSheets();
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('on'));
+  const el = document.getElementById(id); el.classList.add('on'); el.scrollTop = 0;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on', t.dataset.t===TABS[id]));
+}
+function sheet(id){
+  document.querySelectorAll('.result').forEach(r=>r.classList.remove('on'));
+  document.getElementById('bg').classList.add('on');
+  const s = document.getElementById(id); s.classList.add('on'); s.scrollTop = 0;
+}
+function closeSheets(){ document.querySelectorAll('.sheet,.sheet-bg').forEach(s=>s.classList.remove('on')); }
+function ctl(k){
+  document.querySelectorAll('.result').forEach(r=>r.classList.remove('on'));
+  const r = document.getElementById('r-'+k); r.classList.add('on');
+  r.scrollIntoView({behavior:'smooth', block:'start'});
+}
+function sel(el){ [...el.parentElement.children].forEach(c=>c.classList && c.classList.remove('sel')); el.classList.add('sel'); }
+function segSel(el){ [...el.parentElement.children].forEach(c=>c.classList.remove('on')); el.classList.add('on'); }
+function openStep(id){ const s=document.getElementById(id); if(s) s.classList.add('open'); }
+function copyPlan(){ sheet('copiar'); }
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.style.display='block'; setTimeout(()=>t.style.display='none', 2200); }
+</script>
+</body>
+</html>

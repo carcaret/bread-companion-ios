@@ -1,0 +1,22 @@
+# Tests del paquete en cada PR y en master, en Linux y con la misma imagen que Packages/BreadCore/test.sh.
+# Cuando exista la app (App/), aquí irán sus jobs, como en gym-companion-ios.
+name: build
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-linux:
+    runs-on: ubuntu-latest
+    container: swift:6.3.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests del paquete (Linux)
+        working-directory: Packages/BreadCore
+        run: swift test
