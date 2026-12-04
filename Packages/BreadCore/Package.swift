@@ -1,7 +1,10 @@
 // swift-tools-version: 6.2
 // Motor de la app del pan, un módulo por capa. Domain no depende de nada y no importa Foundation
 // (reglas puras, también en Linux); RecipeCatalog (las recetas, con sus recursos) depende solo de
-// Domain. Los tests corren también en Linux.
+// Domain. Application (los datos de la app y su puerto de almacenamiento) depende de Domain;
+// Adapters (el fichero JSON), de Application y Domain; BreadCoreTesting (dobles y tests de contrato),
+// de Application, Domain y RecipeCatalog. Solo las apps conocen los adaptadores. Los tests corren
+// también en Linux.
 import PackageDescription
 
 let package = Package(
@@ -10,11 +13,19 @@ let package = Package(
     products: [
         .library(name: "Domain", targets: ["Domain"]),
         .library(name: "RecipeCatalog", targets: ["RecipeCatalog"]),
+        .library(name: "Application", targets: ["Application"]),
+        .library(name: "Adapters", targets: ["Adapters"]),
     ],
     targets: [
         .target(name: "Domain"),
         .target(name: "RecipeCatalog", dependencies: ["Domain"], resources: [.process("Resources")]),
+        .target(name: "Application", dependencies: ["Domain"]),
+        .target(name: "Adapters", dependencies: ["Application", "Domain"]),
+        // Para los tests: dobles de los puertos y tests de contrato que cualquier adaptador debe pasar.
+        .target(name: "BreadCoreTesting", dependencies: ["Application", "Domain", "RecipeCatalog"]),
         .testTarget(name: "DomainTests", dependencies: ["Domain", "RecipeCatalog"]),
         .testTarget(name: "RecipeCatalogTests", dependencies: ["RecipeCatalog", "Domain"]),
+        .testTarget(name: "ApplicationTests", dependencies: ["Application", "Domain", "RecipeCatalog", "BreadCoreTesting"]),
+        .testTarget(name: "AdaptersTests", dependencies: ["Adapters", "Application", "Domain", "BreadCoreTesting"]),
     ]
 )
