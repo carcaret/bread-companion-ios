@@ -2,8 +2,8 @@
 /// tests de interfaz (`project.yml`), para que nadie escriba el texto a mano.
 enum LaunchArgument: String {
     /// Datos de ejemplo en una carpeta temporal y el reloj parado el vie 2 oct 2026 a las 22:55
-    /// (`DemoData`, `DemoSeed`); sin avisos del iPhone. Lo copiado va también a `DemoPasteboard`,
-    /// donde lo miran los tests.
+    /// (`DemoData`, `DemoSeed`); sin avisos del iPhone (el portapapeles sí; lo copiado, también en el
+    /// fichero de `LaunchEnvironment.copiedTextFile`, si el test lo pide).
     case demo = "-demo"
     /// Con `demo`, el fichero de los datos estropeado (la pantalla de error).
     case unreadableData = "-datos-ilegibles"
@@ -13,4 +13,13 @@ enum LaunchArgument: String {
     func isPresent(in arguments: [String]) -> Bool {
         arguments.contains(rawValue)
     }
+}
+
+/// Las variables de entorno con que los tests de interfaz arrancan la demo.
+enum LaunchEnvironment {
+    /// Con `-demo`, el fichero donde la app escribe también lo que copia («Copiar plan para Claude»).
+    /// Los tests no pueden leer el portapapeles: van en segundo plano, y iOS 26.4 se queda esperando
+    /// el permiso de pegar (el CI se colgó ahí, 2026-12-04) y iOS 27 lo niega («Operation not
+    /// authorized»); un portapapeles con nombre llegaba vacío en iOS 26.4.
+    static let copiedTextFile = "PAN_DEMO_COPIADO"
 }

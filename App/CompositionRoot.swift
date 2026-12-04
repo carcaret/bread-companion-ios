@@ -30,9 +30,11 @@ struct CompositionRoot {
             recipes: recipes,
             guide: Self.bundled("la guía", GuideCatalog.all)
         )
-        // El portapapeles también en la demo, y además en uno con nombre: los tests de interfaz
-        // miran lo copiado ahí (el general no lo pueden leer).
-        today = TodayModel(app: model, clock: clock, clipboard: PasteboardClipboard(mirror: demo.isDemo ? DemoPasteboard.name : nil))
+        // El portapapeles también en la demo; si un test de interfaz lo pide, lo copiado va además a
+        // un fichero, donde lo mira (`LaunchEnvironment.copiedTextFile`).
+        let clipboard = PasteboardClipboard()
+        today = TodayModel(app: model, clock: clock,
+                           clipboard: demo.copiedTextFile.map { DemoClipboard(system: clipboard, file: $0) } ?? clipboard)
         starters = StartersModel(app: model)
         history = HistoryModel(app: model)
         guide = GuideModel(app: model)

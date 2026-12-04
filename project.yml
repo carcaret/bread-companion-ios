@@ -60,7 +60,7 @@ targets:
     type: bundle.ui-testing
     platform: iOS
     # Los argumentos de arranque y los identificadores de accesibilidad, los mismos que la app.
-    sources: [UITests, App/Shared/LaunchArgument.swift, App/Shared/AccessibilityID.swift, App/Shared/DemoPasteboard.swift]
+    sources: [UITests, App/Shared/LaunchArgument.swift, App/Shared/AccessibilityID.swift]
     dependencies:
       - target: BreadCompanion
     settings:

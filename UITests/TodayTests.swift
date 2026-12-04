@@ -1,4 +1,3 @@
-import UIKit
 import XCTest
 
 /// «Hoy» con la demo (`-demo`): el pan de trigo en curso con el primer refresco hecho y su control
@@ -59,13 +58,12 @@ final class TodayTests: XCTestCase {
         XCTAssertTrue(step.hasValue(prefix: "Hecho", timeout: 10), "\(String(describing: step.value))")
     }
 
-    /// «Copiar plan para Claude» deja el plan en el portapapeles y lo dice.
+    /// «Copiar plan para Claude» deja el plan en el portapapeles y lo dice. La demo escribe lo copiado
+    /// también en un fichero: el portapapeles no se puede leer desde aquí (`LaunchEnvironment`).
     @MainActor
     func testCopiarPlanParaClaude() {
-        let app = XCUIApplication.launchDemo()
-        // El portapapeles con nombre de la demo: el general no se puede leer desde aquí.
-        let pasteboard = UIPasteboard(name: UIPasteboard.Name(DemoPasteboard.name), create: true)
-        pasteboard?.string = ""
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("copiado-\(UUID().uuidString).txt")
+        let app = XCUIApplication.launchDemo(environment: [LaunchEnvironment.copiedTextFile: file.path])
         let copy = app.buttons[AccessibilityID.todayCopy]
         XCTAssertTrue(copy.appears(timeout: 20), app.debugDescription)
         app.scrollTo(copy)
@@ -73,26 +71,9 @@ final class TodayTests: XCTestCase {
         XCTAssertFalse(app.buttons[AccessibilityID.todayFinish].exists)
         copy.tap()
         XCTAssertTrue(app.descendants(matching: .any)[AccessibilityID.todayCopied].appears(timeout: 5), app.debugDescription)
-        let text = copiedText()
-        XCTAssertTrue(text.hasPrefix("Pan de trigo con masa madre de trigo"), text)
+        let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        XCTAssertTrue(text.hasPrefix("Pan de trigo con masa madre de trigo"), "Copiado: «\(text)»")
         XCTAssertTrue(text.contains("Pendiente:"), text)
-    }
-
-    /// Lo copiado, del portapapeles con nombre de la demo (leído de nuevo, por si el proceso de la
-    /// app tarda en publicarlo) o, si no, del general; si no hay nada, qué se ha visto en cada uno.
-    @MainActor
-    private func copiedText(timeout: TimeInterval = 5) -> String {
-        let deadline = Date().addingTimeInterval(timeout)
-        var seen: [String] = []
-        repeat {
-            let named = UIPasteboard(name: UIPasteboard.Name(DemoPasteboard.name), create: false)
-            if let text = named?.string, !text.isEmpty { return text }
-            if let text = UIPasteboard.general.string, !text.isEmpty { return text }
-            seen = ["con nombre: \(named == nil ? "no existe" : "\(named?.changeCount ?? -1) cambios, \(named?.string ?? "nil")")",
-                    "general: \(UIPasteboard.general.changeCount) cambios, \(UIPasteboard.general.hasStrings ? "con texto" : "sin texto")"]
-            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-        } while Date() < deadline
-        return "Nada copiado. " + seen.joined(separator: "; ")
     }
 
     /// Tocar un paso lo despliega; «Ver en la guía» abre su entrada.

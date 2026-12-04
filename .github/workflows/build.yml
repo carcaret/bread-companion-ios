@@ -41,6 +41,9 @@ jobs:
   app:
     # La app y sus tests de interfaz en el simulador del iPhone.
     runs-on: macos-26
+    # Lo normal son unos 15 min: un test colgado (el portapapeles, 2026-12-04) falla en lugar de
+    # quedarse horas esperando.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:

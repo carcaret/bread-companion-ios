@@ -10,11 +10,15 @@ struct DemoEnvironment {
     let isDemo: Bool
     let isDataUnreadable: Bool
     let isDataEmpty: Bool
+    /// En la demo, el fichero donde escribir también lo que se copia, si el test lo pide.
+    let copiedTextFile: URL?
 
-    init(arguments: [String] = ProcessInfo.processInfo.arguments) {
+    init(arguments: [String] = ProcessInfo.processInfo.arguments,
+         environment: [String: String] = ProcessInfo.processInfo.environment) {
         isDemo = LaunchArgument.demo.isPresent(in: arguments)
         isDataUnreadable = LaunchArgument.unreadableData.isPresent(in: arguments)
         isDataEmpty = LaunchArgument.emptyData.isPresent(in: arguments)
+        copiedTextFile = isDemo ? environment[LaunchEnvironment.copiedTextFile].map { URL(fileURLWithPath: $0) } : nil
     }
 
     /// El reloj de la demo, parado en `DemoData.now`.

@@ -4,9 +4,10 @@ import XCTest
 extension XCUIApplication {
     /// La app arrancada con los datos de ejemplo y el reloj parado (`-demo`) y lo que se pida además.
     @MainActor
-    static func launchDemo(_ extra: LaunchArgument..., arguments: [String] = []) -> XCUIApplication {
+    static func launchDemo(_ extra: LaunchArgument..., arguments: [String] = [], environment: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = [LaunchArgument.demo.rawValue] + extra.map(\.rawValue) + arguments
+        app.launchEnvironment = environment
         app.launch()
         return app
     }
