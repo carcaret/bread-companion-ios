@@ -123,7 +123,9 @@ final class TodayTests: XCTestCase {
             Thread.sleep(forTimeInterval: 1)
             XCTAssertTrue(ok.exists, "\(answer): el aviso desapareció solo")
             if answer == "notYet" { capture(app, "14-no-se-pudo-guardar") }
-            ok.tap()
+            // Por coordenadas: en iOS 26.4 el botón del aviso no da punto de toque («Activation
+            // point invalid», CI 2026-12-04) aunque se ve y se puede tocar.
+            ok.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             XCTAssertTrue(ok.waitForNonExistence(timeout: 10))
             XCTAssertEqual(app.buttons[AccessibilityID.changesOK].exists, staysOnChanges, app.debugDescription)
             app.terminate()
