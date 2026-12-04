@@ -89,12 +89,10 @@ public enum SpeedLearning {
 
     /// El fermento de masa madre de un proceso (`nil` si es de levadura).
     private static func starterKind(_ process: FermentationProcess) -> FermentKind? {
-        let kind: FermentKind?
         switch process {
-        case .refresh(let k), .bulk(let k), .finalProof(let k), .moldProof(let k): kind = k
-        case .yeastPreferment: kind = nil
+        case .refresh(let kind), .bulk(let kind), .finalProof(let kind), .moldProof(let kind): kind.isStarter ? kind : nil
+        case .yeastPreferment: nil
         }
-        return kind == .wheatStarter || kind == .ryeStarter ? kind : nil
     }
 
     /// `base^exponent` sin Foundation, para `base > 0`: 2^(exponent × log2 base).

@@ -234,7 +234,6 @@ private struct Search {
     func optionCombinations() -> [PlanOptions] {
         let recipe = request.recipe
         guard let ferment = recipe.ferments.first(where: { $0.kind == request.ferment }) else { return [] }
-        let isStarter = request.ferment == .wheatStarter || request.ferment == .ryeStarter
         let pins = pinnedFields()
 
         var ratios: [Double]
@@ -243,7 +242,7 @@ private struct Search {
         case .freshYeast, .dryYeast: ratios = Planner.grid(ferment.allowed, by: Planner.yeastRatioStep)
         case .yeastPreferment: ratios = [ferment.allowed.lowerBound]
         }
-        var inoculums: [Double?] = isStarter ? Planner.lastRefreshInoculums : [nil]
+        var inoculums: [Double?] = request.ferment.isStarter ? Planner.lastRefreshInoculums : [nil]
         var firstInoculums: [Double?] = wakeUpStepID() != nil ? StarterRefreshes.wakeUpInoculums : [nil]
         let hasBulk = recipe.steps.contains { if case .bulk = $0 { true } else { false } }
         var bulkPlaces: [Place] = hasBulk ? [.ambient, .ovenLight] : [.ambient]
@@ -303,8 +302,7 @@ private struct Search {
     /// arranque más tardío posible: entonces se prueba su inóculo. (Un arranque anterior con 3
     /// días o menos no lo lleva y el constructor no mira esa opción.)
     func wakeUpStepID() -> String? {
-        guard request.ferment == .wheatStarter || request.ferment == .ryeStarter,
-              let jar = request.jar else { return nil }
+        guard let jar = request.jar else { return nil }
         let latestStart: Instant
         if let fixedStart {
             latestStart = fixedStart

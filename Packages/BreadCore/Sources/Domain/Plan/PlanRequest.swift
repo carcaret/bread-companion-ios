@@ -65,7 +65,7 @@ public struct StarterState: Codable, Sendable, Equatable {
 extension PlanRequest {
     /// El tarro de masa madre del fermento pedido (`nil` si el fermento no es masa madre o no hay).
     var jar: StarterState? {
-        guard ferment == .wheatStarter || ferment == .ryeStarter else { return nil }
+        guard ferment.isStarter else { return nil }
         return starters.first { $0.kind == ferment }
     }
 

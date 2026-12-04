@@ -155,4 +155,10 @@ struct FermentationModelTests {
             #expect(ReferenceCurves.hoursAt21(.bulk(.wheatStarter), inoculum: malo).isFinite)
         }
     }
+
+    @Test("solo la masa madre de trigo y la de centeno son masa madre")
+    func starterKinds() {
+        #expect(FermentKind.wheatStarter.isStarter && FermentKind.ryeStarter.isStarter)
+        #expect(![FermentKind.freshYeast, .dryYeast, .yeastPreferment].contains { $0.isStarter })
+    }
 }
