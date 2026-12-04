@@ -59,6 +59,8 @@ public struct Ingredient: Sendable, Equatable, Codable {
 ///   paso siguiente. `meanCelsius` es la temperatura media de la espera real.
 /// - `place`: dónde está la masa durante la espera; en "bake-i", de dónde sale la pieza (la
 ///   nevera si ha esperado a que quedara libre la olla o el molde).
+/// - `process` y `factor`: en una espera de fermentación, qué proceso es y el factor de velocidad
+///   con el que se calculó `idealMinutes` (lo que mira la horneada al responder un control).
 public struct PlannedStep: Sendable, Equatable, Codable {
     /// Minutos con manos al principio de un refresco, del fermento de víspera o del escaldado.
     public static let mixingMinutes = 10
@@ -75,10 +77,13 @@ public struct PlannedStep: Sendable, Equatable, Codable {
     public var signals: [String]
     public var idealMinutes: Int?
     public var meanCelsius: Double?
+    public var process: FermentationProcess?
+    public var factor: Double?
 
     public init(id: String, action: StepAction, kind: StepKind, start: Instant, minutes: Int, place: Place? = nil,
                 ingredients: [Ingredient] = [], waterCelsius: Double? = nil, ovenCelsius: [Int] = [],
-                signals: [String] = [], idealMinutes: Int? = nil, meanCelsius: Double? = nil) {
+                signals: [String] = [], idealMinutes: Int? = nil, meanCelsius: Double? = nil,
+                process: FermentationProcess? = nil, factor: Double? = nil) {
         self.id = id
         self.action = action
         self.kind = kind
@@ -91,6 +96,8 @@ public struct PlannedStep: Sendable, Equatable, Codable {
         self.signals = signals
         self.idealMinutes = idealMinutes
         self.meanCelsius = meanCelsius
+        self.process = process
+        self.factor = factor
     }
 
     /// Minutos desde `start` en los que hace falta estar en casa: las manos de un paso (solo la
@@ -141,6 +148,9 @@ public struct ResumePoint: Sendable {
     public let remainingFraction: Double
     /// Factor de velocidad que sustituye al de ese proceso.
     public let factorOverride: [FermentationProcess: Double]
+    /// °C que se suman al objetivo de temperatura del primer paso no hecho que calcula agua (un
+    /// refresco, el fermento de víspera o la mezcla): −2 tras un «se ha pasado».
+    public var nextWaterTargetOffset: Double = 0
 
     public init(done: [PlannedStep], at: Instant, remainingFraction: Double, factorOverride: [FermentationProcess: Double]) {
         self.done = done

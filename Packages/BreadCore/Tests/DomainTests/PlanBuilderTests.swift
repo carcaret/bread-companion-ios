@@ -363,6 +363,57 @@ struct PlanBuilderTests {
         #expect(try step(resumed, "mix").start == control.start)
     }
 
+    @Test("los refrescos y las esperas de fermentación llevan su proceso y el factor con el que se previeron")
+    func fermentationStepsKeepProcessAndFactor() throws {
+        let starter = StarterState(id: "trigo", kind: .wheatStarter, grams: 50, hydration: 1, lastRefreshed: "2026-12-03", factor: 1.2)
+        let plan = try #require(try wheatPlan(starter: starter))
+        #expect(try step(plan, "refresh-1").process == .refresh(.wheatStarter))
+        #expect(try step(plan, "bulk").process == .bulk(.wheatStarter))
+        #expect(try step(plan, "proof").process == .finalProof(.wheatStarter))
+        for id in ["refresh-1", "bulk", "proof"] { #expect(try step(plan, id).factor == 1.2) }
+        for id in ["mix", "rest", "shape", "control-bulk", "oven-1", "cool"] {
+            #expect(try step(plan, id).process == nil)
+            #expect(try step(plan, id).factor == nil)
+        }
+
+        // Con factorOverride, el factor que se apunta es el sustituto.
+        let refresh = try step(plan, "refresh-1")
+        let point = ResumePoint(done: [refresh], at: end(refresh), remainingFraction: 1, factorOverride: [.bulk(.wheatStarter): 2])
+        let resumed = try #require(try wheatPlan(starter: starter, resume: point))
+        #expect(try step(resumed, "bulk").factor == 2)
+        #expect(try step(resumed, "proof").factor == 1.2)
+    }
+
+    @Test("ResumePoint: nextWaterTargetOffset baja el objetivo solo del primer paso con agua que no está hecho")
+    func resumeWaterTargetOffset() throws {
+        let full = try #require(try wheatPlan(home: steadyHome))
+        let refresh = try step(full, "refresh-1")
+
+        // Nada hecho: el refresco lleva el agua más fría; la mezcla, la de siempre.
+        func fromStart(_ offset: Double) throws -> Plan {
+            var point = ResumePoint(done: [], at: refresh.start, remainingFraction: 1, factorOverride: [:])
+            point.nextWaterTargetOffset = offset
+            return try #require(try wheatPlan(home: steadyHome, resume: point))
+        }
+        let normal = try fromStart(0)
+        let cooler = try fromStart(-2)
+        #expect(try #require(try step(cooler, "refresh-1").waterCelsius) < (try #require(try step(normal, "refresh-1").waterCelsius)) - 2)
+        #expect(isClose(cooler.doughCelsius, normal.doughCelsius, digits: 6))
+
+        // Con el refresco y su control hechos, el siguiente con agua es la mezcla: la masa queda 2 °C más fría.
+        let controlIndex = try #require(full.steps.firstIndex { $0.id == "control-refresh-1" })
+        func afterRefresh(_ offset: Double) throws -> Plan {
+            var point = ResumePoint(done: Array(full.steps[...controlIndex]), at: full.steps[controlIndex].start, remainingFraction: 1,
+                                    factorOverride: [:])
+            point.nextWaterTargetOffset = offset
+            return try #require(try wheatPlan(home: steadyHome, resume: point))
+        }
+        let warmMix = try afterRefresh(0)
+        let coolMix = try afterRefresh(-2)
+        #expect(isClose(coolMix.doughCelsius, warmMix.doughCelsius - 2, digits: 6))
+        #expect(try #require(try step(coolMix, "mix").waterCelsius) < (try #require(try step(warmMix, "mix").waterCelsius)) - 2)
+    }
+
     @Test("un paso lleva control solo si la receta lo define, con sus señales y al final de la espera")
     func controlsOnlyWhereRecipeDefinesThem() throws {
         let wheatRecipe = try recipe("wheat")

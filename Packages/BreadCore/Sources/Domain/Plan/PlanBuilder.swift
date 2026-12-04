@@ -45,6 +45,8 @@ private final class Builder {
     var mixedAt: Instant?
     var doughCelsius: Double?
     var scalded = false
+    /// El primer paso no hecho que calcula agua: el que recibe `ResumePoint.nextWaterTargetOffset`.
+    let waterOffsetStepID: String?
 
     init(_ request: PlanRequest, options: PlanOptions, start: Instant, resume: ResumePoint?) throws {
         self.request = request
@@ -53,6 +55,15 @@ private final class Builder {
         recipe = request.recipe
         formula = try DoughFormula(request, options: options, start: start)
         timeline = Timeline(request: request, start: start, resume: resume)
+        var waterSteps: [String]
+        switch formula.preparation {
+        case .starter(_, let refreshes): waterSteps = refreshes.indices.map { "refresh-\($0 + 1)" }
+        case .preferment: waterSteps = ["preferment"]
+        case .yeast: waterSteps = []
+        }
+        waterSteps.append("mix")
+        let done = Set(resume?.done.map(\.id) ?? [])
+        waterOffsetStepID = waterSteps.first { !done.contains($0) }
     }
 
     func run() throws -> Plan {
@@ -136,6 +147,7 @@ private final class Builder {
             for (index, refresh) in refreshes.enumerated() {
                 let number = index + 1
                 let id = "refresh-\(number)"
+                let target = target + waterOffset(id)
                 try timeline.mixAndWait(id, notBefore: index == 0 ? notBefore : nil) { start in
                     let ambient = request.home.celsius(at: start, place: .ambient)
                     let water = WaterTemperature.forDough(
@@ -162,8 +174,8 @@ private final class Builder {
             try timeline.mixAndWait("preferment") { start in
                 let ambient = request.home.celsius(at: start, place: .ambient)
                 let temperature = WaterTemperature.forDough(
-                    target: center(recipe.rules.doughCelsius), flour: (flour, ambient), parts: [], water: water,
-                    friction: 0, maxWater: recipe.rules.maxWaterCelsius)
+                    target: center(recipe.rules.doughCelsius) + waterOffset("preferment"), flour: (flour, ambient), parts: [],
+                    water: water, friction: 0, maxWater: recipe.rules.maxWaterCelsius)
                 let step = PlannedStep(
                     id: "preferment", action: .preferment, kind: .hands, start: start, minutes: 0, place: .ambient,
                     ingredients: [
@@ -289,7 +301,7 @@ private final class Builder {
         let ambient = request.home.celsius(at: start, place: .ambient)
         let dough = formula.dough
         return WaterTemperature.forDough(
-            target: center(recipe.rules.doughCelsius), flour: (dough.addedFlour, ambient),
+            target: center(recipe.rules.doughCelsius) + waterOffset("mix"), flour: (dough.addedFlour, ambient),
             parts: dough.parts.map { ($0, celsius: ambient) }, water: dough.addedWater, friction: 1,
             maxWater: recipe.rules.maxWaterCelsius)
     }
@@ -299,6 +311,11 @@ private final class Builder {
         if let override = resume?.factorOverride[process] { return override }
         if case .starter(let jar, _) = formula.preparation { return jar.factor }
         return request.yeastFactor
+    }
+
+    /// Lo que se suma al objetivo de temperatura del paso `id` al calcular su agua.
+    private func waterOffset(_ id: String) -> Double {
+        id == waterOffsetStepID ? resume?.nextWaterTargetOffset ?? 0 : 0
     }
 
     private func center(_ range: ClosedRange<Double>) -> Double { (range.lowerBound + range.upperBound) / 2 }

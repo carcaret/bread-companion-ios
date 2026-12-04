@@ -165,6 +165,8 @@ struct Timeline {
         step.minutes = ideal
         step.idealMinutes = ideal
         step.meanCelsius = fermentation.meanCelsius(start: start, minutes: ideal, mixedAt: start, home: home)
+        step.process = fermentation.process
+        step.factor = fermentation.factor
         openWait(step, fermentation: fermentation, mixedAt: start)
         cursor = start.adding(minutes: PlannedStep.mixingMinutes)
         return step
@@ -190,6 +192,8 @@ struct Timeline {
             step.minutes = ideal
             step.idealMinutes = ideal
             step.meanCelsius = fermentation.meanCelsius(start: start, minutes: ideal, mixedAt: mixedAt, home: home)
+            step.process = fermentation.process
+            step.factor = fermentation.factor
         }
         openWait(step, fermentation: fermentation, mixedAt: mixedAt)
         cursor = start
