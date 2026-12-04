@@ -40,9 +40,10 @@ public struct Span: Sendable, Equatable {
         self.end = end
     }
 
-    /// Comparten tiempo; dos tramos que solo se tocan no se solapan.
+    /// Comparten tiempo; dos tramos que solo se tocan no se solapan. Se compara el instante
+    /// (`secondsSinceEpoch`), no el offset con el que se escribió.
     public func overlaps(_ other: Span) -> Bool {
-        start < other.end && other.start < end
+        start.secondsSinceEpoch < other.end.secondsSinceEpoch && other.start.secondsSinceEpoch < end.secondsSinceEpoch
     }
 }
 
@@ -59,7 +60,7 @@ public func blockedSpans(
     to: Instant,
     utcOffset: (LocalDate) -> Int
 ) -> [Span] {
-    guard from < to else { return [] }
+    guard from.secondsSinceEpoch < to.secondsSinceEpoch else { return [] }
     var spans = extra
     // Un hueco que empezó el día anterior puede llegar a la ventana.
     var day = from.localDate.adding(days: -1)
@@ -78,14 +79,14 @@ public func blockedSpans(
     }
 
     let clipped: [Span] = spans.compactMap { span in
-        let start = max(span.start, from)
-        let end = min(span.end, to)
-        return start < end ? Span(start: start, end: end) : nil
+        let start = span.start.secondsSinceEpoch >= from.secondsSinceEpoch ? span.start : from
+        let end = span.end.secondsSinceEpoch <= to.secondsSinceEpoch ? span.end : to
+        return start.secondsSinceEpoch < end.secondsSinceEpoch ? Span(start: start, end: end) : nil
     }
     var merged: [Span] = []
-    for span in clipped.sorted(by: { $0.start < $1.start }) {
+    for span in clipped.sorted(by: { $0.start.secondsSinceEpoch < $1.start.secondsSinceEpoch }) {
         if let last = merged.last, span.start.secondsSinceEpoch <= last.end.secondsSinceEpoch {
-            if span.end > last.end { merged[merged.count - 1] = Span(start: last.start, end: span.end) }
+            if span.end.secondsSinceEpoch > last.end.secondsSinceEpoch { merged[merged.count - 1] = Span(start: last.start, end: span.end) }
         } else {
             merged.append(span)
         }

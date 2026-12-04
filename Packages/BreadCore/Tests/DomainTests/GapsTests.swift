@@ -89,4 +89,24 @@ struct GapsTests {
             #expect(home.celsius(at: try at("2026-12-04", hour), place: .fridge) == 4)
         }
     }
+
+    @Test("dos tramos que se tocan en el mismo instante con offsets distintos no se solapan")
+    func touchingWithDifferentOffsets() throws {
+        // 2026-10-25 02:30 con +2 h y 01:30 con +1 h son el mismo instante (00:30 UTC).
+        let a = Span(start: try at("2026-10-25", 0, offset: 7200), end: try at("2026-10-25", 2, 30, offset: 7200))
+        let b = Span(start: try at("2026-10-25", 1, 30, offset: 3600), end: try at("2026-10-25", 3, offset: 3600))
+        #expect(a.end.secondsSinceEpoch == b.start.secondsSinceEpoch)
+        #expect(!a.overlaps(b))
+        #expect(!b.overlaps(a))
+        let merged = blockedSpans([], extra: [b, a], from: try at("2026-10-24", 12, offset: 7200), to: try at("2026-10-25", 12), utcOffset: { _ in 3600 })
+        #expect(merged == [Span(start: a.start, end: b.end)])
+    }
+
+    @Test("un tramo de duración cero con offsets distintos desaparece al recortar")
+    func zeroLengthWithDifferentOffsets() throws {
+        let zero = Span(start: try at("2026-10-25", 1, 30, offset: 3600), end: try at("2026-10-25", 2, 30, offset: 7200))
+        #expect(zero.start.secondsSinceEpoch == zero.end.secondsSinceEpoch)
+        let spans = blockedSpans([], extra: [zero], from: try at("2026-10-25", 0, offset: 3600), to: try at("2026-10-25", 12), utcOffset: { _ in 3600 })
+        #expect(spans.isEmpty)
+    }
 }
