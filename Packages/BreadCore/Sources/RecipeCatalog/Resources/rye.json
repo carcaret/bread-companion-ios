@@ -27,6 +27,7 @@
     "fridgeProofHours": null
   },
   "controls": [
+    { "after": "refresh", "signals": ["No crece mucho", "La superficie se abomba y se agrieta", "Tiene agujeritos", "Huele claramente ácida"] },
     { "after": "moldProof", "signals": ["Casi llega al borde", "La superficie empieza a agrietarse"] },
     { "after": "bake", "signals": ["El centro llega a 98 °C"] }
   ]

@@ -66,6 +66,13 @@ struct RecipeCatalogTests {
             .scald, .mix(minutes: 15), .rest(minutes: 15), .shape(minutes: 10), .moldProof,
             .bake(minutes: 70, ovenCelsius: [250, 200]), .cool(minutes: 1440),
         ])
+        #expect(rye.controls.map(\.after) == ["refresh", "moldProof", "bake"])
+    }
+
+    @Test("la masa madre de centeno se controla con sus señales: no crece mucho, se abomba, se agrieta, agujeritos y ácida")
+    func ryeRefreshSignals() throws {
+        let control = try #require(recipe("rye").controls.first { $0.after == "refresh" })
+        #expect(control.signals == ["No crece mucho", "La superficie se abomba y se agrieta", "Tiene agujeritos", "Huele claramente ácida"])
     }
 
     @Test("el centeno no usa la nevera para la fermentación final") func ryeNoFridge() throws {

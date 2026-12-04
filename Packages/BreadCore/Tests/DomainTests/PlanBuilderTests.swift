@@ -434,9 +434,12 @@ struct PlanBuilderTests {
         let rye = try #require(PlanBuilder.build(request(ryeRecipe, ferment: .ryeStarter, earliest: start, starters: [starter]),
                                                  options: options, start: start, resume: nil))
         #expect(rye.steps.map(\.id) == [
-            "scald", "refresh-1", "mix", "rest", "shape", "moldProof", "control-moldProof",
+            "scald", "refresh-1", "control-refresh-1", "mix", "rest", "shape", "moldProof", "control-moldProof",
             "bake-1", "bake-2", "oven-1", "oven-2", "control-oven-2", "cool",
         ])
+        // El control de la masa madre de centeno, a la hora de la mezcla y con sus señales.
+        #expect(try step(rye, "control-refresh-1").start == (try step(rye, "mix")).start)
+        #expect(try step(rye, "control-refresh-1").signals == ryeRecipe.controls.first { $0.after == "refresh" }?.signals)
         // Dos moldes: las dos piezas al horno a la vez, y el control tras el horno del último pan.
         #expect(try step(rye, "oven-1").start == (try step(rye, "oven-2").start))
         #expect(try step(rye, "control-oven-2").start == end(try step(rye, "oven-2")))
