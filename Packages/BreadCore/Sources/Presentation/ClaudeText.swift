@@ -63,22 +63,7 @@ public enum ClaudeText {
 
     /// «Pan de trigo con masa madre de trigo · 2 × 960 g · olla».
     private static func header(_ request: PlanRequest) -> String {
-        let vessel: String
-        switch request.recipe.vessel {
-        case .pot: vessel = "olla"
-        case .mold(let cm): vessel = "molde de \(cm) cm"
-        }
-        return "\(request.recipe.name) \(fermentName(request.ferment)) · \(request.pieces) × \(grams(request.pieceWeight)) · \(vessel)"
-    }
-
-    private static func fermentName(_ kind: FermentKind) -> String {
-        switch kind {
-        case .freshYeast: "con levadura fresca"
-        case .dryYeast: "con levadura seca"
-        case .yeastPreferment: "con fermento de víspera"
-        case .wheatStarter: "con masa madre de trigo"
-        case .ryeStarter: "con masa madre de centeno"
-        }
+        "\(BakeText.title(request)) · \(BakeText.amount(request))"
     }
 
     /// «Objetivo: listo sáb 3 oct 14:00.» o «Objetivo: empezar vie 2 oct 12:00.».
@@ -147,7 +132,7 @@ public enum ClaudeText {
     }
 
     /// «1.150 g», con el punto de los miles.
-    private static func grams(_ value: Double) -> String {
+    static func grams(_ value: Double) -> String {
         let rounded = Int(value.rounded())
         let digits = String(abs(rounded))
         var grouped = ""
