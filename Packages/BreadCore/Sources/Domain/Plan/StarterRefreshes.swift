@@ -25,17 +25,35 @@ enum StarterRefreshes {
     static let margin = 1.05
     /// Con menos que esto en el tarro no hay de dónde partir.
     static let minimumJarGrams = 2.0
-    /// El refresco de arranque 1:10:6 desde la nevera.
+    /// El refresco de arranque desde la nevera parte de 5 g del tarro.
     static let wakeUpStarter = 5.0
-    static let wakeUpFlour = 50.0
-    static let wakeUpWater = 30.0
+    /// Inóculos del refresco de arranque, de más lento a más rápido.
+    static let wakeUpInoculums = [0.1, 0.2, 0.5]
+    /// Sin elegir, el de arranque es el 1:10:6.
+    static let defaultWakeUpInoculum = 0.1
+
+    /// Harina y agua del refresco de arranque con ese inóculo: 1:10:6 (0,1), 1:5:5 (0,2) o 1:2:2
+    /// (0,5); `nil` con otro.
+    static func wakeUp(inoculum: Double) -> (flour: Double, water: Double)? {
+        switch inoculum {
+        case 0.1: (50, 30)
+        case 0.2: (25, 25)
+        case 0.5: (10, 10)
+        default: nil
+        }
+    }
     /// El refresco 1:5 al 100 % que va antes cuando el tarro no llega a 5 g.
     static let boostRatio = 5.0
 
-    /// Los refrescos en orden, o `nil` si no hay masa madre bastante. El último deja
+    /// Los refrescos en orden, o `nil` si no hay masa madre bastante (también si el último pide más
+    /// de lo que da el de arranque). El de arranque usa `firstInoculum` (`nil`, 0,1); el último deja
     /// `(levain + 10 g) × 1,05` con `lastInoculum` e hidratación 1.
-    static func plan(jar: StarterState, daysInFridge: Int, levain: Double, lastInoculum: Double) -> [RefreshQuantities]? {
-        guard lastInoculum.isFinite, lastInoculum > 0, levain.isFinite, levain > 0 else { return nil }
+    static func plan(
+        jar: StarterState, daysInFridge: Int, levain: Double, lastInoculum: Double, firstInoculum: Double? = nil
+    ) -> [RefreshQuantities]? {
+        guard lastInoculum.isFinite, lastInoculum > 0, levain.isFinite, levain > 0,
+              let wakeUp = wakeUp(inoculum: firstInoculum ?? defaultWakeUpInoculum)
+        else { return nil }
         let days = Swift.max(0, daysInFridge)
         var refreshes: [RefreshQuantities] = []
         var available = Composition(weight: jar.grams, hydration: jar.hydration)
@@ -58,7 +76,7 @@ enum StarterRefreshes {
                 let all = jar.grams
                 guard add(all, flour: all * boostRatio, water: all * boostRatio) else { return nil }
             }
-            guard add(wakeUpStarter, flour: wakeUpFlour, water: wakeUpWater) else { return nil }
+            guard add(wakeUpStarter, flour: wakeUp.flour, water: wakeUp.water) else { return nil }
         }
 
         let total = (levain + reserveGrams) * margin

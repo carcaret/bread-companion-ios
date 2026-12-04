@@ -31,10 +31,10 @@ struct PlanBuilderTests {
 
     private func starterOptions(
         ratio: Double = 0.2, inoculum: Double = 0.2, proofPlace: Place = .ambient,
-        yeastBoost: Bool = false, fridgeProofMinutes: Int? = nil
+        yeastBoost: Bool = false, fridgeProofMinutes: Int? = nil, firstInoculum: Double? = nil
     ) -> PlanOptions {
         PlanOptions(fermentRatio: ratio, lastRefreshInoculum: inoculum, bulkPlace: .ambient, proofPlace: proofPlace,
-                    yeastBoost: yeastBoost, fridgeProofMinutes: fridgeProofMinutes)
+                    yeastBoost: yeastBoost, fridgeProofMinutes: fridgeProofMinutes, firstRefreshInoculum: firstInoculum)
     }
 
     /// Trigo con masa madre refrescada ayer, 2 × 960 g, empezando el viernes a las 8:00.
@@ -141,6 +141,48 @@ struct PlanBuilderTests {
         let recent = try #require(try wheatPlan(starter: wheatStarter(lastRefreshed: "2026-12-02")))
         #expect(recent.steps.filter { $0.id.hasPrefix("refresh-") }.map(\.id) == ["refresh-1"])
         #expect(isClose(try grams(try step(recent, "refresh-1"), "Masa madre"), starter))
+    }
+
+    @Test("refresco de arranque 1:10 al 60 %: 5 g + 50 g de harina + 30 g de agua", arguments: [0.1, nil])
+    func firstRefreshTenth(firstInoculum: Double?) throws {
+        let plan = try #require(try wheatPlan(options: starterOptions(firstInoculum: firstInoculum),
+                                              starter: wheatStarter(lastRefreshed: "2026-11-25")))
+        #expect(try step(plan, "refresh-1").ingredients == [
+            Ingredient(name: "Masa madre", grams: 5), Ingredient(name: "Harina", grams: 50), Ingredient(name: "Agua", grams: 30),
+        ])
+    }
+
+    @Test("refresco de arranque 1:5 al 100 %: 5 g + 25 g de harina + 25 g de agua, y más corto que el 1:10")
+    func firstRefreshFifth() throws {
+        let old = wheatStarter(lastRefreshed: "2026-11-25")
+        let plan = try #require(try wheatPlan(options: starterOptions(firstInoculum: 0.2), starter: old))
+        let tenth = try #require(try wheatPlan(options: starterOptions(firstInoculum: 0.1), starter: old))
+        let first = try step(plan, "refresh-1")
+        #expect(first.ingredients == [
+            Ingredient(name: "Masa madre", grams: 5), Ingredient(name: "Harina", grams: 25), Ingredient(name: "Agua", grams: 25),
+        ])
+        #expect(try #require(first.idealMinutes) < (try #require(try step(tenth, "refresh-1").idealMinutes)))
+        // El último refresco sale del primero.
+        #expect(isClose(try grams(try step(plan, "refresh-2"), "Refresco 1"), lastRefreshStarter(flour: wheatFlour())))
+    }
+
+    @Test("refresco de arranque 1:2 al 100 %: 5 g + 10 g de harina + 10 g de agua, y más corto que el 1:5")
+    func firstRefreshHalf() throws {
+        let old = wheatStarter(lastRefreshed: "2026-11-25")
+        let plan = try #require(try wheatPlan(options: starterOptions(firstInoculum: 0.5), starter: old))
+        let fifth = try #require(try wheatPlan(options: starterOptions(firstInoculum: 0.2), starter: old))
+        let first = try step(plan, "refresh-1")
+        #expect(first.ingredients == [
+            Ingredient(name: "Masa madre", grams: 5), Ingredient(name: "Harina", grams: 10), Ingredient(name: "Agua", grams: 10),
+        ])
+        #expect(try #require(first.idealMinutes) < (try #require(try step(fifth, "refresh-1").idealMinutes)))
+    }
+
+    @Test("sin plan si el último refresco pide más masa madre de la que da el de arranque")
+    func firstRefreshTooSmall() throws {
+        // El 1:2 da 25 g; un último refresco 1:1:1 para un 20 % pide unos 84 g.
+        let options = starterOptions(inoculum: 1, firstInoculum: 0.5)
+        #expect(failure(try wheatResult(options: options, starter: wheatStarter(lastRefreshed: "2026-11-25"))) == .notEnoughStarter)
     }
 
     @Test("con 3 g en el tarro se añade un refresco 1:5; con 1 g no hay plan")

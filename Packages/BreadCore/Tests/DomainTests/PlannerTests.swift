@@ -159,7 +159,9 @@ struct PlannerTests {
 
     @Test("casa a 12 °C y a 31 °C: hay plan o noFit, en menos de 2 s", arguments: [12.0, 31.0])
     func extremeTemperatures(celsius: Double) throws {
-        let request = try weekend(home: Home(day: celsius, night: celsius, ovenLight: 27))
+        // La masa madre de 9 días lleva refresco de arranque: es la búsqueda más grande (fermento,
+        // los dos inóculos, sitio del bloque y nevera).
+        let request = try october3(home: Home(day: celsius, night: celsius, ovenLight: 27))
         let clock = ContinuousClock()
         var result: PlanResult?
         let elapsed = clock.measure { result = Planner.plan(request) }
@@ -209,5 +211,53 @@ struct PlannerTests {
         #expect(plan.options.lastRefreshInoculum == 0.2)
         #expect(Array(plan.steps.prefix(done.count)) == done)
         #expect(try #require(plan.steps.first).start == start)
+    }
+
+    @Test("sin plan que llegue, el más cercano es el que menos se retrasa, no el de mejor pan")
+    func closestIsLeastLate() throws {
+        // Los datos del 3 de octubre con el pan para las 10:00: nada llega.
+        let readyBy = try at("2026-10-03", 10)
+        let request = try october3(anchor: .readyBy(readyBy))
+        let (closest, conflicts) = try noFit(Planner.plan(request))
+        let plan = try #require(closest)
+
+        // Lo antes que se puede tener el pan, empezando en `earliestStart` con cualquier opción.
+        let earliest = try at("2026-10-02", 11, 30)
+        var soonest: Instant?
+        for ratio in [0.1, 0.15, 0.2, 0.25, 0.3] {
+            for first in [0.1, 0.2, 0.5] {
+                for last in [1, 0.5, 0.2, 0.1] {
+                    for bulk in [Place.ambient, .ovenLight] {
+                        let proofs: [(Place, Int?)] = [(.ambient, nil)] + stride(from: 480, through: 840, by: 60).map { (.fridge, $0) }
+                        for (proof, minutes) in proofs {
+                            let options = PlanOptions(
+                                fermentRatio: ratio, lastRefreshInoculum: last, bulkPlace: bulk, proofPlace: proof, yeastBoost: false,
+                                fridgeProofMinutes: minutes, firstRefreshInoculum: first)
+                            guard let built = PlanBuilder.build(request, options: options, start: earliest, resume: nil) else { continue }
+                            if soonest.map({ built.ready < $0 }) ?? true { soonest = built.ready }
+                        }
+                    }
+                }
+            }
+        }
+        let late = try #require(soonest) - readyBy
+        #expect(late > 0)
+        #expect(conflicts.contains(.lateBy(minutes: late)))
+        #expect(plan.ready - readyBy == late)
+    }
+
+    @Test("al replanificar con el refresco de arranque hecho, su inóculo no cambia", arguments: [0.1, 0.5])
+    func resumeKeepsFirstRefresh(firstInoculum: Double) throws {
+        let start = try at("2026-10-02", 11, 30)
+        let request = try october3(anchor: .startAt(start))
+        let options = PlanOptions(fermentRatio: 0.15, lastRefreshInoculum: 0.2, bulkPlace: .ambient, proofPlace: .ambient,
+                                  yeastBoost: false, firstRefreshInoculum: firstInoculum)
+        let original = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
+        let first = try #require(original.steps.first { $0.id == "refresh-1" })
+        let resume = ResumePoint(done: [first], at: first.start.adding(minutes: 10), remainingFraction: 1, factorOverride: [:])
+
+        let plan = try chosen(Planner.plan(request, resume: resume, pinned: options))
+        #expect(plan.options.firstRefreshInoculum == firstInoculum)
+        #expect(plan.steps.first == first)
     }
 }

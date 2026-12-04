@@ -10,15 +10,20 @@ public struct PlanOptions: Hashable, Sendable, Codable {
     public var yeastBoost: Bool
     /// Minutos de la fermentación final en la nevera, dentro de `rules.fridgeProofHours`; `nil`, el mínimo.
     public var fridgeProofMinutes: Int?
+    /// Inóculo del refresco de arranque de una masa madre de más de 3 días en la nevera: 0,1
+    /// (5 g + 50 g de harina + 30 g de agua), 0,2 (5 + 25 + 25) o 0,5 (5 + 10 + 10). `nil` sin
+    /// refresco de arranque; con uno, `nil` vale 0,1.
+    public var firstRefreshInoculum: Double?
 
     public init(fermentRatio: Double, lastRefreshInoculum: Double?, bulkPlace: Place, proofPlace: Place,
-                yeastBoost: Bool, fridgeProofMinutes: Int? = nil) {
+                yeastBoost: Bool, fridgeProofMinutes: Int? = nil, firstRefreshInoculum: Double? = nil) {
         self.fermentRatio = fermentRatio
         self.lastRefreshInoculum = lastRefreshInoculum
         self.bulkPlace = bulkPlace
         self.proofPlace = proofPlace
         self.yeastBoost = yeastBoost
         self.fridgeProofMinutes = fridgeProofMinutes
+        self.firstRefreshInoculum = firstRefreshInoculum
     }
 }
 

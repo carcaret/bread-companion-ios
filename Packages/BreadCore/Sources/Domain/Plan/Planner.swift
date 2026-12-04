@@ -128,10 +128,17 @@ private struct Candidate {
         return handsSteps < other.handsSteps
     }
 
-    /// Menos conflictos; en empate, mejor pan.
+    /// Menos conflictos; en empate, menos retraso y después mejor pan.
     func isCloser(than other: Candidate) -> Bool {
         if conflicts.count != other.conflicts.count { return conflicts.count < other.conflicts.count }
+        if lateMinutes != other.lateMinutes { return lateMinutes < other.lateMinutes }
         return isBetter(than: other)
+    }
+
+    /// Minutos de retraso sobre la hora pedida (0 si llega).
+    var lateMinutes: Int {
+        for conflict in conflicts { if case .lateBy(let minutes) = conflict { return minutes } }
+        return 0
     }
 }
 
@@ -192,6 +199,7 @@ private struct Search {
         case .yeastPreferment: ratios = [ferment.allowed.lowerBound]
         }
         var inoculums: [Double?] = isStarter ? Planner.lastRefreshInoculums : [nil]
+        var firstInoculums: [Double?] = needsWakeUpRefresh() ? StarterRefreshes.wakeUpInoculums : [nil]
         let hasBulk = recipe.steps.contains { if case .bulk = $0 { true } else { false } }
         var bulkPlaces: [Place] = hasBulk ? [.ambient, .ovenLight] : [.ambient]
         var proofs: [(Place, Int?)] = [(.ambient, nil)]
@@ -210,19 +218,22 @@ private struct Search {
                 boosts = [pinned.yeastBoost]
             }
             if pins.inoculum { inoculums = [pinned.lastRefreshInoculum] }
+            if pins.firstInoculum { firstInoculums = [pinned.firstRefreshInoculum] }
             if pins.bulk { bulkPlaces = [pinned.bulkPlace] }
             if pins.proof { proofs = [(pinned.proofPlace, pinned.fridgeProofMinutes)] }
         }
 
         var combinations: [PlanOptions] = []
         for ratio in ratios {
-            for inoculum in inoculums {
-                for bulk in bulkPlaces {
-                    for (proof, fridgeMinutes) in proofs {
-                        for boost in boosts {
-                            combinations.append(PlanOptions(
-                                fermentRatio: ratio, lastRefreshInoculum: inoculum, bulkPlace: bulk, proofPlace: proof,
-                                yeastBoost: boost, fridgeProofMinutes: fridgeMinutes))
+            for first in firstInoculums {
+                for inoculum in inoculums {
+                    for bulk in bulkPlaces {
+                        for (proof, fridgeMinutes) in proofs {
+                            for boost in boosts {
+                                combinations.append(PlanOptions(
+                                    fermentRatio: ratio, lastRefreshInoculum: inoculum, bulkPlace: bulk, proofPlace: proof,
+                                    yeastBoost: boost, fridgeProofMinutes: fridgeMinutes, firstRefreshInoculum: first))
+                            }
                         }
                     }
                 }
@@ -231,12 +242,32 @@ private struct Search {
         return combinations
     }
 
+    /// Si la masa madre lleva más de 3 días en la nevera el día del arranque más tardío posible:
+    /// entonces hay refresco de arranque y se prueba su inóculo. (Un arranque anterior con 3 días
+    /// o menos no lo lleva y el constructor no mira esa opción.)
+    func needsWakeUpRefresh() -> Bool {
+        guard request.ferment == .wheatStarter || request.ferment == .ryeStarter,
+              let jar = request.starters.first(where: { $0.kind == request.ferment }) else { return false }
+        let latestStart: Instant
+        if let fixedStart {
+            latestStart = fixedStart
+        } else {
+            switch request.anchor {
+            case .startAt(let start): latestStart = start
+            case .readyBy(let target):
+                latestStart = target.secondsSinceEpoch > request.earliestStart.secondsSinceEpoch ? target : request.earliestStart
+            }
+        }
+        return jar.lastRefreshed.days(until: latestStart.localDate) > StarterRefreshes.maxDaysForSingleRefresh
+    }
+
     /// Qué opciones no cambian porque su primer paso ya está hecho: el fermento (y la levadura de
     /// apoyo, que va en la mezcla) con un refresco, el fermento de víspera o la mezcla hechos; el
-    /// inóculo con el último refresco hecho; el sitio del bloque con el reposo hecho; la
-    /// fermentación final con el formado hecho.
-    func pinnedFields() -> (ferment: Bool, inoculum: Bool, bulk: Bool, proof: Bool) {
-        guard let pinned, let resume else { return (false, false, false, false) }
+    /// inóculo del refresco de arranque con "refresh-1" hecho; el del último refresco con ese
+    /// refresco hecho; el sitio del bloque con el reposo hecho; la fermentación final con el
+    /// formado hecho.
+    func pinnedFields() -> (ferment: Bool, firstInoculum: Bool, inoculum: Bool, bulk: Bool, proof: Bool) {
+        guard let pinned, let resume else { return (false, false, false, false, false) }
         let done = Set(resume.done.map(\.id))
         let ferment = done.contains { $0.hasPrefix("refresh-") || $0 == "preferment" || $0 == "mix" }
         var inoculum = done.contains("mix")
@@ -245,7 +276,7 @@ private struct Search {
            let last = plan.steps.last(where: { if case .refresh = $0.action { true } else { false } }) {
             inoculum = done.contains(last.id)
         }
-        return (ferment, inoculum, done.contains("rest"), done.contains("shape"))
+        return (ferment, done.contains("refresh-1"), inoculum, done.contains("rest"), done.contains("shape"))
     }
 
     /// De `range.lowerBound` a `range.upperBound` en pasos de `step`, con los dos extremos.
