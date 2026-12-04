@@ -8,17 +8,6 @@ struct FermentationModel: Sendable {
     private static let fridgeCoolingMinutes = 120
     private static let fridgeTemperature = 4.0
 
-    /// Minutos que tarda el proceso empezando en `start`, o `nil` si pasa de 48 h o si el inóculo no es finito o es ≤ 0.
-    ///
-    /// - `temperature`: la temperatura de la masa en el instante dado.
-    /// - `hydration`: la de la masa madre; solo cuenta en `.refresh` (< 0,8 -> horas × 1,2).
-    /// - `factor`: multiplica las horas (lo aprendido de este panadero y su cocina).
-    /// - `coldStartDays`: días que el fermento estuvo en la nevera; suma al principio
-    ///   `60 + 12 × días` minutos (como mucho 240, redondeados a 15) en los que no avanza el progreso.
-    ///
-    /// Se integra en pasos de 15 min con la temperatura del inicio de cada paso. En la nevera
-    /// (≤ 6 °C) las 2 primeras horas cuentan a la media entre la temperatura de entrada (la del
-    /// paso anterior; 21 °C si se empieza dentro) y 4 °C.
     /// Los minutos del principio en los que un fermento que sale de la nevera tras `days` días no
     /// avanza: `60 + 12 × días`, como mucho 240, redondeados hacia arriba a 15.
     static func coldStartMinutes(days: Int) -> Int {
@@ -26,6 +15,18 @@ struct FermentationModel: Sendable {
         return (cold + stepMinutes - 1) / stepMinutes * stepMinutes
     }
 
+    /// Minutos que tarda el proceso empezando en `start`, o `nil` si pasa de 48 h o si el inóculo
+    /// no es finito o es ≤ 0.
+    ///
+    /// - `temperature`: la temperatura de la masa en el instante dado.
+    /// - `hydration`: la de la masa madre; solo cuenta en `.refresh` (< 0,8 → horas × 1,2).
+    /// - `factor`: multiplica las horas (lo aprendido de este panadero y su cocina).
+    /// - `coldStartDays`: días que el fermento estuvo en la nevera; suma al principio
+    ///   `coldStartMinutes(days:)` minutos en los que no avanza el progreso.
+    ///
+    /// Se integra en pasos de 15 min con la temperatura del inicio de cada paso. En la nevera
+    /// (≤ 6 °C) las 2 primeras horas cuentan a la media entre la temperatura de entrada (la del
+    /// paso anterior; 21 °C si se empieza dentro) y 4 °C.
     static func duration(
         _ process: FermentationProcess,
         inoculum: Double,

@@ -1,8 +1,9 @@
-/// Un día del calendario gregoriano, sin hora ni zona horaria: la fecha de una sesión.
+/// Un día del calendario gregoriano, sin hora ni zona horaria: el día de un refresco, de un hueco
+/// o de un cambio de hora.
 ///
-/// Sustituye a los `string` "YYYY-MM-DD" de la PWA. Se guarda como número de días desde el
-/// 1970-01-01, así que sumar días, comparar o calcular el lunes de la semana no depende de la
-/// zona horaria ni de los cambios de hora (la PWA lo resolvía parseando a las 12:00 UTC).
+/// Se guarda como número de días desde el 1970-01-01, así que sumar días, comparar o calcular el
+/// lunes de la semana no depende de la zona horaria ni de los cambios de hora. En JSON se escribe
+/// como "YYYY-MM-DD".
 public struct LocalDate: Hashable, Comparable, Sendable, Codable {
     /// Días transcurridos desde el 1970-01-01 (negativo antes).
     public let daysSinceEpoch: Int

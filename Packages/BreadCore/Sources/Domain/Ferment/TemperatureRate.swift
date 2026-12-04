@@ -34,8 +34,11 @@ private func line(_ a: (x: Double, y: Double), _ b: (x: Double, y: Double), at x
     a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x)
 }
 
-/// Logaritmo en base 2 sin Foundation: exponente exacto más el logaritmo de la mantisa por la
-/// serie de atanh; 0 si el valor no es finito o es ≤ 0 (los llamadores ya lo filtran) (la mantisa se lleva a [0,707; 1,414] para que converja deprisa).
+/// Logaritmo en base 2 sin Foundation. El valor se parte en mantisa y exponente (valor = mantisa ×
+/// 2^exponente): el exponente aporta su parte exacta y el logaritmo de la mantisa sale de la serie
+/// de atanh. La mantisa se lleva antes a [0,707; 1,414] para que la serie converja deprisa.
+///
+/// Devuelve 0 si el valor no es finito o es ≤ 0; quien la llama ya filtra esos casos.
 func log2Value(_ value: Double) -> Double {
     guard value.isFinite, value > 0 else { return 0 }
     var mantissa = value.significand

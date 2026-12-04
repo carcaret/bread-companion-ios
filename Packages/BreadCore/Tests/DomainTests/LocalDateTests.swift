@@ -2,9 +2,7 @@ import Foundation
 import Domain
 import Testing
 
-// Portados de tests/unit/dates.test.js (addDaysStr, getWeekStartStr) de la PWA.
-
-@Suite("addDaysStr")
+@Suite("Sumar días a una fecha")
 struct AddDaysTests {
     @Test("suma días positivos")
     func positive() { #expect(LocalDate("2026-04-24").adding(days: 7) == "2026-05-01") }
@@ -28,7 +26,7 @@ struct AddDaysTests {
     }
 }
 
-@Suite("getWeekStartStr")
+@Suite("El lunes de la semana")
 struct WeekStartTests {
     @Test("lunes devuelve el mismo lunes")
     func monday() { #expect(LocalDate("2026-04-20").weekStart == "2026-04-20") }
@@ -49,8 +47,8 @@ struct WeekStartTests {
     func yearBack() { #expect(LocalDate("2026-01-01").weekStart == "2025-12-29") }
 }
 
-/// Lo que en la PWA era un `string` "YYYY-MM-DD" es aquí un tipo: estas reglas sustituyen a las
-/// comprobaciones de formato que la PWA hacía con expresiones regulares.
+/// Una fecha es un tipo, no un texto: se lee y se escribe como "YYYY-MM-DD" y rechaza lo que no
+/// tiene ese formato o no existe.
 @Suite("LocalDate")
 struct LocalDateTests {
     @Test("se lee y se escribe como YYYY-MM-DD")

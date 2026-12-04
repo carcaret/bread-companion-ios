@@ -1,7 +1,7 @@
 import Domain
 
-// Literales cómodos para los tests: "2026-04-24" como fecha y "press_banca" como id. En el
-// código de producción las fechas se leen con `LocalDate(iso:)`, que puede fallar.
+// Literales cómodos para los tests: "2026-04-24" como fecha. En el código de producción las
+// fechas se leen con `LocalDate(iso:)`, que puede fallar.
 extension LocalDate: ExpressibleByStringLiteral {
     public init(stringLiteral value: String) {
         guard let date = LocalDate(iso: value) else { fatalError("Fecha de test inválida: \(value)") }
