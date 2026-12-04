@@ -73,11 +73,16 @@ struct WhenStep: View {
             HStack {
                 Text(NewPlanText.extraGap)
                 Spacer()
-                Button(NewPlanText.removeGap, role: .destructive) {
+                // La zona de toque (44 pt) va en la etiqueta: fuera del botón solo agranda el hueco.
+                Button(role: .destructive) {
                     model.removeExtraGap(at: index)
+                } label: {
+                    Text(NewPlanText.removeGap)
+                        .frame(minWidth: TouchTarget.minimum, minHeight: TouchTarget.minimum)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.borderless)
-                .frame(minHeight: TouchTarget.minimum)
+                .accessibilityIdentifier(AccessibilityID.newPlanRemoveGap)
             }
             DatePicker(NewPlanText.gapStart, selection: extraGapBinding(index, start: true),
                        displayedComponents: [.date, .hourAndMinute])

@@ -38,6 +38,8 @@ enum AccessibilityID {
     /// paso, porque los de debajo en la pila siguen ahí.
     static func newPlanNext(_ stage: String) -> String { "new-plan-next-\(stage)" }
     static let newPlanAddGap = "new-plan-add-gap"
+    /// «Quitar» de un hueco solo para este plan.
+    static let newPlanRemoveGap = "new-plan-remove-gap"
     static let newPlanNoFit = "new-plan-no-fit"
     static let newPlanTimeline = "new-plan-timeline"
     /// Una fila de la lista corta del plan (el id del paso con manos).

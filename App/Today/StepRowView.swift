@@ -15,6 +15,14 @@ struct StepRowView: View {
     let openGuide: (() -> Void)?
     @State private var showsWhy = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// La columna de la hora y la de la marca crecen con la letra: con anchos fijos, la marca se
+    /// cortaba con letra grande.
+    @ScaledMetric(relativeTo: .subheadline) private var timeWidth: CGFloat = 46
+    @ScaledMetric(relativeTo: .body) private var markWidth: CGFloat = 18
+    private static let columnSpacing: CGFloat = 10
+
+    /// Lo de debajo del título empieza donde él: tras la hora y la marca con sus separaciones.
+    private var titleInset: CGFloat { timeWidth + markWidth + 2 * Self.columnSpacing }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -34,16 +42,16 @@ struct StepRowView: View {
         Button {
             withAnimation(reduceMotion ? nil : .snappy) { toggle() }
         } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: Self.columnSpacing) {
                 Text(row.time)
                     .font(.subheadline)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                    .frame(minWidth: 46, alignment: .leading)
+                    .frame(minWidth: timeWidth, alignment: .leading)
                 // El estado ya lo dice el valor de accesibilidad: VoiceOver no lee el glifo.
                 Text(mark)
                     .foregroundStyle(markColor)
-                    .frame(width: 18)
+                    .frame(width: markWidth)
                     .accessibilityHidden(true)
                 Text(row.title)
                     .font(row.state == .now ? .body.weight(.semibold) : .body)
@@ -97,8 +105,7 @@ struct StepRowView: View {
                 .accessibilityIdentifier(AccessibilityID.todayGuide(row.id))
             }
         }
-        // Debajo del título: la hora (46) y la marca (18) con sus separaciones.
-        .padding(.leading, 84)
+        .padding(.leading, titleInset)
         .padding(.bottom, 6)
     }
 
@@ -131,7 +138,7 @@ struct StepRowView: View {
             .controlSize(.large)
             .tint(isDone ? Color.accentColor : Theme.control)
             .accessibilityIdentifier(isDone ? AccessibilityID.todayMarkDone : AccessibilityID.todayLook)
-            .padding(.leading, 84)
+            .padding(.leading, titleInset)
             .padding(.bottom, 8)
     }
 
