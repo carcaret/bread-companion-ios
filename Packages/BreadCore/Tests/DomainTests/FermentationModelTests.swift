@@ -43,13 +43,13 @@ struct FermentationModelTests {
 
     @Test("bloque de trigo con 26 % de masa madre a 26,5 °C: el punto ideal llega antes de 3 h")
     func bloqueDeTrigo() throws {
-        let h = try #require(hours(.bulk(.wheatStarter), inoculum: 0.26, hydration: 0.8, celsius: 26.5))
+        let h = try #require(hours(.bulk(.wheatStarter), inoculum: 0.26, hydration: 0.65, celsius: 26.5))
         #expect((0.0...3.0).contains(h))
     }
 
     @Test("fermentación final de trigo con 20 % a 26 °C: 50–80 min")
     func finalDeTrigo() throws {
-        let h = try #require(hours(.finalProof(.wheatStarter), inoculum: 0.2, hydration: 0.8, celsius: 26))
+        let h = try #require(hours(.finalProof(.wheatStarter), inoculum: 0.2, hydration: 0.65, celsius: 26))
         #expect((50.0 / 60...80.0 / 60).contains(h))
     }
 
@@ -114,5 +114,15 @@ struct FermentationModelTests {
         #expect(isClose(ReferenceCurves.hoursAt21(.bulk(.wheatStarter), inoculum: 0.2), 5.2))
         #expect(isClose(log2Value(8), 3, digits: 9) && isClose(log2Value(0.3), -1.736965594, digits: 8))
         #expect(isClose(relativeRate(at: 22), 1.125) && relativeRate(at: 0) == 0.05 && relativeRate(at: 50) == 1.5)
+    }
+
+    @Test("la hidratación de la masa no cambia el bloque; la de la masa madre sí cambia el refresco")
+    func hidratacionSoloEnElRefresco() throws {
+        let seco = try #require(hours(.bulk(.wheatStarter), inoculum: 0.26, hydration: 0.65, celsius: 24))
+        let humedo = try #require(hours(.bulk(.wheatStarter), inoculum: 0.26, hydration: 1, celsius: 24))
+        #expect(seco == humedo)
+        let firme = try #require(hours(.refresh(.wheatStarter), inoculum: 0.2, hydration: 0.6, celsius: 24))
+        let liquida = try #require(hours(.refresh(.wheatStarter), inoculum: 0.2, hydration: 1, celsius: 24))
+        #expect(firme > liquida)
     }
 }

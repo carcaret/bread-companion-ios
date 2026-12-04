@@ -11,6 +11,7 @@ public struct FermentationModel: Sendable {
     /// Minutos que tarda el proceso empezando en `start`, o `nil` si pasa de 48 h.
     ///
     /// - `temperature`: la temperatura de la masa en el instante dado.
+    /// - `hydration`: la de la masa madre; solo cuenta en `.refresh` (< 0,8 -> horas × 1,2).
     /// - `factor`: multiplica las horas (lo aprendido de este panadero y su cocina).
     /// - `coldStartDays`: días que el fermento estuvo en la nevera; suma al principio
     ///   `60 + 12 × días` minutos (como mucho 240, redondeados a 15) en los que no avanza el progreso.
@@ -27,8 +28,10 @@ public struct FermentationModel: Sendable {
         factor: Double,
         coldStartDays: Int?
     ) -> Int? {
-        let hours = ReferenceCurves.hoursAt21(process, inoculum: inoculum)
-            * factor * (hydration < 0.8 ? 1.2 : 1)
+        // La firmeza (hidratación < 0,8) solo ralentiza el refresco de la masa madre.
+        var firmness = 1.0
+        if case .refresh = process, hydration < 0.8 { firmness = 1.2 }
+        let hours = ReferenceCurves.hoursAt21(process, inoculum: inoculum) * factor * firmness
         guard hours > 0 else { return nil }
 
         var elapsed = 0
