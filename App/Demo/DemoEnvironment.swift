@@ -1,0 +1,63 @@
+import Adapters
+import Application
+import Domain
+import Foundation
+
+/// Lo que cambia al arrancar para las capturas y los tests de interfaz (`LaunchArgument`): el reloj
+/// parado y los datos de ejemplo en una carpeta temporal nueva, sin tocar los datos de verdad.
+/// Nunca se usa en el iPhone. Lo usa solo `CompositionRoot`.
+struct DemoEnvironment {
+    let isDemo: Bool
+    let isDataUnreadable: Bool
+    let isDataEmpty: Bool
+
+    init(arguments: [String] = ProcessInfo.processInfo.arguments) {
+        isDemo = LaunchArgument.demo.isPresent(in: arguments)
+        isDataUnreadable = LaunchArgument.unreadableData.isPresent(in: arguments)
+        isDataEmpty = LaunchArgument.emptyData.isPresent(in: arguments)
+    }
+
+    /// El reloj de la demo, parado en `DemoData.now`.
+    var clock: any Clock { FixedClock(instant: DemoData.now) }
+
+    /// Un fichero nuevo en una carpeta temporal con los datos de ejemplo; con `-sin-datos`, sin
+    /// nada (el primer arranque); con `-datos-ilegibles`, estropeado (la pantalla de error).
+    func store(recipes: [Recipe]) -> any BreadDataStore {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("demo-\(UUID().uuidString)")
+            .appendingPathComponent("bread-data.json")
+        let store = JSONFileBreadDataStore(file: file)
+        if isDataUnreadable {
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? Data("esto no es un bread-data.json".utf8).write(to: file)
+            return store
+        }
+        return DemoStore(file: store, seed: isDataEmpty ? nil : DemoData.make(recipes: recipes))
+    }
+}
+
+/// El fichero de la demo, con los datos de ejemplo guardados en él justo antes de la primera
+/// lectura: así se guardan con el mismo formato que los de verdad, y lo que cambie la demo se
+/// guarda encima.
+actor DemoStore: BreadDataStore {
+    private let file: JSONFileBreadDataStore
+    private var seed: BreadData?
+
+    init(file: JSONFileBreadDataStore, seed: BreadData?) {
+        self.file = file
+        self.seed = seed
+    }
+
+    func load() async throws -> BreadData? {
+        if let seed {
+            try await file.save(seed)
+            self.seed = nil
+        }
+        return try await file.load()
+    }
+
+    func save(_ data: BreadData) async throws {
+        seed = nil
+        try await file.save(data)
+    }
+}

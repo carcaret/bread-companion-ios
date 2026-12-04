@@ -4,8 +4,9 @@
 // Domain. Application (los datos de la app y su puerto de almacenamiento) depende de Domain;
 // Adapters (el fichero JSON), de Application y Domain; Presentation (los textos de las pantallas), de
 // Domain; ViewModels (el estado de cada pantalla, @Observable), de Application, Presentation y
-// Domain; BreadCoreTesting (dobles y tests de contrato), de Application, Domain y RecipeCatalog.
-// Solo las apps conocen los adaptadores. Los tests corren también en Linux.
+// Domain; AppleAdapters (avisos locales y portapapeles, tras `#if canImport`: en Linux compila
+// vacío), de Application y Domain; BreadCoreTesting (dobles y tests de contrato), de Application,
+// Domain y RecipeCatalog. Solo las apps conocen los adaptadores. Los tests corren también en Linux.
 import PackageDescription
 
 let package = Package(
@@ -16,6 +17,7 @@ let package = Package(
         .library(name: "RecipeCatalog", targets: ["RecipeCatalog"]),
         .library(name: "Application", targets: ["Application"]),
         .library(name: "Adapters", targets: ["Adapters"]),
+        .library(name: "AppleAdapters", targets: ["AppleAdapters"]),
         .library(name: "Presentation", targets: ["Presentation"]),
         .library(name: "ViewModels", targets: ["ViewModels"]),
     ],
@@ -24,6 +26,7 @@ let package = Package(
         .target(name: "RecipeCatalog", dependencies: ["Domain"], resources: [.process("Resources")]),
         .target(name: "Application", dependencies: ["Domain"]),
         .target(name: "Adapters", dependencies: ["Application", "Domain"]),
+        .target(name: "AppleAdapters", dependencies: ["Application", "Domain"]),
         .target(name: "Presentation", dependencies: ["Domain"]),
         .target(name: "ViewModels", dependencies: ["Application", "Presentation", "Domain"]),
         // Para los tests: dobles de los puertos y tests de contrato que cualquier adaptador debe pasar.

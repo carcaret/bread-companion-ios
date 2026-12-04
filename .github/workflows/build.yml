@@ -1,5 +1,17 @@
-# Tests del paquete en cada PR y en master, en Linux y con la misma imagen que Packages/BreadCore/test.sh.
-# Cuando exista la app (App/), aquí irán sus jobs, como en gym-companion-ios.
+# Tests en cada PR y en master. Solo en master, y solo si pasan, publica la app sin firmar como
+# release "latest": la firma (Apple ID gratuito) y la instalación en el iPhone las hace el NAS
+# (ios-signer). Si los tests fallan, el iPhone se queda con la versión anterior.
+# (El número de ejecución de este workflow es el número de compilación de la app.)
+#
+# Todo va en paralelo, cada cosa en su máquina: el paquete en Linux, la app con sus tests de
+# interfaz en el simulador y la compilación de la release. El job app deja en el resumen del run
+# su cronología (también el arranque del simulador, que va en segundo plano) y lo que tarda cada
+# test, y sube las capturas (artefacto capturas) y los logs enteros con el .xcresult (con el vídeo
+# de los fallos) como artefacto diagnostico-app.
+#
+# Un test de interfaz que falla se repite una vez en la misma máquina (como en gym-companion-ios:
+# un fallo del entorno costaba otro run entero). El resumen del run lista los que han necesitado
+# repetirse, y el .xcresult guarda el vídeo del primer intento.
 name: build
 
 on:
@@ -7,12 +19,17 @@ on:
   push:
     branches: [master]
 
+permissions:
+  contents: read
+
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   core-linux:
+    # El paquete entero, con la misma imagen que Packages/BreadCore/test.sh: solo AppleAdapters,
+    # tras `#if canImport`, toca frameworks de Apple.
     runs-on: ubuntu-latest
     container: swift:6.3.3
     steps:
@@ -20,3 +37,134 @@ jobs:
       - name: Tests del paquete (Linux)
         working-directory: Packages/BreadCore
         run: swift test
+
+  app:
+    # La app y sus tests de interfaz en el simulador del iPhone.
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # para restore-mtimes.sh
+      - name: Inicio
+        run: scripts/ci-start.sh
+
+      # Compilación incremental: la carpeta de compilación de Xcode de la última ejecución, con
+      # cada fichero en la fecha de su commit para que solo se recompile lo que cambia. Las
+      # ejecuciones de master guardan la caché que usan las PR.
+      - name: Fechas de los ficheros
+        run: scripts/restore-mtimes.sh
+      - uses: actions/cache@v4
+        with:
+          path: build
+          key: app-debug-${{ github.sha }}
+          restore-keys: app-debug-
+
+      - name: Generar proyecto
+        run: |
+          scripts/ci-xcodegen.sh
+          xcodebuild -version
+          swift --version
+          scripts/ci-timeline.sh mark "proyecto generado"
+
+      - name: Simulador
+        id: sim
+        uses: ./.github/actions/simulator-start
+
+      - name: Compilar la app y los tests
+        run: |
+          scripts/ci-xcodebuild.sh build.log 40 "app compilada" build-for-testing \
+            -project BreadCompanion.xcodeproj \
+            -scheme BreadCompanion \
+            -destination "id=$SIM_UDID" \
+            -derivedDataPath build \
+            -showBuildTimingSummary \
+            COMPILER_INDEX_STORE_ENABLE=NO
+
+      - name: Esperar al simulador
+        run: scripts/ci-simulator.sh wait
+
+      - name: Tests de la app en el simulador
+        run: |
+          scripts/ci-timeline.sh mark "tests: empiezan"
+          scripts/ci-xcodebuild.sh test.log 60 "tests: terminan" test-without-building \
+            -project BreadCompanion.xcodeproj \
+            -scheme BreadCompanion \
+            -destination "id=$SIM_UDID" \
+            -derivedDataPath build \
+            -resultBundlePath Tests.xcresult \
+            -retry-tests-on-failure -test-iterations 2
+
+      - name: Fin
+        if: always()
+        uses: ./.github/actions/simulator-finish
+        with:
+          sim-key: ${{ steps.sim.outputs.key }}
+          xcresult: Tests.xcresult
+          title: app
+          tests-title: Tests de la app
+          capturas: capturas
+          diagnostico: diagnostico-app
+
+  release-build:
+    # La release se compila a la vez que corren los tests (también en las PR: así se sabe que
+    # compila en Release) y solo se publica, en el job publish, si todo pasa en master.
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fechas de los ficheros   # ver el job app
+        run: scripts/restore-mtimes.sh
+      - uses: actions/cache@v4
+        with:
+          path: build
+          key: app-release-${{ github.sha }}
+          restore-keys: app-release-
+
+      - name: Generar proyecto
+        run: scripts/ci-xcodegen.sh
+
+      - name: Compilar (sin firmar)
+        run: |
+          scripts/ci-xcodebuild.sh release.log 30 "release compilada" build \
+            -project BreadCompanion.xcodeproj \
+            -scheme BreadCompanion \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO
+
+      - name: Empaquetar .ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/BreadCompanion.app Payload/
+          zip -qr BreadCompanion.ipa Payload
+          shasum -a 256 BreadCompanion.ipa | tee BreadCompanion.ipa.sha256
+          rm -rf build/Index.noindex build/Logs   # lo que no sirve a la caché (ver simulator-finish)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: |
+            BreadCompanion.ipa
+            BreadCompanion.ipa.sha256
+          retention-days: 7
+
+  publish:
+    needs: [core-linux, app, release-build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # crear la release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ipa
+      - name: Publicar release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci-publish.sh

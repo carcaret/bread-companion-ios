@@ -4,3 +4,8 @@
 *.xcodeproj
 DerivedData/
 .DS_Store
+# Lo que genera la compilación de la app (XcodeGen y el CI).
+App/Info.plist
+build/
+Payload/
+*.ipa

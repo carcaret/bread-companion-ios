@@ -1,0 +1,70 @@
+# Proyecto de Xcode generado con XcodeGen (el .xcodeproj y App/Info.plist no se versionan).
+name: BreadCompanion
+options:
+  bundleIdPrefix: com.carcaret
+  developmentLanguage: es
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"   # el workflow lo sustituye por el número de ejecución
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+packages:
+  BreadCore:
+    path: Packages/BreadCore
+targets:
+  BreadCompanion:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - package: BreadCore
+        product: Domain
+      - package: BreadCore
+        product: RecipeCatalog
+      - package: BreadCore
+        product: Application
+      - package: BreadCore
+        product: Presentation
+      - package: BreadCore
+        product: ViewModels
+      - package: BreadCore
+        product: Adapters
+      - package: BreadCore
+        product: AppleAdapters
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Pan
+        CFBundleDevelopmentRegion: es
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Sin pantalla de arranque propia: el fondo del sistema (y la app a pantalla completa).
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.carcaret.breadcompanion
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # El marrón de la maqueta: el sistema decide dónde va, sin `.tint` en la raíz.
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    scheme:
+      testTargets: [BreadCompanionUITests]
+      gatherCoverageData: false
+  BreadCompanionUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    # Los argumentos de arranque y los identificadores de accesibilidad, los mismos que la app.
+    sources: [UITests, App/Shared/LaunchArgument.swift, App/Shared/AccessibilityID.swift]
+    dependencies:
+      - target: BreadCompanion
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.carcaret.breadcompanion.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: BreadCompanion
