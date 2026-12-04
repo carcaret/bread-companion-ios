@@ -109,4 +109,22 @@ struct SpeedLearningTests {
         #expect(SpeedLearning.learn(from: repeated, request: request).starters
             == SpeedLearning.learn(from: single, request: request).starters)
     }
+
+    @Test("con levadura fresca, un 'todavía no' en el bloque sube yeastFactor y no toca la masa madre")
+    func freshYeastNotYetRaisesYeastFactor() throws {
+        let base = try request()
+        let request = PlanRequest(
+            recipe: base.recipe, ferment: .freshYeast, pieces: base.pieces, pieceWeight: base.pieceWeight, anchor: base.anchor,
+            earliestStart: base.earliestStart, home: base.home, gaps: base.gaps, extraBlocked: base.extraBlocked,
+            equipment: base.equipment, starters: base.starters, yeastFactor: base.yeastFactor, utcOffset: base.utcOffset)
+        guard case .plan(let plan) = Planner.plan(request) else { throw NoPlan() }
+        let bulk = try #require(plan.steps.first { $0.process == .bulk(.freshYeast) })
+        let control = try #require(plan.steps.first { $0.action == .control(bulk.id) })
+        var bake = Bake(id: "horneada", plan: plan)
+        bake.controls = [record(control, bulk, .notYet, elapsed: bulk.idealMinutes ?? bulk.minutes, at: try at("2026-10-03", 9))]
+
+        let learned = SpeedLearning.learn(from: bake, request: request)
+        #expect(learned.yeastFactor > request.yeastFactor)
+        #expect(learned.starters == request.starters)
+    }
 }
