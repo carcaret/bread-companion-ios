@@ -23,10 +23,22 @@ struct ReminderPlannerTests {
 
         let reminders = ReminderPlanner.reminders(for: bake, now: now)
 
-        let expected = attended.filter { bake.done[$0.id] == nil && $0.start > now }
+        let expected = attended.filter { bake.done[$0.id] == nil && $0.start >= now.adding(minutes: ReminderPlanner.leadMinutes) }
         #expect(reminders.map(\.id) == expected.map { "pan-\(bake.id)-\($0.id)" })
         #expect(reminders.map(\.at) == expected.map(\.start))
         #expect(!reminders.contains { $0.id == "pan-\(bake.id)-\(attended[2].id)" })
+    }
+
+    @Test("un paso que empieza en menos de 10 min no avisa (quien acaba de empezar está delante de la app); a los 10 min, sí")
+    func noReminderForImminentStep() throws {
+        let bake = try sampleBake()
+        let attended = bake.plan.steps.filter { ($0.kind == .hands || $0.kind == .control) && bake.done[$0.id] == nil }
+        let next = try #require(attended.first)
+        let id = "pan-\(bake.id)-\(next.id)"
+        #expect(ReminderPlanner.leadMinutes == 10)
+        #expect(!ReminderPlanner.reminders(for: bake, now: next.start.adding(minutes: -5)).contains { $0.id == id })
+        #expect(!ReminderPlanner.reminders(for: bake, now: next.start.adding(minutes: -9)).contains { $0.id == id })
+        #expect(ReminderPlanner.reminders(for: bake, now: next.start.adding(minutes: -10)).contains { $0.id == id })
     }
 
     @Test("un paso hecho no avisa aunque su hora sea futura")
