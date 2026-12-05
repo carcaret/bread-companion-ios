@@ -138,7 +138,9 @@ struct Timeline {
     /// Un control espera a saber cuándo empieza el paso siguiente: van a la misma hora.
     private var pendingControl: PlannedStep?
 
-    init(request: PlanRequest, start: Instant, resume: ResumePoint?) {
+    /// `spans`: los tramos bloqueados, si ya están calculados (de antes del inicio hasta, como poco,
+    /// `windowMinutes` después); si no, se calculan aquí.
+    init(request: PlanRequest, start: Instant, resume: ResumePoint?, spans: [Span]? = nil) {
         home = request.home
         offsets = request.utcOffsets
         earliestStart = request.earliestStart
@@ -149,7 +151,7 @@ struct Timeline {
         cursor = request.utcOffsets.localize(start)
         let windowStart = Swift.min(resume?.at.secondsSinceEpoch ?? start.secondsSinceEpoch, start.secondsSinceEpoch)
         let windowEnd = Swift.max(resume?.at.secondsSinceEpoch ?? start.secondsSinceEpoch, start.secondsSinceEpoch)
-        spans = blockedSpans(
+        self.spans = spans ?? blockedSpans(
             request.gaps, extra: request.extraBlocked,
             from: Instant(secondsSinceEpoch: windowStart, utcOffsetSeconds: start.utcOffsetSeconds),
             to: Instant(secondsSinceEpoch: windowEnd, utcOffsetSeconds: start.utcOffsetSeconds).adding(minutes: Self.windowMinutes),

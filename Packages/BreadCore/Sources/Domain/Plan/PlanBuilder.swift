@@ -7,10 +7,13 @@ enum PlanBuilder {
         try? attempt(request, options: options, start: start, resume: resume).get()
     }
 
-    /// Como `build`, pero dice por qué no hay plan.
-    static func attempt(_ request: PlanRequest, options: PlanOptions, start: Instant, resume: ResumePoint?) -> Result<Plan, PlanFailure> {
+    /// Como `build`, pero dice por qué no hay plan. `spans`: los tramos bloqueados ya calculados (el
+    /// planificador los calcula una vez para todos los planes que prueba); tienen que cubrir desde
+    /// el inicio (o la reanudación) hasta `Timeline.windowMinutes` después.
+    static func attempt(_ request: PlanRequest, options: PlanOptions, start: Instant, resume: ResumePoint?,
+                        spans: [Span]? = nil) -> Result<Plan, PlanFailure> {
         do {
-            return .success(try Builder(request, options: options, start: start, resume: resume).run())
+            return .success(try Builder(request, options: options, start: start, resume: resume, spans: spans).run())
         } catch let failure as PlanFailure {
             return .failure(failure)
         } catch {
@@ -58,14 +61,14 @@ private final class Builder {
     /// El primer paso no hecho que calcula agua: el que recibe `ResumePoint.nextWaterTargetOffset`.
     let waterOffsetStepID: String?
 
-    init(_ request: PlanRequest, options: PlanOptions, start: Instant, resume: ResumePoint?) throws {
+    init(_ request: PlanRequest, options: PlanOptions, start: Instant, resume: ResumePoint?, spans: [Span]?) throws {
         let start = request.utcOffsets.localize(start)
         self.request = request
         self.options = options
         self.resume = resume
         recipe = request.recipe
         formula = try DoughFormula(request, options: options, start: start)
-        timeline = Timeline(request: request, start: start, resume: resume)
+        timeline = Timeline(request: request, start: start, resume: resume, spans: spans)
         var waterSteps: [String]
         switch formula.preparation {
         case .starter(_, let refreshes): waterSteps = refreshes.indices.map { "refresh-\($0 + 1)" }

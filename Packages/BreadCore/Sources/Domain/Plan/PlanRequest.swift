@@ -134,8 +134,14 @@ public struct UTCOffsets: Codable, Sendable, Equatable {
     /// La diferencia con UTC de ese día (0 si la lista está vacía). No da por hecho el orden: una
     /// lista leída de JSON no pasa por `init`.
     public func seconds(on date: LocalDate) -> Int {
-        let started = changes.filter { $0.from <= date }.max { $0.from < $1.from }
-        return (started ?? changes.min { $0.from < $1.from })?.seconds ?? 0
+        // Sin arrays intermedios: el planificador lo pide en cada paso de 15 min de cada plan probado.
+        var started: Change?
+        var first: Change?
+        for change in changes {
+            if first.map({ change.from < $0.from }) ?? true { first = change }
+            if change.from <= date, started.map({ $0.from < change.from }) ?? true { started = change }
+        }
+        return (started ?? first)?.seconds ?? 0
     }
 }
 
@@ -144,6 +150,8 @@ extension UTCOffsets {
     /// diferencia que trae, la diferencia de ese día y, con ella, otra vez el día. Así la hora local
     /// de un paso, la casa de día o de noche y el «HH:MM» de un cambio cuadran tras el cambio de hora.
     func localize(_ instant: Instant) -> Instant {
+        // Una sola diferencia (lo normal fuera de las semanas del cambio de hora): sin buscar el día.
+        if changes.count == 1 { return Instant(secondsSinceEpoch: instant.secondsSinceEpoch, utcOffsetSeconds: changes[0].seconds) }
         let first = Instant(secondsSinceEpoch: instant.secondsSinceEpoch, utcOffsetSeconds: seconds(on: instant.localDate))
         return Instant(secondsSinceEpoch: instant.secondsSinceEpoch, utcOffsetSeconds: seconds(on: first.localDate))
     }
