@@ -182,7 +182,9 @@ struct PlannerTests {
 
     @Test("con la casa a 19 °C, la fermentación final va a temperatura ambiente")
     func coolHouseProofsAtAmbient() throws {
-        let plan = try chosen(Planner.plan(try weekend(home: Home(day: 19, night: 19, ovenLight: 27))))
+        // Para las 16:00: a las 14:00 no llega ningún plan sin dejar el bloque pasado de noche.
+        let plan = try chosen(Planner.plan(try weekend(home: Home(day: 19, night: 19, ovenLight: 27),
+                                                       anchor: .readyBy(try at("2026-10-03", 16)))))
         #expect(plan.options.proofPlace == .ambient)
         #expect(try #require(plan.steps.first { $0.id == "proof" }).place == .ambient)
     }
@@ -334,7 +336,8 @@ struct PlannerTests {
         let request = try weekend()
         // Un 25 % de masa madre, fuera del rango preferido: libre, el planificador no lo elegiría.
         let options = PlanOptions(fermentRatio: 0.25, lastRefreshInoculum: 0.2, bulkPlace: .ambient, proofPlace: .ambient, yeastBoost: false)
-        let start = try at("2026-10-02", 13)
+        // A las 11:30: empezando más tarde, con estas opciones el bloque se pasa de noche y no hay plan.
+        let start = try at("2026-10-02", 11, 30)
         let original = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
         let mixIndex = try #require(original.steps.firstIndex { $0.id == "mix" })
         let done = Array(original.steps[...mixIndex])
@@ -390,7 +393,8 @@ struct PlannerTests {
 
     @Test("al replanificar con el refresco de arranque hecho, su inóculo no cambia", arguments: [0.1, 0.5])
     func resumeKeepsFirstRefresh(firstInoculum: Double) throws {
-        let start = try at("2026-10-02", 11, 30)
+        // A las 13:00: a las 11:30, con el de arranque 1:2:2 el refresco siguiente se pasa de noche.
+        let start = try at("2026-10-02", 13)
         let request = try october3(anchor: .startAt(start))
         let options = PlanOptions(fermentRatio: 0.15, lastRefreshInoculum: 0.2, bulkPlace: .ambient, proofPlace: .ambient,
                                   yeastBoost: false, firstRefreshInoculum: firstInoculum)
@@ -488,5 +492,82 @@ struct PlannerTests {
         let plan = try chosen(Planner.plan(request, resume: resume, pinned: options, allowYeastBoost: true))
         #expect(plan.options.yeastBoost)
         #expect(plan.options.fermentRatio == 0.15)
+    }
+
+    // MARK: - La primera prueba en el iPhone (sáb 5 dic 2026, hora de invierno, +1 h)
+
+    /// El pan de la primera prueba: trigo con masa madre, 2 × 700 g, listo el domingo a las 14:00
+    /// (lo que propone «Nuevo plan») y empezando el sábado a las 15:00, con la casa a 21 °C de día y
+    /// 19 °C de noche, dormir de 23:30 a 7:30, «No puedes» de 18:00 a 21:00 y la masa madre en la
+    /// nevera, refrescada ese mismo día.
+    private func december5(anchor: Anchor? = nil, grams: Double = 15) throws -> PlanRequest {
+        func at(_ date: LocalDate, _ hour: Int) throws -> Instant { try instant(date, hour, offset: 3600) }
+        return PlanRequest(
+            recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 700,
+            anchor: try anchor ?? .readyBy(at("2026-12-06", 14)), earliestStart: try at("2026-12-05", 15),
+            home: Home(day: 21, night: 19, ovenLight: 27), gaps: [sleep],
+            extraBlocked: [Span(start: try at("2026-12-05", 18), end: try at("2026-12-05", 21))],
+            equipment: Equipment(pots: 1, molds: [20, 20]),
+            starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: grams, hydration: 1, lastRefreshed: "2026-12-05", factor: 1)],
+            yeastFactor: 1, utcOffsets: UTCOffsets(fixed: 3600))
+    }
+
+    /// Las esperas de fermentación fuera de la nevera que se alargan más del margen
+    /// (`Planner.stretchAllowance`) mientras no se puede atender: la masa madre o la masa pasadas.
+    private func overfermented(_ plan: Plan, _ request: PlanRequest) -> [String] {
+        let spans = blockedSpans(request.gaps, extra: request.extraBlocked, from: plan.steps[0].start, to: plan.ready,
+                                 utcOffset: request.utcOffsets.seconds(on:))
+        return plan.steps.compactMap { step in
+            guard let ideal = step.idealMinutes, ideal > 0, step.place != .fridge,
+                  Double(step.minutes) > Double(ideal) * (1 + Planner.stretchAllowance) else { return nil }
+            let overrun = Span(start: step.start.adding(minutes: ideal), end: step.start.adding(minutes: step.minutes))
+            return spans.contains { $0.overlaps(overrun) } ? step.id : nil
+        }
+    }
+
+    // El plan que salió: el refresco de las 15:00 (13 g + 131 g + 131 g) llega a su punto hacia las
+    // 2:15 y nadie lo mira hasta las 7:30, más de 5 h pasado. Ningún plan llega a las 14:00 y el más
+    // cercano era el que antes acababa, sin mirar si la masa madre se pasaba.
+    @Test("5 dic: ninguna masa madre ni masa se pasa mientras se duerme; el plan más cercano llega al control dentro de su margen")
+    func december5StarterNotPastPeakWhileAsleep() throws {
+        let request = try december5()
+        let (closest, conflicts) = try noFit(Planner.plan(request))
+        let plan = try #require(closest)
+        #expect(overfermented(plan, request) == [], "\(plan.steps.map { "\($0.id) \($0.minutes)/\($0.idealMinutes ?? 0)" })")
+        #expect(!conflicts.contains { if case .overfermentsInGap = $0 { true } else { false } })
+        #expect(conflicts.contains { if case .lateBy = $0 { true } else { false } })
+        // Lo que menos cambia: el refresco empieza más tarde y lo demás sigue igual (se amasa a las
+        // 7:30 y el pan está a las 15:40, como en el plan que salió).
+        #expect(try #require(plan.steps.first { $0.id == "mix" }).start == (try instant("2026-12-06", 7, 30, offset: 3600)))
+        #expect(plan.ready == (try instant("2026-12-06", 15, 40, offset: 3600)))
+    }
+
+    @Test("sin plan que llegue, el más cercano es uno sin nada pasado aunque llegue más tarde que uno que deja la masa sola de noche")
+    func closestAvoidsOverfermenting() throws {
+        // Levadura fresca desde el viernes a las 23:00 para el sábado a las 14:00: amasar a las 23:00
+        // llegaría, pero con la masa sola toda la noche; el más cercano amasa a las 7:30.
+        let base = try october3(home: Home(day: 21, night: 19, ovenLight: 27), earliest: try at("2026-10-02", 23))
+        let request = PlanRequest(
+            recipe: base.recipe, ferment: .freshYeast, pieces: base.pieces, pieceWeight: base.pieceWeight, anchor: base.anchor,
+            earliestStart: base.earliestStart, home: base.home, gaps: base.gaps, extraBlocked: [], equipment: base.equipment,
+            starters: [], yeastFactor: 1, utcOffsets: base.utcOffsets)
+        let (closest, conflicts) = try noFit(Planner.plan(request))
+        let plan = try #require(closest)
+        #expect(overfermented(plan, request) == [])
+        #expect(try #require(plan.steps.first { $0.id == "mix" }).start == (try at("2026-10-03", 7, 30)))
+        #expect(conflicts.contains { if case .lateBy = $0 { true } else { false } })
+    }
+
+    @Test("una espera que se alarga en un hueco más del margen es un conflicto (regla 1): con la hora de empezar fija, noFit")
+    func overfermentingInGapIsAConflict() throws {
+        // Empezando sí o sí a las 15:00, todas las opciones dejan algo pasado de noche.
+        let request = try december5(anchor: .startAt(try instant("2026-12-05", 15, offset: 3600)))
+        let (closest, conflicts) = try noFit(Planner.plan(request))
+        let plan = try #require(closest)
+        let marked = conflicts.compactMap { conflict -> String? in
+            if case .overfermentsInGap(let id) = conflict { id } else { nil }
+        }
+        #expect(!marked.isEmpty)
+        #expect(marked == overfermented(plan, request))
     }
 }

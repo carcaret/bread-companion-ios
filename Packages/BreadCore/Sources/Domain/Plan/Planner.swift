@@ -10,6 +10,9 @@ public enum PlanResult: Sendable {
 public enum Conflict: Sendable, Equatable {
     /// Un paso con manos (o un control, o el horno) cae en un hueco.
     case handsInGap(stepID: String)
+    /// Una espera de fermentación fuera de la nevera se alarga más del margen
+    /// (`Planner.stretchAllowance`) mientras no se puede atender: la masa madre o la masa se pasaría.
+    case overfermentsInGap(stepID: String)
     /// El pan está listo tantos minutos después de la hora pedida.
     case lateBy(minutes: Int)
     /// Para llegar a la hora habría que empezar antes de `earliestStart`.
@@ -23,7 +26,8 @@ public enum Conflict: Sendable, Equatable {
 }
 
 /// Prueba muchas opciones con `PlanBuilder` y elige un solo plan (diseño, §7.5):
-/// 1. fuera los planes con manos en un hueco;
+/// 1. fuera los planes con manos en un hueco o con una masa madre (o una masa) que se pasa en un
+///    hueco: una espera que se alarga más de `stretchAllowance` mientras no se puede atender;
 /// 2. fuera los que acaban después de la hora pedida o empiezan antes de `earliestStart`;
 /// 3. el de menor `score` (mejor pan);
 /// 4. en empate, el de menos pasos con manos.
@@ -171,11 +175,18 @@ struct Candidate {
         return handsSteps < other.handsSteps
     }
 
-    /// Menos conflictos; en empate, menos retraso y después mejor pan.
+    /// Sin masa pasada en un hueco antes que con ella (un pan que llega tarde aún sale bien; uno
+    /// pasado, no); después, menos conflictos; en empate, menos retraso y después mejor pan.
     func isCloser(than other: Candidate) -> Bool {
+        if overferments != other.overferments { return !overferments }
         if conflicts.count != other.conflicts.count { return conflicts.count < other.conflicts.count }
         if lateMinutes != other.lateMinutes { return lateMinutes < other.lateMinutes }
         return isBetter(than: other)
+    }
+
+    /// Alguna espera se pasa en un hueco (`Conflict.overfermentsInGap`).
+    var overferments: Bool {
+        conflicts.contains { if case .overfermentsInGap = $0 { true } else { false } }
     }
 
     /// Minutos de retraso sobre la hora pedida (0 si llega).
@@ -376,9 +387,20 @@ private struct Search {
             return plan.ready.secondsSinceEpoch <= target.secondsSinceEpoch
         }
 
-        // Ni empezando lo antes posible llega: haría falta empezar antes.
+        // Ni empezando lo antes posible llega: haría falta empezar antes. Si así algo se pasa en un
+        // hueco, se prueba a empezar más tarde, de hora en hora (como mucho 24), hasta la primera
+        // hora en que nada se pasa: las siguientes llegan aún más tarde. Se deja de probar en cuanto
+        // llega más tarde que el más cercano que ya se tiene sin nada pasado.
         guard lastIndex >= 0, onTime(0) else {
             consider(plan(0), mustStartBeforeEarliest: true)
+            guard let first = plan(0), !overfermentedInGaps(pending(first)).isEmpty else { return }
+            let hourly = Planner.hourlyStepMinutes / Planner.startStepMinutes
+            for hour in 1...Planner.hourlyStarts {
+                guard let later = plan(hour * hourly) else { continue }
+                if let closest, !closest.overferments, later.ready - target > closest.lateMinutes { break }
+                consider(later, mustStartBeforeEarliest: true)
+                if overfermentedInGaps(pending(later)).isEmpty { break }
+            }
             return
         }
         var low = 0
@@ -427,9 +449,10 @@ private struct Search {
     /// Las reglas 1 y 2: manos en un hueco, empezar antes de `earliestStart` (o necesitarlo para
     /// llegar) y acabar tarde. Los pasos ya hechos no cuentan.
     func conflicts(of plan: Plan, mustStartBeforeEarliest: Bool) -> [Conflict] {
-        let done = Set(resume?.done.map(\.id) ?? [])
-        let pending = plan.steps.filter { !done.contains($0.id) }
-        var conflicts: [Conflict] = handsInGaps(pending).map { .handsInGap(stepID: $0) }
+        let pending = pending(plan)
+        let spans = blocked(pending)
+        var conflicts: [Conflict] = handsInGaps(pending, spans: spans).map { .handsInGap(stepID: $0) }
+        conflicts += overfermentedInGaps(pending, spans: spans).map { .overfermentsInGap(stepID: $0) }
         let startsEarly = resume == nil && pending.first.map { $0.start.secondsSinceEpoch < request.earliestStart.secondsSinceEpoch } == true
         if mustStartBeforeEarliest || startsEarly { conflicts.append(.startsBeforeEarliest) }
         if case .readyBy(let target) = request.anchor, plan.ready.secondsSinceEpoch > target.secondsSinceEpoch {
@@ -438,17 +461,41 @@ private struct Search {
         return conflicts
     }
 
-    /// Los pasos con manos, controles y hornos que tocan un tramo bloqueado (los mismos huecos
-    /// que mira el constructor).
-    func handsInGaps(_ steps: [PlannedStep]) -> [String] {
+    /// Los pasos que quedan por hacer (todos en un plan nuevo).
+    func pending(_ plan: Plan) -> [PlannedStep] {
+        let done = Set(resume?.done.map(\.id) ?? [])
+        return plan.steps.filter { !done.contains($0.id) }
+    }
+
+    /// Los tramos bloqueados que mira el constructor para esos pasos.
+    func blocked(_ steps: [PlannedStep]) -> [Span] {
         guard let first = steps.first else { return [] }
         let from = Swift.min(first.start.secondsSinceEpoch, resume?.at.secondsSinceEpoch ?? first.start.secondsSinceEpoch)
         let to = Swift.max(steps.map { $0.start.secondsSinceEpoch }.max() ?? from, from) + Timeline.windowMinutes * 60
-        let spans = blockedSpans(
+        return blockedSpans(
             request.gaps, extra: request.extraBlocked,
             from: Instant(secondsSinceEpoch: from, utcOffsetSeconds: first.start.utcOffsetSeconds),
             to: Instant(secondsSinceEpoch: to, utcOffsetSeconds: first.start.utcOffsetSeconds),
             utcOffset: request.utcOffsets.seconds(on:))
+    }
+
+    /// Las esperas de fermentación fuera de la nevera que se alargan más del margen
+    /// (`Planner.stretchAllowance`) y en las que lo alargado toca un tramo bloqueado: acaban en un
+    /// hueco (o justo antes, sin sitio para el paso siguiente) y nadie las atiende hasta que acaba.
+    /// En la nevera la masa casi no fermenta y aguanta.
+    func overfermentedInGaps(_ steps: [PlannedStep], spans: [Span]? = nil) -> [String] {
+        let spans = spans ?? blocked(steps)
+        return steps.compactMap { step in
+            guard step.process != nil, let ideal = step.idealMinutes, ideal > 0, step.place != .fridge,
+                  Double(step.minutes - ideal) / Double(ideal) > Planner.stretchAllowance else { return nil }
+            let overrun = Span(start: step.start.adding(minutes: ideal), end: step.start.adding(minutes: step.minutes))
+            return spans.contains { $0.overlaps(overrun) } ? step.id : nil
+        }
+    }
+
+    /// Los pasos con manos, controles y hornos que tocan un tramo bloqueado (los mismos huecos
+    /// que mira el constructor).
+    func handsInGaps(_ steps: [PlannedStep], spans: [Span]) -> [String] {
         return steps.compactMap { step in
             guard step.attendedMinutes > 0 || step.kind == .control else { return nil }
             let start = step.start.secondsSinceEpoch

@@ -219,7 +219,12 @@ struct NewPlanModelTests {
 
     @Test("si al recalcular desde ahora el plan ya no encaja, «Empezar» no empieza y enseña por qué")
     func beginStopsWhenRecomputedPlanNoLongerFits() async throws {
+        // Con levadura fresca y el pan para el viernes a las 16:00: desde las 7:30 llega; desde las
+        // 11:30, no. (Con la masa madre de 9 días ningún plan llega al sábado a las 14:00 sin dejar
+        // algo pasado de noche, ni empezando a las 7:30.)
         let (model, app) = try await model(try october3())
+        model.draft.ferment = .freshYeast
+        model.draft.anchor = .readyBy(try at("2026-10-02", 16))
         model.draft.earliestStart = try at("2026-10-02", 7, 30)
         model.compute()
         guard case .plan(let stale) = try #require(model.result) else {
@@ -344,7 +349,10 @@ struct NewPlanModelTests {
         #expect(!model.canBegin)
     }
 
-    @Test("el primer arranque (los tests de interfaz, «-sin-datos»): con levadura fresca hay plan; con fermento de víspera no llega")
+    // Antes, con levadura fresca salía un plan que amasaba a las 23:00 y dejaba la masa sola toda la
+    // noche (el bloque de 1 h 45 min alargado a casi 10 h); ahora eso es un conflicto y el más
+    // cercano amasa el sábado a las 7:30 y llega algo tarde.
+    @Test("el primer arranque (los tests de interfaz, «-sin-datos»): con levadura fresca no llega, y el más cercano amasa por la mañana; con fermento de víspera tampoco llega")
     func firstRunAtNight() async throws {
         // Como la demo: vie 2 oct a las 22:55.
         let store = InMemoryBreadDataStore()
@@ -355,10 +363,12 @@ struct NewPlanModelTests {
         let model = NewPlanModel(app: app, clock: clock)
         model.draft.ferment = .freshYeast
         model.compute()
-        guard case .plan = try #require(model.result) else {
-            Issue.record("se esperaba un plan: \(String(describing: model.result))")
+        guard case .noFit(let message, .some(let closest)) = try #require(model.result) else {
+            Issue.record("se esperaba noFit con el más cercano: \(String(describing: model.result))")
             return
         }
+        #expect(message.hasPrefix("No llega a la hora"), "\(message)")
+        #expect(try #require(closest.steps.first { $0.id == "mix" }).start == (try at("2026-10-03", 7, 30)))
         model.draft.ferment = .yeastPreferment
         model.compute()
         guard case .noFit(_, .some) = try #require(model.result) else {
