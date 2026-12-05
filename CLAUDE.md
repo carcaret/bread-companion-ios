@@ -43,9 +43,9 @@ maqueta/                     la maqueta HTML de referencia
 
 ### La app
 
-La referencia es el CI de GitHub: la app, `AppleAdapters` y los tests de interfaz se dan por buenos cuando el job `app` está en verde, y **todo tiene que funcionar sin Xcode en el Mac** (nada puede depender de él). Se hace push a la rama de la PR y se espera el resultado (`gh run list --branch <rama> --limit 1` para el id y `gh run watch <id> --exit-status`; si falla, `gh run view <id> --log-failed`). Las capturas: `gh run download <id> -n capturas -D <carpeta>`; el log entero y el `.xcresult` (con el vídeo de los fallos), en el artefacto `diagnostico-app`.
+**Todo se hace y se prueba en local; a GitHub se sube una sola vez, al final del trabajo entero** (decisión del usuario): nada de push ni PR por tarea. En local, el paquete con `test.sh` y la app con Xcode en el simulador del iPhone Air (abajo). El CI de GitHub es la comprobación final antes de fusionar, no la herramienta de iterar, y **todo tiene que funcionar sin Xcode en el Mac** (nada del proyecto puede depender de él). Para leer el resultado del CI (`gh run list --branch <rama> --limit 1` para el id y `gh run watch <id> --exit-status`; si falla, `gh run view <id> --log-failed`). Las capturas: `gh run download <id> -n capturas -D <carpeta>`; el log entero y el `.xcresult` (con el vídeo de los fallos), en el artefacto `diagnostico-app`.
 
-Si el Mac tiene Xcode, se puede usar para iterar más rápido (compilar, pasar los tests de interfaz en el simulador del iPhone Air), siempre con `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` delante de cada comando (`xcodebuild`, `xcrun simctl`), sin cambiar `xcode-select` ni usar `sudo`. Es opcional: cada cambio se sigue verificando en el CI.
+Con Xcode en el Mac se itera en local (compilar, pasar todos los tests de interfaz en el simulador del iPhone Air), siempre con `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` delante de cada comando (`xcodebuild`, `xcrun simctl`), sin cambiar `xcode-select` ni usar `sudo`. Si un día no hay Xcode, la app se verifica en el CI, pero igual: un solo push al final.
 
 ### CI
 
