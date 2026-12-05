@@ -19,6 +19,32 @@ public enum NewPlanText {
     public static let amountSection = "Cantidad"
     public static let pieces = "Piezas"
     public static let pieceWeight = "Peso por pieza"
+    public static let vesselSection = "Cómo lo horneas"
+
+    /// «Suelto», «Molde» u «Olla».
+    public static func vesselName(_ vessel: Vessel) -> String {
+        switch vessel {
+        case .loose: "Suelto"
+        case .mold: "Molde"
+        case .pot: "Olla"
+        }
+    }
+
+    /// Cuántas piezas caben a la vez en el horno y cuánto puede pesar cada una: «2 a la vez · hasta
+    /// 1 kg». Sin ninguno en los ajustes, dónde ponerlo.
+    public static func vesselDetail(_ vessel: Vessel, capacity: Int) -> String {
+        guard capacity > 0 else {
+            if case .pot = vessel { return "Ninguna en Ajustes" }
+            return "Ninguno en Ajustes"
+        }
+        return "\(capacity) a la vez · hasta \(weight(vessel.maxPieceWeight))"
+    }
+
+    /// «1 kg», «2 kg» o «700 g».
+    private static func weight(_ grams: Double) -> String {
+        let rounded = Int(grams.rounded())
+        return rounded % 1000 == 0 ? "\(rounded / 1000) kg" : "\(rounded) g"
+    }
 
     // MARK: - Cuándo
 
@@ -30,6 +56,8 @@ public enum NewPlanText {
     public static let homeSection = "Temperatura de casa"
     public static let day = "De día"
     public static let night = "De noche"
+    public static let ovenLight = "Horno con la luz"
+    public static let canUseOvenLight = "Puedo usar el horno con la luz"
     public static let gapsSection = "No puedo actuar"
     public static let fromSettings = "De ajustes"
     public static let addGap = "Añadir un hueco solo para este plan"
@@ -63,15 +91,16 @@ public enum NewPlanText {
         }
     }
 
-    /// «65 % de agua · olla» o «… · molde de 20 cm».
+    /// «65 % de agua · suelto, molde u olla» o «… · molde de 20 cm»: los recipientes que admite.
     public static func recipeLine(_ recipe: Recipe) -> String {
         let water = Int((recipe.hydration * 100).rounded())
-        let vessel: String
-        switch recipe.vessel {
-        case .pot: vessel = "olla"
-        case .mold(let cm): vessel = "molde de \(cm) cm"
+        var names = recipe.vessels.map { vessel -> String in
+            if case .mold = vessel.vessel, recipe.vessels.count > 1 { return "molde" }
+            return BakeText.vessel(vessel.vessel)
         }
-        return "\(water) % de agua · \(vessel)"
+        let last = names.popLast() ?? ""
+        let list = names.isEmpty ? last : names.joined(separator: ", ") + (last.hasPrefix("o") ? " u " : " o ") + last
+        return "\(water) % de agua · \(list)"
     }
 
     /// «Masa madre de trigo», «Fermento de víspera (levadura)», «Levadura fresca»…

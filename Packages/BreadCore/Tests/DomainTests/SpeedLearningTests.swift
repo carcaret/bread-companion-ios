@@ -12,7 +12,7 @@ struct SpeedLearningTests {
     private func request() throws -> PlanRequest {
         let sleep = Gap(weekdays: everyDay, start: TimeOfDay(hour: 23, minute: 30), end: TimeOfDay(hour: 7, minute: 30))
         return PlanRequest(
-            recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 960,
+            recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 960, vessel: .pot,
             anchor: .readyBy(try at("2026-10-03", 16)), earliestStart: try at("2026-10-02", 11, 30),
             home: Home(day: 24, night: 20, ovenLight: 27), gaps: [sleep], extraBlocked: [], equipment: Equipment(pots: 1, molds: []),
             starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: 15, hydration: 1, lastRefreshed: "2026-09-23", factor: 1)],
@@ -164,7 +164,7 @@ struct SpeedLearningTests {
         let rye = StarterState(id: "centeno", kind: .ryeStarter, grams: 100, hydration: 1, lastRefreshed: "2026-10-01", factor: 1)
         let wheat = StarterState(id: "trigo", kind: .wheatStarter, grams: 50, hydration: 1, lastRefreshed: "2026-10-01", factor: 1)
         let request = PlanRequest(
-            recipe: try recipe("rye"), ferment: .ryeStarter, pieces: 2, pieceWeight: 1000, anchor: .startAt(start), earliestStart: start,
+            recipe: try recipe("rye"), ferment: .ryeStarter, pieces: 2, pieceWeight: 1000, vessel: .mold(cm: 20), anchor: .startAt(start), earliestStart: start,
             home: Home(day: 22, night: 19, ovenLight: 27), gaps: [], extraBlocked: [], equipment: Equipment(pots: 1, molds: [20, 20]),
             starters: [wheat, rye], yeastFactor: 1, utcOffsets: UTCOffsets(fixed: offset))
         let options = PlanOptions(fermentRatio: 0.5, lastRefreshInoculum: 0.2, bulkPlace: .ambient, proofPlace: .ambient, yeastBoost: false)
@@ -185,7 +185,7 @@ struct SpeedLearningTests {
         let base = try request()
         let rye = StarterState(id: "centeno", kind: .ryeStarter, grams: 100, hydration: 1, lastRefreshed: "2026-10-01", factor: 1)
         let request = PlanRequest(
-            recipe: base.recipe, ferment: base.ferment, pieces: base.pieces, pieceWeight: base.pieceWeight, anchor: base.anchor,
+            recipe: base.recipe, ferment: base.ferment, pieces: base.pieces, pieceWeight: base.pieceWeight, vessel: base.vessel, anchor: base.anchor,
             earliestStart: base.earliestStart, home: base.home, gaps: base.gaps, extraBlocked: base.extraBlocked,
             equipment: base.equipment, starters: base.starters + [rye], yeastFactor: base.yeastFactor, utcOffsets: base.utcOffsets)
         guard case .plan(let plan) = Planner.plan(request) else { throw NoPlan() }
@@ -205,7 +205,7 @@ struct SpeedLearningTests {
     func freshYeastNotYetRaisesYeastFactor() throws {
         let base = try request()
         let request = PlanRequest(
-            recipe: base.recipe, ferment: .freshYeast, pieces: base.pieces, pieceWeight: base.pieceWeight, anchor: base.anchor,
+            recipe: base.recipe, ferment: .freshYeast, pieces: base.pieces, pieceWeight: base.pieceWeight, vessel: base.vessel, anchor: base.anchor,
             earliestStart: base.earliestStart, home: base.home, gaps: base.gaps, extraBlocked: base.extraBlocked,
             equipment: base.equipment, starters: base.starters, yeastFactor: base.yeastFactor, utcOffsets: base.utcOffsets)
         guard case .plan(let plan) = Planner.plan(request) else { throw NoPlan() }

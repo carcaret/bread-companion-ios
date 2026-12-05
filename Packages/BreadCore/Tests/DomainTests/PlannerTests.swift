@@ -20,7 +20,7 @@ struct PlannerTests {
         gaps: [Gap]? = nil, grams: Double = 15
     ) throws -> PlanRequest {
         PlanRequest(
-            recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 960,
+            recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 960, vessel: .pot,
             anchor: try anchor ?? .readyBy(at("2026-10-03", 14)), earliestStart: try earliest ?? at("2026-10-02", 11, 30),
             home: home, gaps: gaps ?? [sleep], extraBlocked: [], equipment: Equipment(pots: 1, molds: []),
             starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: grams, hydration: 1, lastRefreshed: "2026-09-23", factor: 1)],
@@ -31,15 +31,15 @@ struct PlannerTests {
     /// refresco), listo el sábado a las 14:00 salvo que se diga otra cosa.
     private func weekend(
         home: Home = Home(day: 24, night: 20, ovenLight: 27), anchor: Anchor? = nil, gaps: [Gap]? = nil, starterFactor: Double = 1,
-        grams: Double = 50
+        grams: Double = 50, ovenLightAllowed: Bool = true
     ) throws -> PlanRequest {
         PlanRequest(
-            recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 960,
+            recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 960, vessel: .pot,
             anchor: try anchor ?? .readyBy(at("2026-10-03", 14)), earliestStart: try at("2026-10-02", 11, 30),
             home: home, gaps: gaps ?? [sleep], extraBlocked: [], equipment: Equipment(pots: 1, molds: []),
             starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: grams, hydration: 1, lastRefreshed: "2026-10-01",
                                     factor: starterFactor)],
-            yeastFactor: 1, utcOffsets: UTCOffsets(fixed: 7200))
+            yeastFactor: 1, utcOffsets: UTCOffsets(fixed: 7200), ovenLightAllowed: ovenLightAllowed)
     }
 
     private func chosen(_ result: PlanResult) throws -> Plan {
@@ -100,7 +100,7 @@ struct PlannerTests {
         // penaliza 1 punto por hora), pero ningún paso con manos cae en el sueño.
         let base = try october3(anchor: .readyBy(try at("2026-10-03", 7)), earliest: try at("2026-10-02", 8))
         let request = PlanRequest(
-            recipe: base.recipe, ferment: .freshYeast, pieces: base.pieces, pieceWeight: base.pieceWeight, anchor: base.anchor,
+            recipe: base.recipe, ferment: .freshYeast, pieces: base.pieces, pieceWeight: base.pieceWeight, vessel: base.vessel, anchor: base.anchor,
             earliestStart: base.earliestStart, home: base.home, gaps: base.gaps, extraBlocked: [], equipment: base.equipment,
             starters: [], yeastFactor: 1, utcOffsets: base.utcOffsets)
         let plan = try chosen(Planner.plan(request))
@@ -180,13 +180,23 @@ struct PlannerTests {
         #expect(try #require(plan.steps.first { $0.id == "proof" }).place == .fridge)
     }
 
-    @Test("con la casa a 19 °C, la fermentación final va a temperatura ambiente")
+    @Test("con la casa a 19 °C y sin el horno con la luz, la fermentación final va a temperatura ambiente")
     func coolHouseProofsAtAmbient() throws {
-        // Para las 16:00: a las 14:00 no llega ningún plan sin dejar el bloque pasado de noche.
+        // Para las 16:00: a las 14:00 no llega ningún plan sin dejar el bloque pasado de noche. Sin
+        // el horno con la luz (con él, la fermentación final va al horno: test siguiente).
         let plan = try chosen(Planner.plan(try weekend(home: Home(day: 19, night: 19, ovenLight: 27),
-                                                       anchor: .readyBy(try at("2026-10-03", 16)))))
+                                                       anchor: .readyBy(try at("2026-10-03", 16)), ovenLightAllowed: false)))
         #expect(plan.options.proofPlace == .ambient)
         #expect(try #require(plan.steps.first { $0.id == "proof" }).place == .ambient)
+    }
+
+    @Test("con la casa a 19 °C y el horno con la luz, la fermentación final va al horno, no a la nevera")
+    func coolHouseProofsInOvenLight() throws {
+        let plan = try chosen(Planner.plan(try weekend(home: Home(day: 19, night: 19, ovenLight: 27),
+                                                       anchor: .readyBy(try at("2026-10-03", 16)))))
+        #expect(plan.options.proofPlace == .ovenLight)
+        #expect(try #require(plan.steps.first { $0.id == "proof" }).place == .ovenLight)
+        #expect(plan.steps.contains { $0.action == .preheat })
     }
 
     @Test("ningún paso con manos cae en dormir 23:30–7:30 ni en trabajo L–V 9–17")
@@ -220,7 +230,7 @@ struct PlannerTests {
     private func weekend(_ ferment: FermentKind) throws -> PlanRequest {
         let base = try weekend(anchor: .readyBy(try at("2026-10-03", 18)), gaps: [sleep, work])
         return PlanRequest(
-            recipe: base.recipe, ferment: ferment, pieces: base.pieces, pieceWeight: base.pieceWeight, anchor: base.anchor,
+            recipe: base.recipe, ferment: ferment, pieces: base.pieces, pieceWeight: base.pieceWeight, vessel: base.vessel, anchor: base.anchor,
             earliestStart: base.earliestStart, home: base.home, gaps: base.gaps, extraBlocked: [], equipment: base.equipment,
             starters: [], yeastFactor: 1, utcOffsets: base.utcOffsets)
     }
@@ -245,7 +255,7 @@ struct PlannerTests {
     func ryePlan() throws {
         let rye = StarterState(id: "centeno", kind: .ryeStarter, grams: 200, hydration: 1, lastRefreshed: "2026-10-01", factor: 1)
         let request = PlanRequest(
-            recipe: try recipe("rye"), ferment: .ryeStarter, pieces: 2, pieceWeight: 740,
+            recipe: try recipe("rye"), ferment: .ryeStarter, pieces: 2, pieceWeight: 740, vessel: .mold(cm: 20),
             anchor: .readyBy(try at("2026-10-04", 20)), earliestStart: try at("2026-10-02", 11, 30),
             home: Home(day: 22, night: 19, ovenLight: 27), gaps: [sleep, work], extraBlocked: [],
             equipment: Equipment(pots: 1, molds: [20, 20]), starters: [rye], yeastFactor: 1, utcOffsets: UTCOffsets(fixed: offset))
@@ -368,11 +378,14 @@ struct PlannerTests {
         let hours = try #require(wheat.rules.fridgeProofHours)
         let proofs: [(Place, Int?)] = [(.ambient, nil)]
             + stride(from: Int(hours.lowerBound * 60), through: Int(hours.upperBound * 60), by: 60).map { (.fridge, $0) }
+        // El bloque solo va al horno con la luz con la casa de día por debajo de la temperatura de
+        // masa (24 °C): el 3 de octubre, con 24 °C, no.
+        let bulkPlaces: [Place] = request.home.day < wheat.rules.doughCelsius.lowerBound ? [.ambient, .ovenLight] : [.ambient]
         var soonest: Instant?
         for ratio in ratios {
             for first in StarterRefreshes.wakeUpInoculums {
                 for last in Planner.lastRefreshInoculums {
-                    for bulk in [Place.ambient, .ovenLight] {
+                    for bulk in bulkPlaces {
                         for (proof, minutes) in proofs {
                             let options = PlanOptions(
                                 fermentRatio: ratio, lastRefreshInoculum: last, bulkPlace: bulk, proofPlace: proof, yeastBoost: false,
@@ -459,7 +472,7 @@ struct PlannerTests {
     func everyOptionInvalidInput() throws {
         let base = try weekend()
         let request = PlanRequest(
-            recipe: base.recipe, ferment: .freshYeast, pieces: base.pieces, pieceWeight: base.pieceWeight, anchor: base.anchor,
+            recipe: base.recipe, ferment: .freshYeast, pieces: base.pieces, pieceWeight: base.pieceWeight, vessel: base.vessel, anchor: base.anchor,
             earliestStart: base.earliestStart, home: base.home, gaps: base.gaps, extraBlocked: [], equipment: base.equipment,
             starters: [], yeastFactor: 0, utcOffsets: base.utcOffsets)
         let (closest, conflicts) = try noFit(Planner.plan(request))
@@ -503,7 +516,7 @@ struct PlannerTests {
     private func december5(anchor: Anchor? = nil, grams: Double = 15) throws -> PlanRequest {
         func at(_ date: LocalDate, _ hour: Int) throws -> Instant { try instant(date, hour, offset: 3600) }
         return PlanRequest(
-            recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 700,
+            recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 700, vessel: .pot,
             anchor: try anchor ?? .readyBy(at("2026-12-06", 14)), earliestStart: try at("2026-12-05", 15),
             home: Home(day: 21, night: 19, ovenLight: 27), gaps: [sleep],
             extraBlocked: [Span(start: try at("2026-12-05", 18), end: try at("2026-12-05", 21))],
@@ -537,9 +550,10 @@ struct PlannerTests {
         #expect(!conflicts.contains { if case .overfermentsInGap = $0 { true } else { false } })
         #expect(conflicts.contains { if case .lateBy = $0 { true } else { false } })
         // Lo que menos cambia: el refresco empieza más tarde y lo demás sigue igual (se amasa a las
-        // 7:30 y el pan está a las 15:40, como en el plan que salió).
+        // 7:30 y el pan está a las 15:30: el plan que salió acababa a las 15:40 con 45 min de horno
+        // por pieza; con los 40 que pide ahora el usuario, las dos piezas de la olla acaban 10 min antes).
         #expect(try #require(plan.steps.first { $0.id == "mix" }).start == (try instant("2026-12-06", 7, 30, offset: 3600)))
-        #expect(plan.ready == (try instant("2026-12-06", 15, 40, offset: 3600)))
+        #expect(plan.ready == (try instant("2026-12-06", 15, 30, offset: 3600)))
     }
 
     @Test("sin plan que llegue, el más cercano es uno sin nada pasado aunque llegue más tarde que uno que deja la masa sola de noche")
@@ -548,7 +562,7 @@ struct PlannerTests {
         // llegaría, pero con la masa sola toda la noche; el más cercano amasa a las 7:30.
         let base = try october3(home: Home(day: 21, night: 19, ovenLight: 27), earliest: try at("2026-10-02", 23))
         let request = PlanRequest(
-            recipe: base.recipe, ferment: .freshYeast, pieces: base.pieces, pieceWeight: base.pieceWeight, anchor: base.anchor,
+            recipe: base.recipe, ferment: .freshYeast, pieces: base.pieces, pieceWeight: base.pieceWeight, vessel: base.vessel, anchor: base.anchor,
             earliestStart: base.earliestStart, home: base.home, gaps: base.gaps, extraBlocked: [], equipment: base.equipment,
             starters: [], yeastFactor: 1, utcOffsets: base.utcOffsets)
         let (closest, conflicts) = try noFit(Planner.plan(request))

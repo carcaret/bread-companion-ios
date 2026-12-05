@@ -32,14 +32,38 @@ public struct Home: Codable, Sendable, Equatable {
     }
 }
 
-/// Lo que hay en la cocina para hornear.
+/// Lo que hay en la cocina para hornear: cuántas piezas caben a la vez con cada recipiente.
 public struct Equipment: Codable, Sendable, Equatable {
     public let pots: Int
+    /// Un molde por pieza, con su medida en cm.
     public let molds: [Int]
+    /// Panes sueltos que caben a la vez en el horno.
+    public let loose: Int
 
-    public init(pots: Int, molds: [Int]) {
+    /// Panes sueltos a la vez si los ajustes no dicen otra cosa.
+    public static let defaultLoose = 2
+
+    public init(pots: Int, molds: [Int], loose: Int = Equipment.defaultLoose) {
         self.pots = pots
         self.molds = molds
+        self.loose = loose
+    }
+
+    /// Unos ajustes guardados antes de los sueltos se leen con `defaultLoose`.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        pots = try c.decode(Int.self, forKey: .pots)
+        molds = try c.decode([Int].self, forKey: .molds)
+        loose = try c.decodeIfPresent(Int.self, forKey: .loose) ?? Self.defaultLoose
+    }
+
+    /// Cuántas piezas caben a la vez en el horno con ese recipiente.
+    public func capacity(for vessel: Vessel) -> Int {
+        switch vessel {
+        case .loose: loose
+        case .mold: molds.count
+        case .pot: pots
+        }
     }
 }
 
@@ -110,8 +134,14 @@ public struct UTCOffsets: Codable, Sendable, Equatable {
     /// La diferencia con UTC de ese día (0 si la lista está vacía). No da por hecho el orden: una
     /// lista leída de JSON no pasa por `init`.
     public func seconds(on date: LocalDate) -> Int {
-        let started = changes.filter { $0.from <= date }.max { $0.from < $1.from }
-        return (started ?? changes.min { $0.from < $1.from })?.seconds ?? 0
+        // Sin arrays intermedios: el planificador lo pide en cada paso de 15 min de cada plan probado.
+        var started: Change?
+        var first: Change?
+        for change in changes {
+            if first.map({ change.from < $0.from }) ?? true { first = change }
+            if change.from <= date, started.map({ $0.from < change.from }) ?? true { started = change }
+        }
+        return (started ?? first)?.seconds ?? 0
     }
 }
 
@@ -120,6 +150,8 @@ extension UTCOffsets {
     /// diferencia que trae, la diferencia de ese día y, con ella, otra vez el día. Así la hora local
     /// de un paso, la casa de día o de noche y el «HH:MM» de un cambio cuadran tras el cambio de hora.
     func localize(_ instant: Instant) -> Instant {
+        // Una sola diferencia (lo normal fuera de las semanas del cambio de hora): sin buscar el día.
+        if changes.count == 1 { return Instant(secondsSinceEpoch: instant.secondsSinceEpoch, utcOffsetSeconds: changes[0].seconds) }
         let first = Instant(secondsSinceEpoch: instant.secondsSinceEpoch, utcOffsetSeconds: seconds(on: instant.localDate))
         return Instant(secondsSinceEpoch: instant.secondsSinceEpoch, utcOffsetSeconds: seconds(on: first.localDate))
     }
@@ -131,6 +163,8 @@ public struct PlanRequest: Codable, Sendable, Equatable {
     public let ferment: FermentKind
     public let pieces: Int
     public let pieceWeight: Double
+    /// Cómo se hornea: uno de los recipientes de la receta.
+    public let vessel: Vessel
     public let anchor: Anchor
     public let earliestStart: Instant
     public let home: Home
@@ -141,12 +175,16 @@ public struct PlanRequest: Codable, Sendable, Equatable {
     public let yeastFactor: Double
     /// La diferencia con UTC de cada día.
     public let utcOffsets: UTCOffsets
+    /// Si se puede usar el horno apagado con la luz encendida en este plan («Puedo usar el horno con
+    /// la luz»). Si no, ningún paso va ahí.
+    public let ovenLightAllowed: Bool
 
     public init(
         recipe: Recipe,
         ferment: FermentKind,
         pieces: Int,
         pieceWeight: Double,
+        vessel: Vessel,
         anchor: Anchor,
         earliestStart: Instant,
         home: Home,
@@ -155,12 +193,14 @@ public struct PlanRequest: Codable, Sendable, Equatable {
         equipment: Equipment,
         starters: [StarterState],
         yeastFactor: Double,
-        utcOffsets: UTCOffsets
+        utcOffsets: UTCOffsets,
+        ovenLightAllowed: Bool = true
     ) {
         self.recipe = recipe
         self.ferment = ferment
         self.pieces = pieces
         self.pieceWeight = pieceWeight
+        self.vessel = vessel
         self.anchor = anchor
         self.earliestStart = earliestStart
         self.home = home
@@ -170,5 +210,32 @@ public struct PlanRequest: Codable, Sendable, Equatable {
         self.starters = starters
         self.yeastFactor = yeastFactor
         self.utcOffsets = utcOffsets
+        self.ovenLightAllowed = ovenLightAllowed
+    }
+}
+
+extension PlanRequest {
+    /// Una petición guardada antes de poder elegir el recipiente no lo trae: es el de su receta
+    /// (la olla del trigo, el molde del centeno). Tampoco trae el interruptor del horno con la luz: se
+    /// podía usar.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let recipe = try c.decode(Recipe.self, forKey: .recipe)
+        self.init(
+            recipe: recipe,
+            ferment: try c.decode(FermentKind.self, forKey: .ferment),
+            pieces: try c.decode(Int.self, forKey: .pieces),
+            pieceWeight: try c.decode(Double.self, forKey: .pieceWeight),
+            vessel: try c.decodeIfPresent(Vessel.self, forKey: .vessel) ?? recipe.defaultVessel,
+            anchor: try c.decode(Anchor.self, forKey: .anchor),
+            earliestStart: try c.decode(Instant.self, forKey: .earliestStart),
+            home: try c.decode(Home.self, forKey: .home),
+            gaps: try c.decode([Gap].self, forKey: .gaps),
+            extraBlocked: try c.decode([Span].self, forKey: .extraBlocked),
+            equipment: try c.decode(Equipment.self, forKey: .equipment),
+            starters: try c.decode([StarterState].self, forKey: .starters),
+            yeastFactor: try c.decode(Double.self, forKey: .yeastFactor),
+            utcOffsets: try c.decode(UTCOffsets.self, forKey: .utcOffsets),
+            ovenLightAllowed: try c.decodeIfPresent(Bool.self, forKey: .ovenLightAllowed) ?? true)
     }
 }

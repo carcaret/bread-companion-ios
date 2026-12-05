@@ -155,6 +155,7 @@ struct SettingsModelTests {
         let (app, store) = try await app(.initial)
         let model = SettingsModel(app: app)
         #expect(model.home == Home(day: 21, night: 19, ovenLight: 27))
+        #expect(model.loose == 2)
         #expect(model.pots == 1)
         #expect(model.moldCount == 2)
         #expect(model.moldCentimeters == 20)
@@ -178,6 +179,19 @@ struct SettingsModelTests {
         await model.setPots(-1)
         await model.setMolds(count: -2, centimeters: 20)
         #expect(app.data.settings.equipment == Equipment(pots: 0, molds: []))
+    }
+
+    @Test("los panes sueltos a la vez se guardan, como poco 1, y cambiar ollas o moldes no los toca")
+    func looseAtOnce() async throws {
+        let (app, store) = try await app(.initial)
+        let model = SettingsModel(app: app)
+        await model.setLoose(3)
+        await model.setPots(2)
+        await model.setMolds(count: 1, centimeters: 20)
+        #expect(model.loose == 3)
+        #expect(try #require(await store.storage.data?.settings.equipment) == Equipment(pots: 2, molds: [20], loose: 3))
+        await model.setLoose(0)
+        #expect(model.loose == 1)
     }
 }
 

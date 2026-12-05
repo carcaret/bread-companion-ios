@@ -7,14 +7,18 @@ public enum BakeText {
         "\(request.recipe.name) \(fermentName(request.ferment))"
     }
 
-    /// «2 × 960 g · olla» o «2 × 740 g · molde de 20 cm».
+    /// «2 × 960 g · suelto», «2 × 960 g · olla» o «2 × 700 g · molde de 20 cm»: el recipiente elegido.
     public static func amount(_ request: PlanRequest) -> String {
-        let vessel: String
-        switch request.recipe.vessel {
-        case .pot: vessel = "olla"
-        case .mold(let cm): vessel = "molde de \(cm) cm"
+        "\(request.pieces) × \(ClaudeText.grams(request.pieceWeight)) · \(vessel(request.vessel))"
+    }
+
+    /// «suelto», «molde de 20 cm» u «olla».
+    public static func vessel(_ vessel: Vessel) -> String {
+        switch vessel {
+        case .loose: "suelto"
+        case .mold(let cm): "molde de \(cm) cm"
+        case .pot: "olla"
         }
-        return "\(request.pieces) × \(ClaudeText.grams(request.pieceWeight)) · \(vessel)"
     }
 
     private static func fermentName(_ kind: FermentKind) -> String {

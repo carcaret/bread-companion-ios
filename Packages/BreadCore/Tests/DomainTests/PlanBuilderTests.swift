@@ -17,10 +17,10 @@ struct PlanBuilderTests {
         _ recipe: Recipe, ferment: FermentKind, pieces: Int = 2, earliest: Instant,
         home: Home = Home(day: 22, night: 19, ovenLight: 27), gaps: [Gap] = [], extra: [Span] = [],
         equipment: Equipment = Equipment(pots: 1, molds: [20, 20]), starters: [StarterState] = [],
-        yeastFactor: Double = 1
+        yeastFactor: Double = 1, vessel: Vessel? = nil
     ) -> PlanRequest {
         PlanRequest(
-            recipe: recipe, ferment: ferment, pieces: pieces, pieceWeight: recipe.pieceWeight,
+            recipe: recipe, ferment: ferment, pieces: pieces, pieceWeight: recipe.pieceWeight, vessel: vessel ?? classicVessel(recipe),
             anchor: .startAt(earliest), earliestStart: earliest, home: home, gaps: gaps, extraBlocked: extra,
             equipment: equipment, starters: starters, yeastFactor: yeastFactor, utcOffsets: UTCOffsets(fixed: 3600))
     }
@@ -241,7 +241,7 @@ struct PlanBuilderTests {
             let bake = try step(plan, "bake-\(piece)")
             let oven = try step(plan, "oven-\(piece)")
             #expect(bake.kind == .hands && bake.minutes == 5)
-            #expect(oven.kind == .oven && oven.minutes == 45 && oven.ovenCelsius == [250, 230])
+            #expect(oven.kind == .oven && oven.minutes == 40 && oven.ovenCelsius == [250, 200])
             #expect(oven.start == end(bake))
             if piece > 1 {
                 // 10 min para recalentar la olla; mientras, la pieza espera en la nevera.
@@ -272,7 +272,7 @@ struct PlanBuilderTests {
         #expect(scald.start == start && scald.kind == .hands && scald.minutes == 10)
         #expect(scald.waterCelsius == 90)
         #expect(mix.start - scald.start >= 480)
-        let flour = 2 * 740 / (1 + 1.01 + 0.0207 + 0.047)
+        let flour = 2 * 700 / (1 + 1.01 + 0.0207 + 0.047)
         #expect(isClose(try grams(scald, "Harina"), 0.15 * flour))
         #expect(isClose(try grams(scald, "Agua"), 0.15 * flour * 2.25))
         #expect(isClose(try grams(mix, "Escaldado"), 0.15 * flour * 3.25))
@@ -676,7 +676,7 @@ struct PlanBuilderTests {
         let sleep = Gap(weekdays: everyDay, start: TimeOfDay(hour: 23, minute: 30), end: TimeOfDay(hour: 7, minute: 30))
         let wheat = try recipe("wheat")
         let request = PlanRequest(
-            recipe: wheat, ferment: .freshYeast, pieces: 2, pieceWeight: wheat.pieceWeight, anchor: .startAt(start),
+            recipe: wheat, ferment: .freshYeast, pieces: 2, pieceWeight: wheat.pieceWeight, vessel: .pot, anchor: .startAt(start),
             earliestStart: start, home: Home(day: 22, night: 19, ovenLight: 27), gaps: [sleep], extraBlocked: [],
             equipment: Equipment(pots: 1, molds: []), starters: [], yeastFactor: 1, utcOffsets: spain2026)
         let options = PlanOptions(fermentRatio: 0.01, lastRefreshInoculum: nil, bulkPlace: .ambient, proofPlace: .ambient,

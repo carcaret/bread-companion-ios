@@ -106,6 +106,45 @@ struct StepTextTests {
         #expect(StepText.lines(makeStep("f", .fold(1))).isEmpty)
     }
 
+    @Test("el horno de cada recipiente, fase a fase")
+    func ovenStages() {
+        func lines(_ vessel: Vessel, _ minutes: Int, _ stages: [OvenStage]) -> [String] {
+            StepText.lines(makeStep("oven-1", .bake(piece: 1), .oven, minutes: minutes, oven: stages.map(\.celsius.upperBound),
+                                    vessel: vessel, stages: stages))
+        }
+        #expect(lines(.pot, 45, [OvenStage(minutes: 20, celsius: 250...250, cover: .lid),
+                                 OvenStage(minutes: nil, celsius: 220...230, cover: .noLid)])
+                == ["20 min a 250 °C con tapa", "Sin tapa a 220–230 °C hasta los 45 min"])
+        #expect(lines(.loose, 45, [OvenStage(minutes: 20, celsius: 250...250, cover: .steam),
+                                   OvenStage(minutes: nil, celsius: 220...230, cover: .noSteam)])
+                == ["20 min a 250 °C con vapor", "Sin vapor a 220–230 °C hasta los 45 min"])
+        #expect(lines(.mold(cm: 20), 70, [OvenStage(minutes: 10, celsius: 250...250, cover: nil),
+                                          OvenStage(minutes: nil, celsius: 200...200, cover: nil)])
+                == ["10 min a 250 °C", "A 200 °C hasta los 70 min"])
+    }
+
+    @Test("sacar la masa del horno con la luz para precalentarlo: qué hacer, a cuánto y cuándo se hornea")
+    func preheat() {
+        let step = makeStep("preheat", .preheat, minutes: 5, oven: [250])
+        #expect(StepText.title(step, in: makePlan([step])) == "Saca la masa a la encimera y enciende el horno")
+        #expect(StepText.lines(step) == ["Enciende el horno a 250 °C", "Se hornea dentro de 45 min"])
+        #expect(StepText.why(step) == "El horno tiene que estar vacío para calentarse: mientras, la masa termina de fermentar fuera.")
+        #expect(StepText.guideEntry(step) == "horno")
+    }
+
+    @Test("al meterlo al horno, cómo según el recipiente")
+    func loadByVessel() {
+        #expect(StepText.lines(makeStep("bake-1", .bake(piece: 1), vessel: .loose))
+                == ["Echa agua en la bandeja caliente para el vapor"])
+        #expect(StepText.lines(makeStep("bake-2", .bake(piece: 2), place: .fridge, vessel: .pot))
+                == ["Sale de la nevera", "En la olla caliente, con la tapa"])
+        #expect(StepText.lines(makeStep("bake-1", .bake(piece: 1), vessel: .mold(cm: 20))).isEmpty)
+        let loose = StepText.why(makeStep("x", .bake(piece: 1), vessel: .loose))
+        let pot = StepText.why(makeStep("x", .bake(piece: 1), vessel: .pot))
+        #expect(loose != pot)
+        #expect(loose != StepText.why(makeStep("x", .bake(piece: 1))))
+    }
+
     @Test("cada acción tiene su porqué y el sitio cambia el de las fermentaciones")
     func why() {
         let actions: [StepAction] = [.refresh(1), .scald, .preferment, .mix, .rest, .bulk, .fold(2), .shape, .proof, .moldProof,

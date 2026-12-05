@@ -28,13 +28,22 @@ struct Fermentation {
     var scale = 1.0
     /// Duración elegida en lugar del modelo (la fermentación final en la nevera).
     var fixedMinutes: Int?
+    /// Minutos del final que la masa pasa fuera del horno con la luz, a temperatura ambiente: el
+    /// precalentado (la fermentación final en el horno con la luz).
+    var ambientTailMinutes: Int?
+    /// Desde cuándo está la masa fuera del horno con la luz (lo fija la línea de tiempo).
+    var ambientFrom: Instant?
 
     /// Temperatura de la masa a cada hora, con la mezcla hecha en `mixedAt`. En la nevera no hay
     /// ventana de mezcla: el modelo ya enfría la masa al entrar. La hora local de cada instante es
     /// la de su día según `offsets` (de noche, de 22:00 a 8:00 locales, también tras el cambio de hora).
     func temperature(mixedAt: Instant, home: Home, offsets: UTCOffsets) -> (Instant) -> Double {
         let place = place
-        let ambient = { (instant: Instant) in home.celsius(at: offsets.localize(instant), place: place) }
+        let outFrom = ambientFrom?.secondsSinceEpoch
+        let ambient = { (instant: Instant) in
+            let here: Place = outFrom.map { instant.secondsSinceEpoch >= $0 } == true ? .ambient : place
+            return home.celsius(at: offsets.localize(instant), place: here)
+        }
         if fixedMinutes != nil || place == .fridge { return ambient }
         let freshUntil = mixedAt.secondsSinceEpoch + Self.freshMixMinutes * 60
         let mixCelsius = mixCelsius
@@ -42,8 +51,33 @@ struct Fermentation {
     }
 
     /// Minutos desde `start`: `fraction` de lo que pide el modelo (o de la duración elegida).
-    /// `coldStart` dice si cuenta el arranque en frío (no, si la espera ya estaba en marcha).
+    /// `coldStart` dice si cuenta el arranque en frío (no, si la espera ya estaba en marcha). Con
+    /// `ambientTailMinutes` y sin `ambientFrom`, los últimos minutos van a temperatura ambiente: la
+    /// duración sale de ajustar a la vez cuánto dura y cuándo sale la masa (unas pocas vueltas; si
+    /// oscila entre dos valores, el mayor).
     func minutes(start: Instant, mixedAt: Instant, home: Home, offsets: UTCOffsets, fraction: Double, coldStart: Bool) throws -> Int {
+        guard let tail = ambientTailMinutes, ambientFrom == nil else {
+            return try plainMinutes(start: start, mixedAt: mixedAt, home: home, offsets: offsets, fraction: fraction, coldStart: coldStart)
+        }
+        var guess = try plainMinutes(start: start, mixedAt: mixedAt, home: home, offsets: offsets, fraction: fraction, coldStart: coldStart)
+        for _ in 0..<6 {
+            let next = try settled(start: start, minutes: guess, tail: tail)
+                .plainMinutes(start: start, mixedAt: mixedAt, home: home, offsets: offsets, fraction: fraction, coldStart: coldStart)
+            if next == guess { return guess }
+            if abs(next - guess) <= 15 { return Swift.max(next, guess) }
+            guess = next
+        }
+        return guess
+    }
+
+    /// La misma fermentación con la masa fuera del horno los últimos `tail` minutos de `minutes`.
+    func settled(start: Instant, minutes: Int, tail: Int) -> Fermentation {
+        var copy = self
+        copy.ambientFrom = start.adding(minutes: Swift.max(0, minutes - tail))
+        return copy
+    }
+
+    private func plainMinutes(start: Instant, mixedAt: Instant, home: Home, offsets: UTCOffsets, fraction: Double, coldStart: Bool) throws -> Int {
         guard fraction.isFinite, fraction >= 0 else { throw PlanFailure.invalidOptions }
         let full: Double
         if let fixedMinutes {
@@ -85,7 +119,7 @@ struct Timeline {
         let index: Int
         /// Lo antes que puede acabar.
         var end: Instant
-        let fermentation: Fermentation?
+        var fermentation: Fermentation?
         let mixedAt: Instant
         let isDone: Bool
     }
@@ -104,7 +138,9 @@ struct Timeline {
     /// Un control espera a saber cuándo empieza el paso siguiente: van a la misma hora.
     private var pendingControl: PlannedStep?
 
-    init(request: PlanRequest, start: Instant, resume: ResumePoint?) {
+    /// `spans`: los tramos bloqueados, si ya están calculados (de antes del inicio hasta, como poco,
+    /// `windowMinutes` después); si no, se calculan aquí.
+    init(request: PlanRequest, start: Instant, resume: ResumePoint?, spans: [Span]? = nil) {
         home = request.home
         offsets = request.utcOffsets
         earliestStart = request.earliestStart
@@ -115,7 +151,7 @@ struct Timeline {
         cursor = request.utcOffsets.localize(start)
         let windowStart = Swift.min(resume?.at.secondsSinceEpoch ?? start.secondsSinceEpoch, start.secondsSinceEpoch)
         let windowEnd = Swift.max(resume?.at.secondsSinceEpoch ?? start.secondsSinceEpoch, start.secondsSinceEpoch)
-        spans = blockedSpans(
+        self.spans = spans ?? blockedSpans(
             request.gaps, extra: request.extraBlocked,
             from: Instant(secondsSinceEpoch: windowStart, utcOffsetSeconds: start.utcOffsetSeconds),
             to: Instant(secondsSinceEpoch: windowEnd, utcOffsetSeconds: start.utcOffsetSeconds).adding(minutes: Self.windowMinutes),
@@ -193,9 +229,14 @@ struct Timeline {
         settle(at: start)
         let mixedAt = mixedAt ?? start
         var step = PlannedStep(id: id, action: action, kind: .wait, start: start, minutes: minutes, place: place)
-        if let fermentation {
-            let ideal = try fermentation.minutes(start: start, mixedAt: mixedAt, home: home, offsets: offsets, fraction: fraction,
-                                                 coldStart: fraction >= 1)
+        var fermentation = fermentation
+        if let waiting = fermentation {
+            let ideal = try waiting.minutes(start: start, mixedAt: mixedAt, home: home, offsets: offsets, fraction: fraction,
+                                            coldStart: fraction >= 1)
+            if let tail = waiting.ambientTailMinutes, waiting.ambientFrom == nil {
+                fermentation = waiting.settled(start: start, minutes: ideal, tail: tail)
+            }
+            guard let fermentation else { throw PlanFailure.invalidOptions }
             step.minutes = ideal
             step.idealMinutes = ideal
             step.meanCelsius = fermentation.meanCelsius(start: start, minutes: ideal, mixedAt: mixedAt, home: home, offsets: offsets)
@@ -204,6 +245,28 @@ struct Timeline {
         }
         openWait(step, fermentation: fermentation, mixedAt: mixedAt)
         cursor = start
+        return step
+    }
+
+    /// Un paso con manos de `minutes` minutos dentro de la espera abierta, `lead` minutos antes de
+    /// que acabe (sacar la masa del horno con la luz para precalentarlo): no la cierra, y la masa de
+    /// esa espera pasa a estar a temperatura ambiente desde que empieza el paso.
+    @discardableResult
+    mutating func beforeOpenWaitEnds(_ id: String, lead: Int, minutes: Int, make: (Instant) -> PlannedStep) throws -> PlannedStep {
+        if let step = done[id] {
+            steps.append(step)
+            return step
+        }
+        _ = try enterResume(startsFermentation: false)
+        let target = open.map { $0.end.adding(minutes: -lead) } ?? cursor
+        let step = make(attend(later(target, cursor), minutes: minutes, inclusiveEnd: false))
+        steps.append(step)
+        if var wait = open, var fermentation = wait.fermentation, !wait.isDone {
+            fermentation.ambientFrom = step.start
+            wait.fermentation = fermentation
+            open = wait
+        }
+        cursor = step.start.adding(minutes: step.minutes)
         return step
     }
 

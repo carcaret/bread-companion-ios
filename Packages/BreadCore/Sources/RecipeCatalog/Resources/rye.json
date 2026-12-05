@@ -14,11 +14,22 @@
     { "step": "rest", "minutes": 15 },
     { "step": "shape", "minutes": 10 },
     { "step": "moldProof" },
-    { "step": "bake", "minutes": 70, "ovenCelsius": [250, 200] },
+    { "step": "bake" },
     { "step": "cool", "minutes": 1440 }
   ],
-  "pieceWeight": 740,
-  "vessel": { "type": "mold", "cm": 20 },
+  "pieceWeight": 700,
+  "vessels": [
+    {
+      "vessel": { "type": "mold", "cm": 20 },
+      "minutes": 70,
+      "stages": [
+        { "minutes": 10, "celsius": [250, 250] },
+        { "celsius": [200, 200] }
+      ],
+      "source": "Conversación que pegó el usuario (receta de broa de Ibán Yarza)"
+    }
+  ],
+  "defaultVessel": { "type": "mold", "cm": 20 },
   "rules": {
     "doughCelsius": [27, 30],
     "refreshCelsius": [25, 28],

@@ -89,7 +89,7 @@ public enum BreadDataStoreContract: String, CaseIterable, Sendable, CustomTestSt
               let earliest = Instant(ready.adding(days: -2), hour: 8, minute: 0, utcOffsetSeconds: 7200)
         else { fatalError("los datos de ejemplo del contrato no se pueden montar") }
         let request = PlanRequest(
-            recipe: recipe, ferment: ferment, pieces: 2, pieceWeight: 960, anchor: .readyBy(readyBy), earliestStart: earliest,
+            recipe: recipe, ferment: ferment, pieces: 2, pieceWeight: 960, vessel: recipe.defaultVessel, anchor: .readyBy(readyBy), earliestStart: earliest,
             home: BreadData.initial.settings.home, gaps: BreadData.initial.settings.gaps.map(\.gap), extraBlocked: [],
             equipment: BreadData.initial.settings.equipment, starters: starters, yeastFactor: 1, utcOffsets: UTCOffsets(fixed: 7200))
         guard case .plan(let plan) = Planner.plan(request) else { fatalError("el planificador no encuentra plan para los datos de ejemplo") }

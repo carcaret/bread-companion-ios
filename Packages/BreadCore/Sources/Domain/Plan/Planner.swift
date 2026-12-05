@@ -59,7 +59,8 @@ public enum Planner {
     /// Por °C de masa fuera de `doughCelsius` y por °C de media de un refresco fuera de `refreshCelsius`.
     static let doughPenalty = 5.0
     static let refreshPenalty = 5.0
-    /// Bloque en el horno con la luz.
+    /// Cada espera en el horno con la luz (el bloque, los refrescos del mismo día, la fermentación
+    /// final): para no usarlo sin necesidad.
     static let ovenLightPenalty = 2.0
     /// Una espera que se alarga más de esta fracción sobre lo ideal penaliza 60 × el exceso: «muchos»
     /// puntos (spec §7.5), más que estar listo horas antes.
@@ -77,7 +78,7 @@ public enum Planner {
 
     /// Lo que una horneada en curso prohíbe al rehacer el plan.
     struct Limits {
-        /// Tras un «se ha pasado»: ni el bloque ni la fermentación final en el horno con luz.
+        /// Tras un «se ha pasado»: nada en el horno con luz (ni refrescos, ni bloque, ni fermentación final).
         var noOvenLight = false
         /// El siguiente refresco no hecho lleva como poco este inóculo: una masa madre que no ha
         /// arrancado no se diluye, se refresca a proporción baja (spec §7.3).
@@ -118,15 +119,17 @@ public enum Planner {
     }
 
     /// La parte de la puntuación que solo depende de las opciones: fermento fuera del rango
-    /// preferido, bloque con la luz del horno y fermentación final fuera con calor. Ningún plan con
-    /// esas opciones puntúa menos.
+    /// preferido, cada espera en el horno con la luz y fermentación final fuera con calor. Ningún
+    /// plan con esas opciones puntúa menos.
     static func optionsPenalty(_ options: PlanOptions, request: PlanRequest) -> Double {
         let rules = request.recipe.rules
         var score = 0.0
         if let ferment = request.recipe.ferments.first(where: { $0.kind == request.ferment }) {
             score += fermentPenalty * distance(options.fermentRatio, from: ferment.preferred) / fermentPenaltyUnit
         }
-        if options.bulkPlace == .ovenLight { score += ovenLightPenalty }
+        for place in [options.bulkPlace, options.refreshPlace, options.proofPlace] where place == .ovenLight {
+            score += ovenLightPenalty
+        }
         if options.proofPlace != .fridge, let above = rules.fridgeProofAbove, request.home.day >= above,
            request.recipe.steps.contains(where: { $0 == .proof || $0 == .moldProof }) {
             score += warmProofPenalty
@@ -206,6 +209,11 @@ private struct Search {
     let limits: Planner.Limits
     /// Al reanudar, el inicio del plan original.
     let fixedStart: Instant?
+    /// Los tramos bloqueados de toda la búsqueda, calculados una vez: desde la víspera del inicio más
+    /// temprano posible hasta `Timeline.windowMinutes` (y un día) después del más tardío. Valen para
+    /// cada plan probado y para mirar sus conflictos (de más no cambia nada: solo cuentan los que
+    /// tocan los pasos).
+    let spans: [Span]
 
     var best: Candidate?
     var closest: Candidate?
@@ -221,9 +229,24 @@ private struct Search {
         self.pinned = pinned
         self.allowYeastBoost = allowYeastBoost
         self.limits = limits
-        fixedStart = resume.map { resume in
+        let fixedStart = resume.map { resume in
             resume.done.min { $0.start.secondsSinceEpoch < $1.start.secondsSinceEpoch }?.start ?? resume.at
         }
+        self.fixedStart = fixedStart
+        var instants = [request.earliestStart]
+        switch request.anchor {
+        case .readyBy(let instant), .startAt(let instant): instants.append(instant)
+        }
+        if let fixedStart { instants.append(fixedStart) }
+        if let at = resume?.at { instants.append(at) }
+        let seconds = instants.map(\.secondsSinceEpoch)
+        let offset = request.earliestStart.utcOffsetSeconds
+        let day = 24 * 60
+        spans = blockedSpans(
+            request.gaps, extra: request.extraBlocked,
+            from: Instant(secondsSinceEpoch: seconds.min() ?? 0, utcOffsetSeconds: offset).adding(minutes: -day),
+            to: Instant(secondsSinceEpoch: seconds.max() ?? 0, utcOffsetSeconds: offset).adding(minutes: Timeline.windowMinutes + day),
+            utcOffset: request.utcOffsets.seconds(on:))
     }
 
     mutating func run() -> PlanResult {
@@ -261,9 +284,16 @@ private struct Search {
         }
         var inoculums: [Double?] = request.ferment.isStarter ? Planner.lastRefreshInoculums : [nil]
         var firstInoculums: [Double?] = wakeUpStepID() != nil ? StarterRefreshes.wakeUpInoculums : [nil]
+        // El horno con la luz es para templar una casa fría, no para forzar con calor (§7.5): el
+        // bloque y la fermentación final solo van si la casa de día está por debajo de la
+        // temperatura de masa de la receta; los refrescos del mismo día (con dos o más: hay refresco
+        // de arranque), si está por debajo de la de sus refrescos.
+        let coldForDough = request.home.day < recipe.rules.doughCelsius.lowerBound
+        let coldForRefresh = recipe.rules.refreshCelsius.map { request.home.day < $0.lowerBound } ?? false
         let hasBulk = recipe.steps.contains { if case .bulk = $0 { true } else { false } }
-        var bulkPlaces: [Place] = hasBulk ? [.ambient, .ovenLight] : [.ambient]
-        var proofs: [(Place, Int?)] = [(.ambient, nil)]
+        var bulkPlaces: [Place] = hasBulk && coldForDough ? [.ambient, .ovenLight] : [.ambient]
+        var refreshPlaces: [Place] = coldForRefresh && wakeUpStepID() != nil ? [.ambient, .ovenLight] : [.ambient]
+        var proofs: [(Place, Int?)] = coldForDough ? [(.ambient, nil), (.ovenLight, nil)] : [(.ambient, nil)]
         if let hours = recipe.rules.fridgeProofHours {
             let low = Int((hours.lowerBound * 60).rounded(.up))
             let high = Int((hours.upperBound * 60).rounded(.down))
@@ -273,8 +303,9 @@ private struct Search {
         }
         var boosts = allowYeastBoost ? [false, true] : [false]
 
-        if limits.noOvenLight {
+        if limits.noOvenLight || !request.ovenLightAllowed {
             bulkPlaces.removeAll { $0 == .ovenLight }
+            refreshPlaces.removeAll { $0 == .ovenLight }
             proofs.removeAll { $0.0 == .ovenLight }
         }
         if let minimum = limits.minimumNextRefreshInoculum {
@@ -293,6 +324,7 @@ private struct Search {
             if pins.inoculum { inoculums = [pinned.lastRefreshInoculum] }
             if pins.firstInoculum { firstInoculums = [pinned.firstRefreshInoculum] }
             if pins.bulk { bulkPlaces = [pinned.bulkPlace] }
+            if pins.refresh { refreshPlaces = [pinned.refreshPlace] }
             if pins.proof { proofs = [(pinned.proofPlace, pinned.fridgeProofMinutes)] }
         }
 
@@ -300,12 +332,15 @@ private struct Search {
         for ratio in ratios {
             for first in firstInoculums {
                 for inoculum in inoculums {
-                    for bulk in bulkPlaces {
-                        for (proof, fridgeMinutes) in proofs {
-                            for boost in boosts {
-                                combinations.append(PlanOptions(
-                                    fermentRatio: ratio, lastRefreshInoculum: inoculum, bulkPlace: bulk, proofPlace: proof,
-                                    yeastBoost: boost, fridgeProofMinutes: fridgeMinutes, firstRefreshInoculum: first))
+                    for refreshPlace in refreshPlaces {
+                        for bulk in bulkPlaces {
+                            for (proof, fridgeMinutes) in proofs {
+                                for boost in boosts {
+                                    combinations.append(PlanOptions(
+                                        fermentRatio: ratio, lastRefreshInoculum: inoculum, bulkPlace: bulk, proofPlace: proof,
+                                        yeastBoost: boost, fridgeProofMinutes: fridgeMinutes, firstRefreshInoculum: first,
+                                        refreshPlace: refreshPlace))
+                                }
                             }
                         }
                     }
@@ -337,9 +372,10 @@ private struct Search {
     /// último refresco con ese refresco (el último), el fermento de víspera o la mezcla hechos (los
     /// refrescos de antes no dependen de la cantidad de fermento); la levadura de apoyo (va en la
     /// mezcla) con la mezcla hecha; el inóculo del refresco de arranque con ese refresco hecho; el
-    /// sitio del bloque con el reposo hecho; la fermentación final con el formado hecho.
-    func pinnedFields() -> (ferment: Bool, yeastBoost: Bool, firstInoculum: Bool, inoculum: Bool, bulk: Bool, proof: Bool) {
-        guard let pinned, let resume else { return (false, false, false, false, false, false) }
+    /// sitio del bloque con el reposo hecho; la fermentación final con el formado hecho; el sitio de
+    /// los refrescos del mismo día con el segundo refresco hecho.
+    func pinnedFields() -> (ferment: Bool, yeastBoost: Bool, firstInoculum: Bool, inoculum: Bool, bulk: Bool, proof: Bool, refresh: Bool) {
+        guard let pinned, let resume else { return (false, false, false, false, false, false, false) }
         let done = Set(resume.done.map(\.id))
         var lastRefresh = done.contains("mix")
         if !lastRefresh, let start = fixedStart,
@@ -349,7 +385,8 @@ private struct Search {
         }
         let ferment = lastRefresh || done.contains("preferment")
         let firstInoculum = done.contains("mix") || wakeUpStepID().map(done.contains) == true
-        return (ferment, done.contains("mix"), firstInoculum, lastRefresh, done.contains("rest"), done.contains("shape"))
+        return (ferment, done.contains("mix"), firstInoculum, lastRefresh, done.contains("rest"), done.contains("shape"),
+                done.contains("refresh-2") || done.contains("mix") || done.contains("preferment"))
     }
 
     // MARK: - Horas de inicio
@@ -421,7 +458,7 @@ private struct Search {
     }
 
     mutating func build(_ options: PlanOptions, start: Instant) -> Plan? {
-        switch PlanBuilder.attempt(request, options: options, start: start, resume: resume) {
+        switch PlanBuilder.attempt(request, options: options, start: start, resume: resume, spans: spans) {
         case .success(let plan): return plan
         case .failure(let failure):
             if failure == .fermentationTooLong { fermentationTooLong = true }
@@ -450,7 +487,6 @@ private struct Search {
     /// llegar) y acabar tarde. Los pasos ya hechos no cuentan.
     func conflicts(of plan: Plan, mustStartBeforeEarliest: Bool) -> [Conflict] {
         let pending = pending(plan)
-        let spans = blocked(pending)
         var conflicts: [Conflict] = handsInGaps(pending, spans: spans).map { .handsInGap(stepID: $0) }
         conflicts += overfermentedInGaps(pending, spans: spans).map { .overfermentsInGap(stepID: $0) }
         let startsEarly = resume == nil && pending.first.map { $0.start.secondsSinceEpoch < request.earliestStart.secondsSinceEpoch } == true
@@ -467,24 +503,12 @@ private struct Search {
         return plan.steps.filter { !done.contains($0.id) }
     }
 
-    /// Los tramos bloqueados que mira el constructor para esos pasos.
-    func blocked(_ steps: [PlannedStep]) -> [Span] {
-        guard let first = steps.first else { return [] }
-        let from = Swift.min(first.start.secondsSinceEpoch, resume?.at.secondsSinceEpoch ?? first.start.secondsSinceEpoch)
-        let to = Swift.max(steps.map { $0.start.secondsSinceEpoch }.max() ?? from, from) + Timeline.windowMinutes * 60
-        return blockedSpans(
-            request.gaps, extra: request.extraBlocked,
-            from: Instant(secondsSinceEpoch: from, utcOffsetSeconds: first.start.utcOffsetSeconds),
-            to: Instant(secondsSinceEpoch: to, utcOffsetSeconds: first.start.utcOffsetSeconds),
-            utcOffset: request.utcOffsets.seconds(on:))
-    }
-
     /// Las esperas de fermentación fuera de la nevera que se alargan más del margen
     /// (`Planner.stretchAllowance`) y en las que lo alargado toca un tramo bloqueado: acaban en un
     /// hueco (o justo antes, sin sitio para el paso siguiente) y nadie las atiende hasta que acaba.
     /// En la nevera la masa casi no fermenta y aguanta.
     func overfermentedInGaps(_ steps: [PlannedStep], spans: [Span]? = nil) -> [String] {
-        let spans = spans ?? blocked(steps)
+        let spans = spans ?? self.spans
         return steps.compactMap { step in
             guard step.process != nil, let ideal = step.idealMinutes, ideal > 0, step.place != .fridge,
                   Double(step.minutes - ideal) / Double(ideal) > Planner.stretchAllowance else { return nil }

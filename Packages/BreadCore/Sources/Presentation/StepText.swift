@@ -18,6 +18,7 @@ public enum StepText {
         case .shape: return "Formar"
         case .proof: return "Fermentación final"
         case .moldProof: return "Fermentación en el molde"
+        case .preheat: return "Saca la masa a la encimera y enciende el horno"
         case .bake(let piece):
             if step.kind == .oven { return "En el horno" }
             return pieceCount(plan) > 1 ? "Meter al horno el pan \(piece)" : "Meter al horno"
@@ -32,7 +33,8 @@ public enum StepText {
     }
 
     /// Las líneas de detalle, en este orden: ingredientes («300 g de masa madre»), agua («Agua a
-    /// 30 °C»), sitio, horno («250 °C → 230 °C») y duración de la espera.
+    /// 30 °C»), sitio, cómo se mete al horno según el recipiente, horno (una línea por fase: «20 min
+    /// a 250 °C con tapa»; en un plan de antes del recipiente, «250 °C → 230 °C») y duración de la espera.
     public static func lines(_ step: PlannedStep) -> [String] {
         var lines: [String] = []
         for ingredient in step.ingredients {
@@ -41,7 +43,17 @@ public enum StepText {
         }
         if let water = step.waterCelsius { lines.append("Agua a \(Int(water.rounded())) °C") }
         if let place = placeLine(step) { lines.append(place) }
-        if !step.ovenCelsius.isEmpty { lines.append(step.ovenCelsius.map { "\($0) °C" }.joined(separator: " → ")) }
+        if let load = loadLine(step) { lines.append(load) }
+        if step.action == .preheat {
+            if let celsius = step.ovenCelsius.first { lines.append("Enciende el horno a \(celsius) °C") }
+            lines.append("Se hornea dentro de \(TimeText.duration(minutes: PlannedStep.preheatMinutes))")
+            return lines
+        }
+        if let stages = step.ovenStages, !stages.isEmpty {
+            lines.append(contentsOf: stages.map { stageLine($0, totalMinutes: step.minutes) })
+        } else if !step.ovenCelsius.isEmpty {
+            lines.append(step.ovenCelsius.map { "\($0) °C" }.joined(separator: " → "))
+        }
         if let wait = step.idealMinutes ?? (step.kind == .wait ? step.minutes : nil) {
             lines.append("Espera: \(TimeText.duration(minutes: wait))")
         }
@@ -71,9 +83,14 @@ public enum StepText {
         case .shape: return "Formar tensa la superficie para que el pan suba hacia arriba y no se ensanche."
         case .proof: return "La fermentación final deja la pieza a punto para crecer bien en el horno."
         case .moldProof: return "En el molde la masa sube hasta el borde sin perder la forma."
-        case .bake: return step.kind == .oven
-            ? "El calor fija la miga y dora la corteza."
-            : "Con el horno bien caliente la pieza crece de golpe los primeros minutos."
+        case .preheat: return "El horno tiene que estar vacío para calentarse: mientras, la masa termina de fermentar fuera."
+        case .bake:
+            if step.kind == .oven { return "El calor fija la miga y dora la corteza." }
+            switch step.vessel {
+            case .loose: return "El vapor de los primeros minutos deja la corteza blanda y la pieza crece antes de que se cierre."
+            case .pot: return "La olla tapada guarda el vapor de la propia masa: la pieza crece de golpe sin que la corteza se cierre."
+            case .mold, nil: return "Con el horno bien caliente la pieza crece de golpe los primeros minutos."
+            }
         case .cool: return "Enfriada, la miga termina de asentarse; si se corta caliente queda gomosa."
         case .control: return "Mirar la masa dice más que el reloj: con lo que veas, el plan se ajusta."
         }
@@ -87,7 +104,7 @@ public enum StepText {
         case .preferment: return "fermento-de-vispera"
         case .bulk, .proof, .moldProof: return "temperatura-tiempo-fermento"
         case .fold: return "pliegues"
-        case .bake: return "horno"
+        case .bake, .preheat: return "horno"
         case .cool: return "conservacion"
         case .mix, .rest, .shape, .control: return nil
         }
@@ -124,6 +141,35 @@ public enum StepText {
         case .ovenLight: return "En el horno con la luz encendida"
         case .fridge: return "En la nevera"
         }
+    }
+
+    /// Cómo se mete la pieza al horno según el recipiente (en el paso con manos).
+    private static func loadLine(_ step: PlannedStep) -> String? {
+        guard case .bake = step.action, step.kind == .hands else { return nil }
+        switch step.vessel {
+        case .loose: return "Echa agua en la bandeja caliente para el vapor"
+        case .pot: return "En la olla caliente, con la tapa"
+        case .mold, nil: return nil
+        }
+    }
+
+    /// «10 min a 250 °C con tapa»; la fase sin minutos dura hasta el final: «Sin tapa a 200 °C
+    /// hasta los 40 min».
+    private static func stageLine(_ stage: OvenStage, totalMinutes: Int) -> String {
+        let celsius = stage.celsius.lowerBound == stage.celsius.upperBound
+            ? "\(stage.celsius.lowerBound) °C" : "\(stage.celsius.lowerBound)–\(stage.celsius.upperBound) °C"
+        let cover: String? = switch stage.cover {
+        case .lid: "con tapa"
+        case .noLid: "sin tapa"
+        case .steam: "con vapor"
+        case .noSteam: "sin vapor"
+        case nil: nil
+        }
+        if let minutes = stage.minutes {
+            return "\(minutes) min a \(celsius)" + (cover.map { " \($0)" } ?? "")
+        }
+        let start = cover.map { $0.prefix(1).uppercased() + $0.dropFirst() + " a" } ?? "A"
+        return "\(start) \(celsius) hasta los \(totalMinutes) min"
     }
 
     private static func lowercasedFirst(_ text: String) -> String {

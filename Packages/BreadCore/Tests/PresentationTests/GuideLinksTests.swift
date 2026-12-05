@@ -13,7 +13,7 @@ struct GuideLinksTests {
             for ferment in recipe.ferments {
                 let base = try request()
                 let req = PlanRequest(
-                    recipe: recipe, ferment: ferment.kind, pieces: 1, pieceWeight: recipe.pieceWeight, anchor: base.anchor,
+                    recipe: recipe, ferment: ferment.kind, pieces: 1, pieceWeight: recipe.pieceWeight, vessel: recipe.defaultVessel, anchor: base.anchor,
                     earliestStart: base.earliestStart, home: base.home, gaps: base.gaps, extraBlocked: [],
                     equipment: Equipment(pots: 1, molds: [20]), starters: [
                         StarterState(id: "trigo", kind: .wheatStarter, grams: 50, hydration: 1, lastRefreshed: "2026-10-01", factor: 1),

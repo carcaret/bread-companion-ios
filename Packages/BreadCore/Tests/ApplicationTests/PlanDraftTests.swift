@@ -30,7 +30,8 @@ struct PlanDraftTests {
         let wheat = try recipe("wheat")
         let ferments = [wheat.ferments.first { $0.kind == .freshYeast }, wheat.ferments.first { $0.kind == .wheatStarter }].compactMap { $0 }
         return Recipe(id: "yeast-first", name: wheat.name, hydration: wheat.hydration, saltRatio: wheat.saltRatio, extras: wheat.extras,
-                      scald: wheat.scald, ferments: ferments, steps: wheat.steps, pieceWeight: wheat.pieceWeight, vessel: wheat.vessel,
+                      scald: wheat.scald, ferments: ferments, steps: wheat.steps, pieceWeight: wheat.pieceWeight,
+                      vessels: wheat.vessels, defaultVessel: wheat.defaultVessel,
                       rules: wheat.rules, controls: wheat.controls)
     }
 
@@ -44,27 +45,31 @@ struct PlanDraftTests {
 
     // MARK: - Valores por defecto
 
-    @Test("por defecto: la receta, sus piezas con olla y su peso, listo mañana a las 14:00, empezar a los 15 min siguientes y la casa de los ajustes")
+    @Test("por defecto: la receta, su recipiente (el trigo, suelto), 2 piezas y su peso, listo mañana a las 14:00, empezar a los 15 min siguientes y la casa de los ajustes")
     func defaults() throws {
         let wheat = try recipe("wheat")
         let draft = PlanDraft(recipe: wheat, data: data(starters: [try trigo()]), now: try at("2026-10-02", 11, 20), utcOffsets: UTCOffsets(fixed: offset))
         #expect(draft.recipeID == "wheat")
         #expect(draft.ferment == .wheatStarter)
+        #expect(draft.vessel == .loose)
         #expect(draft.pieces == 2)
         #expect(draft.pieceWeight == 960)
         #expect(draft.anchor == .readyBy(try at("2026-10-03", 14)))
         #expect(draft.earliestStart == (try at("2026-10-02", 11, 30)))
         #expect(draft.day == 24)
         #expect(draft.night == 20)
+        #expect(draft.ovenLight == 27)
+        #expect(draft.canUseOvenLight)
         #expect(draft.extraBlocked.isEmpty)
     }
 
-    @Test("con molde, tantas piezas como moldes y el peso de la receta")
+    @Test("con molde, tantas piezas como moldes y el peso de la receta (700 g el centeno)")
     func moldPieces() throws {
         let draft = PlanDraft(recipe: try recipe("rye"), data: data(molds: [20, 20, 20]), now: try at("2026-10-02", 11), utcOffsets: UTCOffsets(fixed: offset))
         #expect(draft.recipeID == "rye")
+        #expect(draft.vessel == .mold(cm: 20))
         #expect(draft.pieces == 3)
-        #expect(draft.pieceWeight == 740)
+        #expect(draft.pieceWeight == 700)
     }
 
     @Test("con molde y sin ningún molde en los ajustes, una pieza")
@@ -127,7 +132,7 @@ struct PlanDraftTests {
         #expect(draft.anchor == .readyBy(try at("2026-10-25", 14, offset: 3600)))
     }
 
-    @Test("elegir otra receta cambia el fermento, las piezas y el peso; lo demás se queda")
+    @Test("elegir otra receta cambia el fermento, el recipiente, las piezas y el peso; lo demás se queda")
     func chooseRecipe() throws {
         let data = data(starters: [try trigo()], molds: [20, 20])
         var draft = PlanDraft(recipe: try recipe("wheat"), data: data, now: try at("2026-10-02", 11), utcOffsets: UTCOffsets(fixed: offset))
@@ -136,11 +141,52 @@ struct PlanDraftTests {
         draft.choose(try recipe("rye"), data: data)
         #expect(draft.recipeID == "rye")
         #expect(draft.ferment == .ryeStarter)
+        #expect(draft.vessel == .mold(cm: 20))
         #expect(draft.pieces == 2)
-        #expect(draft.pieceWeight == 740)
+        #expect(draft.pieceWeight == 700)
         #expect(draft.anchor == before.anchor)
         #expect(draft.earliestStart == before.earliestStart)
         #expect(draft.day == 22)
+    }
+
+    // MARK: - El recipiente
+
+    @Test("elegir el recipiente: el peso que pasa de su máximo baja al máximo; las piezas se quedan")
+    func chooseVessel() throws {
+        let wheat = try recipe("wheat")
+        var draft = PlanDraft(recipe: wheat, data: data(), now: try at("2026-10-02", 11), utcOffsets: UTCOffsets(fixed: offset))
+        draft.pieceWeight = 1000
+        draft.choose(vessel: .pot, in: wheat)
+        #expect(draft.vessel == .pot)
+        #expect(draft.pieceWeight == 1000)
+        draft.choose(vessel: .mold(cm: 20), in: wheat)
+        #expect(draft.vessel == .mold(cm: 20))
+        #expect(draft.pieceWeight == 700)
+        #expect(draft.pieces == 2)
+        draft.choose(vessel: .loose, in: wheat)
+        #expect(draft.pieceWeight == 700)
+    }
+
+    @Test("un recipiente que la receta no admite no se elige")
+    func chooseVesselNotAdmitted() throws {
+        let rye = try recipe("rye")
+        var draft = PlanDraft(recipe: rye, data: data(), now: try at("2026-10-02", 11), utcOffsets: UTCOffsets(fixed: offset))
+        draft.choose(vessel: .loose, in: rye)
+        #expect(draft.vessel == .mold(cm: 20))
+    }
+
+    @Test("el peso por pieza no pasa del máximo del recipiente")
+    func maxPieceWeight() throws {
+        let wheat = try recipe("wheat")
+        var draft = PlanDraft(recipe: wheat, data: data(), now: try at("2026-10-02", 11), utcOffsets: UTCOffsets(fixed: offset))
+        #expect(draft.maxPieceWeight == 1000)
+        draft.choose(vessel: .pot, in: wheat)
+        #expect(draft.maxPieceWeight == 2000)
+        // Puesto a mano por encima, la petición lo deja en el máximo.
+        draft.choose(vessel: .loose, in: wheat)
+        draft.pieceWeight = 1500
+        let request = try #require(draft.request(recipes: [wheat], data: data(), offsets: UTCOffsets(fixed: offset)))
+        #expect(request.pieceWeight == 1000)
     }
 
     // MARK: - La petición
@@ -166,6 +212,7 @@ struct PlanDraftTests {
         #expect(request.ferment == .wheatStarter)
         #expect(request.pieces == 2)
         #expect(request.pieceWeight == 960)
+        #expect(request.vessel == .loose)
         #expect(request.anchor == draft.anchor)
         #expect(request.earliestStart == draft.earliestStart)
         #expect(request.home == Home(day: 22, night: 18, ovenLight: 27))
@@ -175,6 +222,18 @@ struct PlanDraftTests {
         #expect(request.starters == data.starters)
         #expect(request.yeastFactor == 1.3)
         #expect(request.utcOffsets == offsets)
+        #expect(request.ovenLightAllowed)
+    }
+
+    @Test("el horno con la luz de este plan: su temperatura y si se puede usar van en la petición")
+    func ovenLightInRequest() throws {
+        let wheat = try recipe("wheat")
+        var draft = PlanDraft(recipe: wheat, data: data(), now: try at("2026-10-02", 11), utcOffsets: UTCOffsets(fixed: offset))
+        draft.ovenLight = 29
+        draft.canUseOvenLight = false
+        let request = try #require(draft.request(recipes: [wheat], data: data(), offsets: UTCOffsets(fixed: offset)))
+        #expect(request.home == Home(day: 24, night: 20, ovenLight: 29))
+        #expect(!request.ovenLightAllowed)
     }
 
     @Test("sin la receta del borrador no hay petición")

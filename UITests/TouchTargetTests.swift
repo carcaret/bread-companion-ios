@@ -78,13 +78,17 @@ final class TouchTargetTests: XCTestCase {
 extension XCUIApplication {
     /// Los botones que se pueden tocar ahora mismo (los de debajo de una hoja no), sin los de la
     /// barra de pestañas: es del sistema, y en iOS 26 sus botones se solapan a propósito (la
-    /// pestaña elegida crece sobre las de al lado).
+    /// pestaña elegida crece sobre las de al lado). Tampoco los de la lista que, al desplazarla,
+    /// quedan en parte debajo de la barra de navegación: los toques ahí son de la barra.
     @MainActor
     func hittableButtons() -> [XCUIElement] {
         let tabBar = tabBars.firstMatch
         let tabBarFrame = tabBar.exists ? tabBar.frame : .null
+        let bars = navigationBars.allElementsBoundByIndex.filter(\.exists).map(\.frame)
         return buttons.allElementsBoundByIndex.filter { button in
-            button.exists && button.isHittable && !tabBarFrame.contains(button.frame)
+            guard button.exists, button.isHittable, !tabBarFrame.contains(button.frame) else { return false }
+            let frame = button.frame
+            return !bars.contains { $0.intersects(frame) && !$0.contains(frame) }
         }
     }
 

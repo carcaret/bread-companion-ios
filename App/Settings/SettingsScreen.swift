@@ -57,6 +57,9 @@ struct SettingsScreen: View {
                 Text(SettingsText.homeFooter)
             }
             Section(SettingsText.equipmentSection) {
+                Stepper(value: binding(model.loose) { await model.setLoose($0) }, in: 1...6) {
+                    LabeledContent(SettingsText.loose, value: "\(model.loose)")
+                }
                 Stepper(value: binding(model.pots) { await model.setPots($0) }, in: 0...6) {
                     LabeledContent(SettingsText.pots, value: "\(model.pots)")
                 }
