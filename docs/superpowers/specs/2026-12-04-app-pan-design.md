@@ -154,18 +154,20 @@ Entrada: receta, fermento elegido, cantidad final (gramos de masa, número de pi
 - **Palancas**: cantidad de fermento (dentro del rango de la receta), sitio y temperatura del agua, y hora de inicio.
 - **Salida (decidido)**: un solo plan, el mejor que encuentra la app. Se enseña como una línea de tiempo y una lista corta de pasos con hora.
 - **Cómo elige (decidido)**, con reglas fijas y en este orden. No hay ajuste de preferencias.
-  1. Descarta los planes con un paso con manos dentro de un hueco.
+  1. Descarta los planes con un paso con manos dentro de un hueco, y los que dejan la masa madre (o la masa) pasada en un hueco: una espera de fermentación fuera de la nevera que, por no poder atenderla, se alarga más de un 25 % sobre lo previsto (el margen de la penalización por espera alargada). Para llegar al control dentro de ese margen el planificador mueve la hora de empezar, el inóculo del último refresco o la fermentación final a la nevera. (Primera prueba en el iPhone, 5 dic 2026: un refresco de las 15:00 llegaba a su punto a las 2:15 y nadie lo miraba hasta las 7:30.)
   2. Descarta los planes que no llegan a la hora pedida.
   3. Entre los que quedan, elige el que da mejor pan según las reglas de la receta. Reglas de partida para el trigo: masa madre usada en su pico, no pasada; masa madre entre el 15 % y el 20 %; masa a 24–26 °C, sin forzar con calor; refrescos de masa madre a 25–28 °C de media, porque en frío la masa madre se acidifica y a 28–30 °C sale más suave (hoja del taller); nevera para la fermentación final cuando en casa hace calor o cuando sobra mucho tiempo. Cada receta trae sus propias reglas.
   4. Si hay empate, elige el que tiene menos pasos con manos.
-- Si ningún plan encaja, la app lo dice y enseña el más cercano con el conflicto marcado.
+- Si ningún plan encaja, la app lo dice y enseña el más cercano con el conflicto marcado: primero uno sin nada pasado en un hueco (un pan que llega tarde aún sale bien; uno pasado, no), después el que tiene menos conflictos y, entre esos, el que menos se retrasa. Si empezando lo antes posible algo se pasa en un hueco, prueba a empezar más tarde, de hora en hora.
 - Cómo se buscan los planes candidatos (fuerza bruta sobre las palancas, u otro método) y cómo se puntúa la regla 3 es decisión del constructor. Tiene que responder en menos de un segundo en el iPhone. Caso de prueba: con los datos del 3 de octubre (casa a 24 °C de día, masa madre al 26 %), la app no tiene que elegir el plan que se pasó.
 
 ### 7.6 Acompañante (decidido)
 
 - Lista de pasos con estado: hecho, en curso, pendiente, control.
 - Cada paso se marca al hacerlo; la hora real queda guardada.
-- Notificaciones locales para el siguiente paso con manos y para cada control. Se reprograman al replanificar.
+- Notificaciones locales para el siguiente paso con manos y para cada control. Se reprograman al replanificar. Un paso que empieza en menos de 10 minutos no avisa: quien acaba de empezar el plan o de marcar un paso está delante de la app.
+- Con varios refrescos, cada uno lleva su número («Primer refresco», «Segundo refresco») y su control pregunta por él («¿Está listo el primer refresco?»); con uno solo, «Refrescar la masa madre» y «¿Está lista la masa madre?».
+- **Cancelar un pan**: «Cancelar este pan», con confirmación, quita la horneada en curso sin guardarla en el historial ni aprender de ella; las masas madre no cambian. Con ella se van sus avisos y la actividad en directo.
 - **Puntos de control (decidido)**: la app pregunta «¿Está lista?», enseña dos o tres señales cortas y ofrece tres respuestas: «Sí», «Todavía no», «Se ha pasado». Cada receta define, por control, las señales y lo que hace la app con cada respuesta. Señales de partida:
   - Masa madre de trigo: crece 2× o más (una firme, 2–2,5× ya es pico), techo abombado, burbujas en el cristal, huele a yogur.
   - Masa madre de centeno: no crece mucho; la superficie se abomba, se agrieta y tiene agujeritos; huele claramente ácida.
@@ -209,7 +211,7 @@ Entrada: receta, fermento elegido, cantidad final (gramos de masa, número de pi
 
 ## 9. Pantallas (decidido, según la maqueta)
 
-- **Hoy**: la horneada en curso con su lista de pasos (hecho, ahora, pendiente, control) y el hueco de la noche marcado. Cada paso se despliega con sus cantidades y su «¿por qué?». Un solo botón extra: «Copiar plan para Claude». Sin horneada, botón para empezar una.
+- **Hoy**: la horneada en curso con su lista de pasos (hecho, ahora, pendiente, control) y el hueco de la noche marcado. Cada paso se despliega con sus cantidades y su «¿por qué?». Debajo, «Copiar plan para Claude», «Terminar» (a partir de la hora de listo) y «Cancelar este pan». Sin horneada, botón para empezar una.
 - **Nuevo plan**, en tres pasos: el pan → el fermento y la cantidad → cuándo (hora de listo o de inicio, temperatura de casa, huecos). Después, el plan con «Empezar».
 - **Masas madre**: lista con gramos y fecha del último refresco. Sin botones.
 - **Historial**: horneadas pasadas con su nota, lo previsto frente a lo real y qué cambiar la próxima vez.
