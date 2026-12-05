@@ -9,3 +9,4 @@ App/Info.plist
 build/
 Payload/
 *.ipa
+Widgets/Info.plist
