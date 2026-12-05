@@ -3,15 +3,20 @@
 # (ios-signer). Si los tests fallan, el iPhone se queda con la versión anterior.
 # (El número de ejecución de este workflow es el número de compilación de la app.)
 #
-# Todo va en paralelo, cada cosa en su máquina: el paquete en Linux, la app con sus tests de
-# interfaz en el simulador y la compilación de la release. El job app deja en el resumen del run
-# su cronología (también el arranque del simulador, que va en segundo plano) y lo que tarda cada
-# test, y sube las capturas (artefacto capturas) y los logs enteros con el .xcresult (con el vídeo
-# de los fallos) como artefacto diagnostico-app.
+# Todo va en paralelo, cada cosa en su máquina (como en gym-companion-ios): el paquete en Linux,
+# los tests de interfaz en tres partes, cada una con su simulador, y la compilación de la release.
+# Cada parte deja en el resumen del run su cronología (también el arranque del simulador, que va
+# en segundo plano) y lo que tarda cada test, y sube los logs enteros con el .xcresult (con el
+# vídeo de los fallos) como artefacto diagnostico-app-<parte>; las capturas de las tres van juntas
+# en el artefacto capturas.
 #
 # Un test de interfaz que falla se repite una vez en la misma máquina (como en gym-companion-ios:
 # un fallo del entorno costaba otro run entero). El resumen del run lista los que han necesitado
 # repetirse, y el .xcresult guarda el vídeo del primer intento.
+#
+# En master no se repiten los tests de lo que ya pasó en su PR con el mismo árbol (job gate,
+# scripts/ci-gate.sh): se publica en cuanto compila la release. Los jobs de la app siguen
+# corriendo, sin tests, para dejar en master las cachés que usan las PR.
 name: build
 
 on:
@@ -21,15 +26,31 @@ on:
 
 permissions:
   contents: read
+  actions: read         # gate: el run de la PR
+  pull-requests: read   # gate: qué PR se ha fusionado
 
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  gate:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      tested: ${{ steps.gate.outputs.tested }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci-gate.sh
+
   core-linux:
     # El paquete entero, con la misma imagen que Packages/BreadCore/test.sh: solo AppleAdapters,
     # tras `#if canImport`, toca frameworks de Apple.
+    needs: gate
+    if: ${{ !cancelled() && needs.gate.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     container: swift:6.3.3
     steps:
@@ -39,11 +60,28 @@ jobs:
         run: swift test
 
   app:
-    # La app y sus tests de interfaz en el simulador del iPhone.
+    # Los tests de interfaz en el simulador del iPhone, en tres partes en paralelo. La 1 corre las
+    # clases de PART_1, la 2 las de PART_2 y la 3 todas las demás, para que una clase nueva nunca
+    # se quede sin correr. Si una parte tarda mucho más que las otras, se mueve una clase (el
+    # resumen dice lo que tarda cada test).
+    name: app (${{ matrix.part }})
+    needs: gate
+    if: ${{ !cancelled() }}
     runs-on: macos-26
-    # Lo normal son unos 15 min: un test colgado (el portapapeles, 2026-12-04) falla en lugar de
+    # Lo normal son unos 10 min: un test colgado (el portapapeles, 2026-12-04) falla en lugar de
     # quedarse horas esperando.
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    env:
+      TESTED: ${{ needs.gate.outputs.tested }}
+      # Medido el 2026-12-05 (run 47448110170), unos 760 s de tests en total: la 1 unos 225 s
+      # (TouchTargetTests 173), la 2 unos 270 s y la 3, las demás (NewPlanTests, TodayTests,
+      # ScreenshotTests), unos 210 s.
+      PART_1: DataErrorTests SettingsTests StartersTests TouchTargetTests
+      PART_2: AccessibilityTests DynamicTypeTests
     steps:
       - uses: actions/checkout@v4
         with:
@@ -87,7 +125,12 @@ jobs:
         run: scripts/ci-simulator.sh wait
 
       - name: Tests de la app en el simulador
+        if: env.TESTED != 'true'
         run: |
+          # Primero a una variable: así, si el script falla, falla el paso.
+          classes=$(scripts/ci-ui-selection.sh "${{ matrix.part }}")
+          selection=()
+          while IFS= read -r arg; do selection+=("$arg"); done <<< "$classes"
           scripts/ci-timeline.sh mark "tests: empiezan"
           scripts/ci-xcodebuild.sh test.log 60 "tests: terminan" test-without-building \
             -project BreadCompanion.xcodeproj \
@@ -95,7 +138,8 @@ jobs:
             -destination "id=$SIM_UDID" \
             -derivedDataPath build \
             -resultBundlePath Tests.xcresult \
-            -retry-tests-on-failure -test-iterations 2
+            -retry-tests-on-failure -test-iterations 2 \
+            "${selection[@]}"
 
       - name: Fin
         if: always()
@@ -103,10 +147,23 @@ jobs:
         with:
           sim-key: ${{ steps.sim.outputs.key }}
           xcresult: Tests.xcresult
-          title: app
-          tests-title: Tests de la app
-          capturas: capturas
-          diagnostico: diagnostico-app
+          title: app (${{ matrix.part }})
+          tests-title: Tests de la app (${{ matrix.part }})
+          capturas: capturas-${{ matrix.part }}
+          diagnostico: diagnostico-app-${{ matrix.part }}
+
+  capturas:
+    # Las capturas de las tres partes, juntas en un solo artefacto "capturas".
+    needs: app
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/upload-artifact/merge@v4
+        with:
+          name: capturas
+          pattern: capturas-*
+          delete-merged: true
+        continue-on-error: true   # sin capturas (falló la compilación) no hay nada que juntar
 
   release-build:
     # La release se compila a la vez que corren los tests (también en las PR: así se sabe que
@@ -157,8 +214,25 @@ jobs:
           retention-days: 7
 
   publish:
-    needs: [core-linux, app, release-build]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: [gate, core-linux, app, release-build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.gate.outputs.tested != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # crear la release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ipa
+      - name: Publicar release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci-publish.sh
+
+  # Lo mismo, sin esperar a los jobs de tests, cuando el gate dice que ya pasaron en la PR.
+  publish-tested:
+    needs: [gate, release-build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.gate.outputs.tested == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write   # crear la release

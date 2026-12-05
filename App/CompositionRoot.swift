@@ -34,7 +34,8 @@ struct CompositionRoot {
             store: demo.isDemo ? demo.store(recipes: recipes) : Self.store(),
             clock: clock,
             // En la demo no se programan avisos: no son del usuario, y pedirían permiso.
-            reminders: demo.isDemo ? nil : UserNotificationReminders(),
+            // Alarmas de verdad; si no hay permiso para ellas, notificaciones normales.
+            reminders: demo.isDemo ? nil : AlarmReminders(fallback: UserNotificationReminders()),
             recipes: recipes,
             guide: Self.bundled("la guía", GuideCatalog.all)
         )

@@ -45,6 +45,8 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
+        # El texto del permiso de las alarmas (AlarmKit): sin él, iOS no deja programarlas.
+        NSAlarmKitUsageDescription: Para que suene una alarma cuando toca hacer algo con el pan, aunque el iPhone esté en silencio.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.carcaret.breadcompanion

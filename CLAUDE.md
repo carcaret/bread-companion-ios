@@ -28,13 +28,13 @@ App/                         la app SwiftUI: BreadCompanionApp, CompositionRoot 
                              los adaptadores), RootView (las pestañas), Demo/ (datos y reloj de la demo), Shared/
 UITests/                     tests de interfaz (XCUITest) y capturas
 project.yml                  el proyecto de Xcode, con XcodeGen (el .xcodeproj y App/Info.plist no se versionan)
-scripts/                     los del CI (copiados de gym) y app_icon.py (el icono provisional)
+scripts/                     los del CI (copiados de gym) y app_icon.swift (el icono: `swift scripts/app_icon.swift`, sin nada que instalar)
 docs/superpowers/specs/      el diseño; docs/superpowers/plans/, los planes
 maqueta/                     la maqueta HTML de referencia
 ```
 
 - `Domain` no depende de nada y **no importa Foundation** (ni Apple ni Linux): así sus reglas son puras y los tests corren igual en Linux. Lo que necesite Foundation va en un adaptador.
-- Cada capa con las dependencias mínimas (ver `Package.swift`); solo la app (`CompositionRoot`) conoce los adaptadores concretos. UIKit y UserNotifications, solo en `AppleAdapters`; SwiftUI, solo en `App/`.
+- Cada capa con las dependencias mínimas (ver `Package.swift`); solo la app (`CompositionRoot`) conoce los adaptadores concretos. UIKit y UserNotifications, solo en `AppleAdapters`; SwiftUI, solo en `App/`. Las alarmas (AlarmKit, `App/Alarms/AlarmReminders.swift`) van en `App/` porque AlarmKit pide un `Color` de SwiftUI; si no hay permiso, los avisos salen como notificaciones (`UserNotificationReminders`).
 - Sin reloj: el "ahora" y las fechas llegan como parámetro (`Instant`, `LocalDate`), nunca se leen dentro del dominio.
 
 ## Tests
@@ -43,7 +43,7 @@ maqueta/                     la maqueta HTML de referencia
 
 ### La app
 
-**Todo se hace y se prueba en local; a GitHub se sube una sola vez, al final del trabajo entero** (decisión del usuario): nada de push ni PR por tarea. En local, el paquete con `test.sh` y la app con Xcode en el simulador del iPhone Air (abajo). El CI de GitHub es la comprobación final antes de fusionar, no la herramienta de iterar, y **todo tiene que funcionar sin Xcode en el Mac** (nada del proyecto puede depender de él). Para leer el resultado del CI (`gh run list --branch <rama> --limit 1` para el id y `gh run watch <id> --exit-status`; si falla, `gh run view <id> --log-failed`). Las capturas: `gh run download <id> -n capturas -D <carpeta>`; el log entero y el `.xcresult` (con el vídeo de los fallos), en el artefacto `diagnostico-app`.
+**Todo se hace y se prueba en local; a GitHub se sube una sola vez, al final del trabajo entero** (decisión del usuario): nada de push ni PR por tarea. En local, el paquete con `test.sh` y la app con Xcode en el simulador del iPhone Air (abajo). El CI de GitHub es la comprobación final antes de fusionar, no la herramienta de iterar, y **todo tiene que funcionar sin Xcode en el Mac** (nada del proyecto puede depender de él). Para leer el resultado del CI (`gh run list --branch <rama> --limit 1` para el id y `gh run watch <id> --exit-status`; si falla, `gh run view <id> --log-failed`). Las capturas: `gh run download <id> -n capturas -D <carpeta>`; el log entero y el `.xcresult` (con el vídeo de los fallos), en los artefactos `diagnostico-app-1`, `-2` y `-3`, uno por parte.
 
 Con Xcode en el Mac se itera en local (compilar, pasar todos los tests de interfaz en el simulador del iPhone Air), siempre con `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` delante de cada comando (`xcodebuild`, `xcrun simctl`), sin cambiar `xcode-select` ni usar `sudo`. Si un día no hay Xcode, la app se verifica en el CI, pero igual: un solo push al final.
 
@@ -52,9 +52,10 @@ Con Xcode en el Mac se itera en local (compilar, pasar todos los tests de interf
 `.github/workflows/build.yml`, en cada PR y en `master`:
 
 - `core-linux`: los tests del paquete con la misma imagen que `test.sh`. Si cambia la versión de Swift, cambiarla en `test.sh` y en `build.yml`.
-- `app` (`macos-26`): XcodeGen (`scripts/ci-xcodegen.sh`), el simulador del iPhone Air, el del usuario (o el primer iPhone si el runner no lo tiene, con un aviso en el log; de la caché si ya está migrado, `scripts/ci-simulator.sh`), `build-for-testing` y `test-without-building` (un test que falla se repite una vez). Sube las capturas de los tests (`capture(app, "nombre")` en `UITests`) como artefacto `capturas`.
+- `gate`: en `master`, si el commit es una PR fusionada con el mismo árbol que pasó su run, no se repiten los tests y se publica en cuanto compila la release (`scripts/ci-gate.sh`, de gym).
+- `app (1|2|3)` (`macos-26`, tres máquinas a la vez): los tests de interfaz repartidos por clases (`PART_1` y `PART_2` en `build.yml`, la 3 corre las demás; `scripts/ci-ui-selection.sh`). Si una parte tarda mucho más, se mueve una clase. Cada una: XcodeGen (`scripts/ci-xcodegen.sh`), el simulador del iPhone Air, el del usuario (o el primer iPhone si el runner no lo tiene, con un aviso en el log; de la caché si ya está migrado, `scripts/ci-simulator.sh`), `build-for-testing` y `test-without-building` (un test que falla se repite una vez). Las capturas de los tests (`capture(app, "nombre")` en `UITests`) de las tres partes van juntas en el artefacto `capturas`.
 - `release-build`: la app en Release sin firmar, `BreadCompanion.ipa` y su `.sha256`.
-- `publish`: solo en `push` a `master` y con todo lo anterior en verde, la release `latest` («Build N»), que firma e instala el NAS.
+- `publish`: solo en `push` a `master` y con todo lo anterior en verde, la release `latest` («Build N»), que firma e instala el NAS; `publish-tested`, lo mismo sin esperar a los tests cuando el `gate` dice que ya pasaron en la PR.
 
 ### Arranques de demo
 
