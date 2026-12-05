@@ -10,7 +10,7 @@ App nativa de iOS (SwiftUI, iOS 26, Swift 6) para planificar y seguir horneadas 
 
 - **Español de España, respuestas cortas**: veredicto arriba, tablas o viñetas, sin párrafos largos ni jerga. Se enfada si no entiende un mensaje («no he entendido nada»): explica lo técnico en palabras de usuario, con lo que nota él.
 - **Autonomía**: no quiere aprobar nada salvo lo importante. Rama y PR por cambio, CI en verde, revisar y **fusionar sin preguntar**. Pregunta solo decisiones de producto que no se deducen, de una en una.
-- **Todo en local, un solo push al final** (lo pidió muy enfadado tras horas de esperas al CI): el paquete con `Packages/BreadCore/test.sh` (Docker) y la app con Xcode local (`DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`, simulador «iPhone Air», **todos** los tests de interfaz en verde) antes de subir. El CI de GitHub es la comprobación final, no la herramienta de iterar. Nada del proyecto puede depender de Xcode en el Mac.
+- **Se trabaja con GitHub y su CI, con el menor número de PR posible**: agrupar los cambios relacionados en una PR (mejor un commit más en la abierta que otra PR). En esta sesión, y solo en este Mac, el usuario dio permiso para iterarlo todo en local con Xcode y subir una vez; no es la regla general. Nada del proyecto puede depender de Xcode en el Mac.
 - **Ramas `master`, nunca `main`**, en todos sus repos (`gh repo create` crea `main`: renombrar al momento).
 - **Nunca push directo a `master`** (un hook lo bloquea): rama + PR.
 - **Un test no se borra ni se debilita sin su aprobación.** Cambiar el escenario de un test para que siga probando lo mismo está bien si se explica.
@@ -71,5 +71,5 @@ Lo hace un subagente en `/Users/ccarboet/git/bread-companion-ios` (puede tener c
 
 ## Memoria y ficheros útiles
 
-- Memoria del usuario: `/Users/ccarboet/.claude/projects/-Users-ccarboet-git/memory/` (autonomía, todo en local, ramas `master`, iPhone Air, Xcode opcional).
+- Memoria del usuario: `/Users/ccarboet/.claude/projects/-Users-ccarboet-git/memory/` (autonomía, pocas PR con GitHub, ramas `master`, iPhone Air, Xcode opcional).
 - Informes de los subagentes de esta sesión (temporales, pueden haber desaparecido): `/private/tmp/claude-504/s/725601918030/scratchpad/*-report.md`.
