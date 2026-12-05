@@ -44,7 +44,9 @@ final class NewPlanTests: XCTestCase {
 
         begin.tap()
         XCTAssertTrue(app.buttons[AccessibilityID.todayStep(firstStepID)].appears(timeout: 10), app.debugDescription)
-        XCTAssertFalse(app.navigationBars["Tu plan"].exists)
+        // «Hoy» está debajo de la hoja y existe antes de que la hoja termine de cerrarse: se espera
+        // a que se vaya, no se mira en el mismo instante.
+        XCTAssertTrue(app.navigationBars["Tu plan"].waitForNonExistence(timeout: 10), app.debugDescription)
     }
 
     /// Con masa madre de centeno sin tenerla: el aviso en el fermento y en el plan, y no hay «Empezar».
