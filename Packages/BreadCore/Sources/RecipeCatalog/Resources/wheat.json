@@ -6,60 +6,186 @@
   "extras": [],
   "scald": null,
   "ferments": [
-    { "kind": "wheatStarter", "hydration": 1, "allowed": [0.1, 0.3], "preferred": [0.15, 0.2] },
-    { "kind": "yeastPreferment", "hydration": 0.6, "allowed": [0.642, 0.642], "preferred": [0.642, 0.642] },
-    { "kind": "freshYeast", "hydration": 0, "allowed": [0.004, 0.02], "preferred": [0.004, 0.01] }
+    {
+      "kind": "wheatStarter",
+      "hydration": 1,
+      "allowed": [
+        0.1,
+        0.3
+      ],
+      "preferred": [
+        0.15,
+        0.2
+      ]
+    },
+    {
+      "kind": "yeastPreferment",
+      "hydration": 0.6,
+      "allowed": [
+        0.642,
+        0.642
+      ],
+      "preferred": [
+        0.642,
+        0.642
+      ]
+    },
+    {
+      "kind": "freshYeast",
+      "hydration": 0,
+      "allowed": [
+        0.004,
+        0.02
+      ],
+      "preferred": [
+        0.004,
+        0.01
+      ]
+    }
   ],
   "steps": [
-    { "step": "mix", "minutes": 20 },
-    { "step": "rest", "minutes": 25 },
-    { "step": "bulk", "folds": 4, "foldEvery": 30 },
-    { "step": "shape", "minutes": 30 },
-    { "step": "proof" },
-    { "step": "bake" },
-    { "step": "cool", "minutes": 50 }
+    {
+      "step": "mix",
+      "minutes": 20
+    },
+    {
+      "step": "rest",
+      "minutes": 25
+    },
+    {
+      "step": "bulk",
+      "folds": 4,
+      "foldEvery": 30
+    },
+    {
+      "step": "shape",
+      "minutes": 30
+    },
+    {
+      "step": "proof"
+    },
+    {
+      "step": "bake"
+    },
+    {
+      "step": "cool",
+      "minutes": 50
+    }
   ],
   "pieceWeight": 960,
   "vessels": [
     {
-      "vessel": { "type": "loose" },
-      "minutes": 45,
+      "vessel": {
+        "type": "loose"
+      },
+      "minutes": 40,
       "stages": [
-        { "minutes": 20, "celsius": [250, 250], "cover": "steam" },
-        { "celsius": [220, 230], "cover": "noSteam" }
+        {
+          "minutes": 10,
+          "celsius": [
+            250,
+            250
+          ],
+          "cover": "steam"
+        },
+        {
+          "celsius": [
+            200,
+            200
+          ],
+          "cover": "noSteam"
+        }
       ],
-      "note": "propuesta, pendiente de confirmar con el usuario"
+      "source": "El usuario (5 dic 2026): unos 10 min a 250 °C y unos 30 a 200 °C; lo irá ajustando él"
     },
     {
-      "vessel": { "type": "mold", "cm": 20 },
-      "minutes": 50,
+      "vessel": {
+        "type": "mold",
+        "cm": 20
+      },
+      "minutes": 40,
       "stages": [
-        { "minutes": 15, "celsius": [230, 230] },
-        { "celsius": [200, 210] }
+        {
+          "minutes": 10,
+          "celsius": [
+            250,
+            250
+          ]
+        },
+        {
+          "celsius": [
+            200,
+            200
+          ]
+        }
       ],
-      "signals": ["Suena hueco al golpear la base al desmoldar"],
-      "note": "propuesta, pendiente de confirmar con el usuario"
+      "signals": [
+        "Suena hueco al golpear la base al desmoldar"
+      ],
+      "source": "El usuario (5 dic 2026): unos 10 min a 250 °C y unos 30 a 200 °C; lo irá ajustando él"
     },
     {
-      "vessel": { "type": "pot" },
-      "minutes": 45,
+      "vessel": {
+        "type": "pot"
+      },
+      "minutes": 40,
       "stages": [
-        { "minutes": 20, "celsius": [250, 250], "cover": "lid" },
-        { "celsius": [220, 230], "cover": "noLid" }
+        {
+          "minutes": 10,
+          "celsius": [
+            250,
+            250
+          ],
+          "cover": "lid"
+        },
+        {
+          "celsius": [
+            200,
+            200
+          ],
+          "cover": "noLid"
+        }
       ],
-      "source": "Taller de masas y métodos, Ibán Yarza"
+      "source": "El usuario (5 dic 2026): unos 10 min a 250 °C y unos 30 a 200 °C; lo irá ajustando él"
     }
   ],
-  "defaultVessel": { "type": "loose" },
+  "defaultVessel": {
+    "type": "loose"
+  },
   "rules": {
-    "doughCelsius": [24, 26],
-    "refreshCelsius": [25, 28],
+    "doughCelsius": [
+      24,
+      26
+    ],
+    "refreshCelsius": [
+      25,
+      28
+    ],
     "maxWaterCelsius": 35,
     "fridgeProofAbove": 23,
-    "fridgeProofHours": [8, 14]
+    "fridgeProofHours": [
+      8,
+      14
+    ]
   },
   "controls": [
-    { "after": "refresh", "signals": ["Crece 2× o más", "Techo abombado", "Burbujas en el cristal", "Huele a yogur"] },
-    { "after": "bulk", "signals": ["Crece un 50–75 %", "Bordes abombados", "Burbujas", "Tiembla al mover el recipiente"] }
+    {
+      "after": "refresh",
+      "signals": [
+        "Crece 2× o más",
+        "Techo abombado",
+        "Burbujas en el cristal",
+        "Huele a yogur"
+      ]
+    },
+    {
+      "after": "bulk",
+      "signals": [
+        "Crece un 50–75 %",
+        "Bordes abombados",
+        "Burbujas",
+        "Tiembla al mover el recipiente"
+      ]
+    }
   ]
 }

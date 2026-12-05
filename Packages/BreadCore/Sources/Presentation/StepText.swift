@@ -153,8 +153,8 @@ public enum StepText {
         }
     }
 
-    /// «20 min a 250 °C con tapa»; la fase sin minutos dura hasta el final: «Sin tapa a 220–230 °C
-    /// hasta los 45 min».
+    /// «10 min a 250 °C con tapa»; la fase sin minutos dura hasta el final: «Sin tapa a 200 °C
+    /// hasta los 40 min».
     private static func stageLine(_ stage: OvenStage, totalMinutes: Int) -> String {
         let celsius = stage.celsius.lowerBound == stage.celsius.upperBound
             ? "\(stage.celsius.lowerBound) °C" : "\(stage.celsius.lowerBound)–\(stage.celsius.upperBound) °C"

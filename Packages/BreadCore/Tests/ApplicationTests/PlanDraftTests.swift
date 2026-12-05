@@ -63,7 +63,7 @@ struct PlanDraftTests {
         #expect(draft.extraBlocked.isEmpty)
     }
 
-    @Test("con molde, tantas piezas como moldes y el peso de la receta, como mucho 700 g (el centeno trae 740)")
+    @Test("con molde, tantas piezas como moldes y el peso de la receta (700 g el centeno)")
     func moldPieces() throws {
         let draft = PlanDraft(recipe: try recipe("rye"), data: data(molds: [20, 20, 20]), now: try at("2026-10-02", 11), utcOffsets: UTCOffsets(fixed: offset))
         #expect(draft.recipeID == "rye")

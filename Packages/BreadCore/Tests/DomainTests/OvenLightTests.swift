@@ -99,6 +99,19 @@ struct OvenLightTests {
         #expect(try step(warm, "refresh-2").place == .ambient)
     }
 
+    // MARK: - Bloque
+
+    @Test("el bloque va al horno con la luz solo con la casa de día por debajo de la temperatura de masa (24 °C el trigo)")
+    func bulkOnlyInColdHouse() throws {
+        let cold = try chosen(Planner.plan(try request(home: Home(day: 19, night: 17, ovenLight: 27))))
+        #expect(try step(cold, "bulk").place == .ovenLight)
+        for day in [24.0, 26.0] {
+            let warm = try chosen(Planner.plan(try request(home: Home(day: day, night: 20, ovenLight: 27))))
+            #expect(try step(warm, "bulk").place != .ovenLight, "casa a \(day) °C")
+            #expect(try step(warm, "proof").place != .ovenLight, "casa a \(day) °C")
+        }
+    }
+
     // MARK: - Fermentación final
 
     @Test("fermentación final en el horno con la luz: sale a la encimera y se enciende el horno 45 min antes de hornear")

@@ -57,7 +57,7 @@ struct RecipeCatalogTests {
         #expect(rye.name == "Pan de centeno con escaldado")
         #expect(rye.hydration == 1.01)
         #expect(rye.saltRatio == 0.0207)
-        #expect(rye.pieceWeight == 740)
+        #expect(rye.pieceWeight == 700)
         #expect(rye.defaultVessel == .mold(cm: 20))
         #expect(rye.extras == [Extra(name: "sirope", ratio: 0.047)])
         #expect(rye.scald == Scald(flourShare: 0.15, hydration: 2.25, waterCelsius: 90, minLeadMinutes: 480))
@@ -69,20 +69,19 @@ struct RecipeCatalogTests {
         #expect(rye.controls.map(\.after) == ["refresh", "moldProof", "bake"])
     }
 
-    @Test("el trigo, suelto (por defecto), en molde o en olla; la olla, la de la hoja: 20 min con tapa a 250 °C y sin tapa a 220–230 °C, 45 min")
+    @Test("el trigo, suelto (por defecto), en molde o en olla, los tres como dice el usuario: unos 10 min a 250 °C y unos 30 a 200 °C, 40 min")
     func wheatVessels() throws {
         let wheat = try recipe("wheat")
         #expect(wheat.vessels.map(\.vessel) == [.loose, .mold(cm: 20), .pot])
-        #expect(wheat.bake(in: .pot) == VesselBake(vessel: .pot, minutes: 45, stages: [
-            OvenStage(minutes: 20, celsius: 250...250, cover: .lid), OvenStage(minutes: nil, celsius: 220...230, cover: .noLid),
+        #expect(wheat.bake(in: .loose) == VesselBake(vessel: .loose, minutes: 40, stages: [
+            OvenStage(minutes: 10, celsius: 250...250, cover: .steam), OvenStage(minutes: nil, celsius: 200...200, cover: .noSteam),
         ]))
-        // Propuestas, pendientes de confirmar con el usuario.
-        #expect(wheat.bake(in: .loose) == VesselBake(vessel: .loose, minutes: 45, stages: [
-            OvenStage(minutes: 20, celsius: 250...250, cover: .steam), OvenStage(minutes: nil, celsius: 220...230, cover: .noSteam),
-        ]))
-        #expect(wheat.bake(in: .mold(cm: 20)) == VesselBake(vessel: .mold(cm: 20), minutes: 50, stages: [
-            OvenStage(minutes: 15, celsius: 230...230, cover: nil), OvenStage(minutes: nil, celsius: 200...210, cover: nil),
+        #expect(wheat.bake(in: .mold(cm: 20)) == VesselBake(vessel: .mold(cm: 20), minutes: 40, stages: [
+            OvenStage(minutes: 10, celsius: 250...250, cover: nil), OvenStage(minutes: nil, celsius: 200...200, cover: nil),
         ], signals: ["Suena hueco al golpear la base al desmoldar"]))
+        #expect(wheat.bake(in: .pot) == VesselBake(vessel: .pot, minutes: 40, stages: [
+            OvenStage(minutes: 10, celsius: 250...250, cover: .lid), OvenStage(minutes: nil, celsius: 200...200, cover: .noLid),
+        ]))
     }
 
     @Test("el centeno, solo en molde de 20 cm: 10 min a 250 °C y a 200 °C hasta 70 min")
@@ -106,16 +105,19 @@ struct RecipeCatalogTests {
         }
     }
 
-    @Test("los horneados que son propuesta lo dicen en el JSON: suelto y molde del trigo")
-    func proposalsAreMarked() throws {
-        let url = try #require(Bundle.module.url(forResource: "wheat", withExtension: "json"))
-        let json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        let vessels = try #require(json["vessels"] as? [[String: Any]])
-        let notes = vessels.map { ($0["vessel"] as? [String: Any])?["type"] as? String ?? "" }
-        let marked = vessels.filter { ($0["note"] as? String) == "propuesta, pendiente de confirmar con el usuario" }
-            .map { ($0["vessel"] as? [String: Any])?["type"] as? String ?? "" }
-        #expect(notes == ["loose", "mold", "pot"])
-        #expect(marked == ["loose", "mold"])
+    @Test("cada horneado dice de dónde sale (fuente) y ninguno queda como propuesta: los del trigo, del usuario; el del centeno, de la conversación de la broa")
+    func bakeSourcesAreNamed() throws {
+        for (file, expected) in [("wheat", "El usuario (5 dic 2026)"), ("rye", "Conversación que pegó el usuario (receta de broa de Ibán Yarza)")] {
+            let url = try #require(Bundle.module.url(forResource: file, withExtension: "json"))
+            let json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+            let vessels = try #require(json["vessels"] as? [[String: Any]])
+            for vessel in vessels {
+                #expect(vessel["note"] == nil, "\(file): sigue marcado como propuesta")
+                let source = try #require(vessel["source"] as? String, "\(file): sin fuente")
+                #expect(source.hasPrefix(expected), "\(file): \(source)")
+                #expect(!source.contains("Taller"), "\(file): los tiempos de horno no salen de las hojas del taller")
+            }
+        }
     }
 
     @Test("la masa madre de centeno se controla con sus señales: no crece mucho, se abomba, se agrieta, agujeritos y ácida")

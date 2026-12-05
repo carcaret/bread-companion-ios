@@ -52,7 +52,7 @@ struct ClaudeTextTests {
         guard case .plan(let plan) = Planner.plan(loose) else { throw Failure() }
         let text = ClaudeText.plan(Bake(id: "b", request: loose, plan: plan), now: req.earliestStart)
         #expect(text.hasPrefix("Pan de trigo con masa madre de trigo · 2 × 960 g · suelto\n"))
-        #expect(text.contains("20 min a 250 °C con vapor"), "\(text)")
+        #expect(text.contains("10 min a 250 °C con vapor"), "\(text)")
         #expect(!text.contains("olla"))
     }
 

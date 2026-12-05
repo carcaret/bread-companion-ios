@@ -206,18 +206,18 @@ Entrada: receta, fermento elegido, cantidad final (gramos de masa, número de pi
 - Levadura directa (2–10 g por 500 g de harina, según el tiempo).
 - Fermento de víspera: 200 g de harina + 120 g de agua + 1 g de levadura por 500 g de harina total, 12–14 h, o nevera.
 - Masa madre de trigo: 15–40 % de la harina **(propuesta, de las conversaciones: 26 % se pasó con calor)**.
-- Recipiente: suelto (por defecto), molde u olla.
-  - Olla: 250 °C, 20 min con tapa + 25 min sin tapa a 220–230 °C (45 min). Con una olla, la segunda pieza espera en la nevera.
-  - Suelto, con vapor (bandeja con agua o agua en la bandeja caliente): 20 min a 250 °C con vapor y sin vapor a 220–230 °C hasta 45 min en total **(propuesta, pendiente de confirmar con el usuario; sin fuente)**.
-  - Molde: 15 min a 230 °C y a 200–210 °C hasta 50 min en total; está hecho si suena hueco al golpear la base al desmoldar (es el control del horno) **(propuesta, pendiente de confirmar con el usuario; sin fuente)**.
+- Recipiente: suelto (por defecto), molde u olla. Los tres, unos 10 min a 250 °C y unos 30 a 200 °C, 40 min en total **(decidido, el usuario, 5 dic 2026: «eso lo iré viendo yo, pero al menos para las alarmas»)**. (Antes la olla iba 20 min con tapa a 250 °C + 25 sin tapa a 220–230 °C; ese dato salía de las conversaciones que pegó el usuario, no de las hojas del taller.)
+  - Suelto, con vapor (bandeja con agua o agua en la bandeja caliente) la primera fase y sin vapor la segunda.
+  - Olla: con tapa la primera fase y sin tapa la segunda. Con una olla, la segunda pieza espera en la nevera.
+  - Molde: está hecho si suena hueco al golpear la base al desmoldar (es el control del horno).
 
 **Pan de centeno con escaldado** (hoja de Ibán Yarza):
 
 - Escaldado de víspera: 160 g de centeno integral + 360 g de agua a 90 °C (especias opcionales).
 - Masa final: escaldado + 540 g de centeno blanco + 95 g de trigo + 540 g de masa madre de centeno + 400–500 g de agua a 40 °C + 50 g de sirope o miel de caña + 22 g de sal (levadura opcional, 15–25 g).
-- Pasos: mezclar, 15 min de reposo, trabajar 5–10 min en el bol con la mano mojada, molde hasta algo más de la mitad (molde de 20 cm ≈ 700 g), fermentar hasta casi el borde (2,5–3 h sin levadura), 250 °C 10 min y 200 °C hasta unos 70 min en total, centro a 98 °C, desmoldar, 24 h envuelto en papel antes de cortar.
+- Pasos: mezclar, 15 min de reposo, trabajar 5–10 min en el bol con la mano mojada, molde hasta algo más de la mitad (molde de 20 cm ≈ 700 g), fermentar hasta casi el borde (2,5–3 h sin levadura), 250 °C 10 min y 200 °C hasta unos 70 min en total, centro a 98 °C, desmoldar, 24 h envuelto en papel antes de cortar. El horno (tiempos, temperaturas y los 98 °C) sale de una conversación que pegó el usuario sobre la receta de broa de Ibán Yarza, no de la hoja.
 - Cantidad por número de moldes (la receta entera da unos 2,2 kg).
-- Recipiente: solo molde (la masa es casi líquida y no se sostiene suelta), con el horno de arriba. Con el máximo del molde, la pieza propuesta es de 700 g (la receta trae 740 g).
+- Recipiente: solo molde (la masa es casi líquida y no se sostiene suelta), con el horno de arriba. **700 g por pieza** (decidido, el usuario, 5 dic 2026: el máximo del molde; antes, 740 g).
 
 
 ## 9. Pantallas (decidido, según la maqueta)

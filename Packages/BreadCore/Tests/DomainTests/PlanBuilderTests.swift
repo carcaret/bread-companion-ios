@@ -241,7 +241,7 @@ struct PlanBuilderTests {
             let bake = try step(plan, "bake-\(piece)")
             let oven = try step(plan, "oven-\(piece)")
             #expect(bake.kind == .hands && bake.minutes == 5)
-            #expect(oven.kind == .oven && oven.minutes == 45 && oven.ovenCelsius == [250, 230])
+            #expect(oven.kind == .oven && oven.minutes == 40 && oven.ovenCelsius == [250, 200])
             #expect(oven.start == end(bake))
             if piece > 1 {
                 // 10 min para recalentar la olla; mientras, la pieza espera en la nevera.
@@ -272,7 +272,7 @@ struct PlanBuilderTests {
         #expect(scald.start == start && scald.kind == .hands && scald.minutes == 10)
         #expect(scald.waterCelsius == 90)
         #expect(mix.start - scald.start >= 480)
-        let flour = 2 * 740 / (1 + 1.01 + 0.0207 + 0.047)
+        let flour = 2 * 700 / (1 + 1.01 + 0.0207 + 0.047)
         #expect(isClose(try grams(scald, "Harina"), 0.15 * flour))
         #expect(isClose(try grams(scald, "Agua"), 0.15 * flour * 2.25))
         #expect(isClose(try grams(mix, "Escaldado"), 0.15 * flour * 3.25))

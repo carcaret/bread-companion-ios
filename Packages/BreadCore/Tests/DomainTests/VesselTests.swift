@@ -128,11 +128,11 @@ struct VesselTests {
         let oven1 = try step(plan, "oven-1")
         let oven2 = try step(plan, "oven-2")
         #expect(oven1.start == oven2.start)
-        #expect(oven1.minutes == 45)
+        #expect(oven1.minutes == 40)
         #expect(oven1.vessel == .loose)
         #expect(oven1.ovenStages == [
-            OvenStage(minutes: 20, celsius: 250...250, cover: .steam),
-            OvenStage(minutes: nil, celsius: 220...230, cover: .noSteam),
+            OvenStage(minutes: 10, celsius: 250...250, cover: .steam),
+            OvenStage(minutes: nil, celsius: 200...200, cover: .noSteam),
         ])
         #expect(try step(plan, "bake-2").place == .ambient)
         #expect(try step(plan, "bake-1").vessel == .loose)
@@ -147,26 +147,26 @@ struct VesselTests {
         #expect(bake2.place == .fridge)
     }
 
-    @Test("olla: 20 min con tapa a 250 °C y sin tapa a 220–230 °C hasta los 45 min")
+    @Test("olla: 10 min con tapa a 250 °C y sin tapa a 200 °C hasta los 40 min")
     func potBake() throws {
         let plan = try #require(try plan(try wheatRequest(vessel: .pot)))
         let oven = try step(plan, "oven-1")
-        #expect(oven.minutes == 45)
-        #expect(oven.ovenCelsius == [250, 230])
+        #expect(oven.minutes == 40)
+        #expect(oven.ovenCelsius == [250, 200])
         #expect(oven.ovenStages == [
-            OvenStage(minutes: 20, celsius: 250...250, cover: .lid),
-            OvenStage(minutes: nil, celsius: 220...230, cover: .noLid),
+            OvenStage(minutes: 10, celsius: 250...250, cover: .lid),
+            OvenStage(minutes: nil, celsius: 200...200, cover: .noLid),
         ])
         // Una olla: la segunda pieza espera en la nevera.
         #expect(try step(plan, "bake-2").place == .fridge)
     }
 
-    @Test("trigo en molde: 230 °C bajando a 200–210 °C, 50 min, y el control de que suena hueco")
+    @Test("trigo en molde: 250 °C bajando a 200 °C, 40 min, y el control de que suena hueco")
     func wheatMold() throws {
         let plan = try #require(try plan(try wheatRequest(vessel: .mold(cm: 20))))
         let oven = try step(plan, "oven-2")
-        #expect(oven.minutes == 50)
-        #expect(oven.ovenCelsius == [230, 210])
+        #expect(oven.minutes == 40)
+        #expect(oven.ovenCelsius == [250, 200])
         let control = try step(plan, "control-oven-2")
         #expect(control.signals == ["Suena hueco al golpear la base al desmoldar"])
     }

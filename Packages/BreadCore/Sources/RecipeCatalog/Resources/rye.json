@@ -17,7 +17,7 @@
     { "step": "bake" },
     { "step": "cool", "minutes": 1440 }
   ],
-  "pieceWeight": 740,
+  "pieceWeight": 700,
   "vessels": [
     {
       "vessel": { "type": "mold", "cm": 20 },
@@ -26,7 +26,7 @@
         { "minutes": 10, "celsius": [250, 250] },
         { "celsius": [200, 200] }
       ],
-      "source": "Taller de masas y métodos, Ibán Yarza"
+      "source": "Conversación que pegó el usuario (receta de broa de Ibán Yarza)"
     }
   ],
   "defaultVessel": { "type": "mold", "cm": 20 },

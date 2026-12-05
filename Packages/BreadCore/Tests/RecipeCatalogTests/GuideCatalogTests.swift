@@ -34,13 +34,17 @@ struct GuideCatalogTests {
         #expect(!entry.body.contains("más corta"))
     }
 
-    @Test("«El horno» cuenta los tres recipientes (suelto con vapor, olla y molde), las tandas y qué es propuesta")
+    @Test("«El horno» cuenta los tres recipientes (suelto con vapor, olla y molde), sus tiempos, las tandas y el precalentado, sin citar el taller")
     func ovenEntryTellsTheVessels() throws {
         let entry = try #require(try GuideCatalog.all().first { $0.id == "horno" })
-        for word in ["Suelto", "vapor", "olla", "tapa", "molde", "centeno", "98 °C", "suena hueco", "tandas", "nevera", "propuesta", "encimera"] {
+        for word in ["Suelto", "vapor", "olla", "tapa", "molde", "10 minutos a 250 °C", "30 a 200 °C", "centeno", "70 minutos", "98 °C",
+                     "suena hueco", "tandas", "nevera", "encimera"] {
             #expect(entry.body.contains(word), "«El horno» no dice «\(word)»")
         }
         #expect(!entry.body.contains("se hornea en olla de hierro"), "el trigo ya no va siempre en olla")
+        // Los tiempos de horno no salen de las hojas del taller (son del usuario y de la conversación de la broa).
+        #expect(!entry.body.contains("Taller"))
+        #expect(!entry.body.contains("propuesta"))
     }
 
     @Test("las entradas que salen de las hojas citan la fuente")

@@ -284,14 +284,14 @@ private struct Search {
         }
         var inoculums: [Double?] = request.ferment.isStarter ? Planner.lastRefreshInoculums : [nil]
         var firstInoculums: [Double?] = wakeUpStepID() != nil ? StarterRefreshes.wakeUpInoculums : [nil]
-        // El horno con la luz es para templar una casa fría, no para forzar con calor (§7.5): la
-        // fermentación final solo va si la casa de día está por debajo de la temperatura de masa de
-        // la receta; los refrescos del mismo día (con dos o más: hay refresco de arranque), si está
-        // por debajo de la de sus refrescos. El bloque, como siempre.
+        // El horno con la luz es para templar una casa fría, no para forzar con calor (§7.5): el
+        // bloque y la fermentación final solo van si la casa de día está por debajo de la
+        // temperatura de masa de la receta; los refrescos del mismo día (con dos o más: hay refresco
+        // de arranque), si está por debajo de la de sus refrescos.
         let coldForDough = request.home.day < recipe.rules.doughCelsius.lowerBound
         let coldForRefresh = recipe.rules.refreshCelsius.map { request.home.day < $0.lowerBound } ?? false
         let hasBulk = recipe.steps.contains { if case .bulk = $0 { true } else { false } }
-        var bulkPlaces: [Place] = hasBulk ? [.ambient, .ovenLight] : [.ambient]
+        var bulkPlaces: [Place] = hasBulk && coldForDough ? [.ambient, .ovenLight] : [.ambient]
         var refreshPlaces: [Place] = coldForRefresh && wakeUpStepID() != nil ? [.ambient, .ovenLight] : [.ambient]
         var proofs: [(Place, Int?)] = coldForDough ? [(.ambient, nil), (.ovenLight, nil)] : [(.ambient, nil)]
         if let hours = recipe.rules.fridgeProofHours {

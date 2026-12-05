@@ -378,11 +378,14 @@ struct PlannerTests {
         let hours = try #require(wheat.rules.fridgeProofHours)
         let proofs: [(Place, Int?)] = [(.ambient, nil)]
             + stride(from: Int(hours.lowerBound * 60), through: Int(hours.upperBound * 60), by: 60).map { (.fridge, $0) }
+        // El bloque solo va al horno con la luz con la casa de día por debajo de la temperatura de
+        // masa (24 °C): el 3 de octubre, con 24 °C, no.
+        let bulkPlaces: [Place] = request.home.day < wheat.rules.doughCelsius.lowerBound ? [.ambient, .ovenLight] : [.ambient]
         var soonest: Instant?
         for ratio in ratios {
             for first in StarterRefreshes.wakeUpInoculums {
                 for last in Planner.lastRefreshInoculums {
-                    for bulk in [Place.ambient, .ovenLight] {
+                    for bulk in bulkPlaces {
                         for (proof, minutes) in proofs {
                             let options = PlanOptions(
                                 fermentRatio: ratio, lastRefreshInoculum: last, bulkPlace: bulk, proofPlace: proof, yeastBoost: false,
@@ -547,9 +550,10 @@ struct PlannerTests {
         #expect(!conflicts.contains { if case .overfermentsInGap = $0 { true } else { false } })
         #expect(conflicts.contains { if case .lateBy = $0 { true } else { false } })
         // Lo que menos cambia: el refresco empieza más tarde y lo demás sigue igual (se amasa a las
-        // 7:30 y el pan está a las 15:40, como en el plan que salió).
+        // 7:30 y el pan está a las 15:30: el plan que salió acababa a las 15:40 con 45 min de horno
+        // por pieza; con los 40 que pide ahora el usuario, las dos piezas de la olla acaban 10 min antes).
         #expect(try #require(plan.steps.first { $0.id == "mix" }).start == (try instant("2026-12-06", 7, 30, offset: 3600)))
-        #expect(plan.ready == (try instant("2026-12-06", 15, 40, offset: 3600)))
+        #expect(plan.ready == (try instant("2026-12-06", 15, 30, offset: 3600)))
     }
 
     @Test("sin plan que llegue, el más cercano es uno sin nada pasado aunque llegue más tarde que uno que deja la masa sola de noche")
