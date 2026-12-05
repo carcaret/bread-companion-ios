@@ -29,6 +29,7 @@ public enum TodayText {
     public static let copyForClaude = "Copiar plan para Claude"
     public static let copied = "Copiado"
     public static let finish = "Terminar"
+    public static let cancelBake = "Cancelar este pan"
 
     /// Lo que dice VoiceOver de la marca de cada paso (✔ ● ◐ ○ ◆).
     public static let stateDone = "Hecho"
@@ -55,6 +56,11 @@ public enum TodayText {
     public static let finishTitle = "Terminar la horneada"
     public static let notePlaceholder = "Nota (opcional): cómo ha salido"
     public static let save = "Guardar"
+    /// La confirmación de «Cancelar este pan».
+    public static let cancelBakeTitle = "¿Cancelar este pan?"
+    public static let cancelBakeMessage = "Se quita el pan en marcha sin guardarlo en el historial ni aprender de él."
+    public static let cancelBakeConfirm = "Cancelar el pan"
+    public static let keepBake = "Seguir con el pan"
 
     // MARK: - Sin horneada
 

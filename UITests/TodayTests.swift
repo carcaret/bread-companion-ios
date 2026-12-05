@@ -104,6 +104,31 @@ final class TodayTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Cómo se comporta una masa madre"].appears(timeout: 10), app.debugDescription)
     }
 
+    /// «Cancelar este pan» pide confirmación: «Seguir con el pan» no toca nada y «Cancelar el pan»
+    /// deja «Hoy» sin pan.
+    @MainActor
+    func testCancelarElPan() {
+        let app = XCUIApplication.launchDemo()
+        let cancel = app.buttons[AccessibilityID.todayCancel]
+        XCTAssertTrue(cancel.appears(timeout: 20), app.debugDescription)
+        app.scrollTo(cancel)
+        XCTAssertEqual(cancel.label, "Cancelar este pan")
+
+        cancel.tap()
+        let alert = app.alerts["¿Cancelar este pan?"]
+        XCTAssertTrue(alert.appears(timeout: 5), app.debugDescription)
+        capture(app, "14-cancelar-pan")
+        alert.buttons["Seguir con el pan"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(cancel.exists, app.debugDescription)
+
+        cancel.tap()
+        XCTAssertTrue(alert.appears(timeout: 5), app.debugDescription)
+        alert.buttons["Cancelar el pan"].tap()
+        XCTAssertTrue(app.staticTexts["Todavía no hay pan en marcha"].appears(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons[AccessibilityID.todayStartBake].exists, app.debugDescription)
+    }
+
     /// Sin horneada lo dice, y «Empezar un pan» abre «Nuevo plan».
     @MainActor
     func testSinPanEmpezarUnPan() {

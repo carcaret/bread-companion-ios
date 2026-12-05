@@ -1,15 +1,17 @@
 import XCTest
 
 /// «Nuevo plan» desde el primer arranque (`-demo -sin-datos`: vie 2 oct a las 22:55, sin masas
-/// madre, la casa a 21 °C de día y 19 °C de noche, dormir de 23:30 a 7:30). Que con levadura fresca
-/// hay plan y con fermento de víspera no llega lo fija un test de `NewPlanModel` en Linux.
+/// madre, la casa a 21 °C de día y 19 °C de noche, dormir de 23:30 a 7:30). Que ni con levadura
+/// fresca ni con fermento de víspera llega a las 14:00 (amasar a las 23:00 dejaría la masa sola toda
+/// la noche) lo fija un test de `NewPlanModel` en Linux.
 final class NewPlanTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
     }
 
-    /// El pan, el fermento (sin masa madre, el aviso; con levadura, nada), cuándo y el plan; «Empezar»
-    /// vuelve a «Hoy», que enseña el primer paso con manos del plan.
+    /// El pan, el fermento (sin masa madre, el aviso; con levadura, nada), cuándo y el plan, que no
+    /// llega a las 14:00 sin dejar la masa sola de noche: el más cercano amasa por la mañana.
+    /// «Empezar con este plan» vuelve a «Hoy», que enseña el primer paso con manos del plan.
     @MainActor
     func testRecorridoCompletoHastaEmpezar() {
         let app = openNewPlan()
@@ -32,14 +34,16 @@ final class NewPlanTests: XCTestCase {
 
         next(app, from: "when", to: "Tu plan")
         XCTAssertTrue(app.descendants(matching: .any)[AccessibilityID.newPlanTimeline].appears(timeout: 5), app.debugDescription)
-        XCTAssertFalse(app.descendants(matching: .any)[AccessibilityID.newPlanNoFit].exists, app.debugDescription)
+        let noFit = app.descendants(matching: .any)[AccessibilityID.newPlanNoFit]
+        XCTAssertTrue(noFit.exists, app.debugDescription)
+        XCTAssertTrue(noFit.label.hasPrefix("No llega a la hora"), noFit.label)
         let firstHand = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH %@", AccessibilityID.newPlanHandPrefix)).firstMatch
         XCTAssertTrue(firstHand.appears(timeout: 5), app.debugDescription)
         let firstStepID = String(firstHand.identifier.dropFirst(AccessibilityID.newPlanHandPrefix.count))
         let begin = app.buttons[AccessibilityID.newPlanBegin]
         XCTAssertTrue(begin.exists, app.debugDescription)
-        XCTAssertEqual(begin.label, "Empezar")
+        XCTAssertEqual(begin.label, "Empezar con este plan")
         capture(app, "23-plan")
 
         begin.tap()

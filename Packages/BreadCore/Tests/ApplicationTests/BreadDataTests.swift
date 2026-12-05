@@ -129,6 +129,28 @@ struct BreadDataTests {
         #expect(data == .initial)
     }
 
+    @Test("cancelar quita la horneada activa sin pasarla al historial ni aprender: masas madre, levadura, ajustes e historial no cambian")
+    func cancelDropsActiveBake() throws {
+        let before = BreadDataStoreContract.sample
+        try #require(before.activeBake != nil)
+        var data = before
+
+        data.cancelActiveBake()
+
+        #expect(data.activeBake == nil)
+        #expect(data.history == before.history)
+        #expect(data.starters == before.starters)
+        #expect(data.yeastFactor == before.yeastFactor)
+        #expect(data.settings == before.settings)
+    }
+
+    @Test("cancelar sin horneada activa no cambia nada")
+    func cancelWithoutActive() {
+        var data = BreadData.initial
+        data.cancelActiveBake()
+        #expect(data == .initial)
+    }
+
     @Test("empezar y sustituir la horneada activa")
     func startAndReplace() throws {
         let sample = BreadDataStoreContract.sample
