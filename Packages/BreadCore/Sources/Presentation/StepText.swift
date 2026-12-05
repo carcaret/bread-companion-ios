@@ -6,7 +6,9 @@ public enum StepText {
     /// lleva el número solo si hay más de uno) y qué paso controla un control.
     public static func title(_ step: PlannedStep, in plan: Plan) -> String {
         switch step.action {
-        case .refresh(let number): return number == 1 ? "Refrescar la masa madre" : "Refrescar otra vez"
+        case .refresh(let number):
+            guard let ordinal = refreshOrdinal(number, in: plan) else { return "Refrescar la masa madre" }
+            return "\(ordinal) refresco"
         case .scald: return "Escaldar el centeno"
         case .preferment: return "Preparar el fermento"
         case .mix: return "Amasar"
@@ -22,6 +24,9 @@ public enum StepText {
         case .cool: return "Enfriar"
         case .control(let id):
             guard let controlled = plan.steps.first(where: { $0.id == id }) else { return "Comprobar" }
+            if case .refresh(let number) = controlled.action, let ordinal = refreshOrdinal(number, in: plan) {
+                return "¿Está listo el \(ordinal.lowercased()) refresco?"
+            }
             return ControlText.title(controlling: controlled)
         }
     }
@@ -89,6 +94,15 @@ public enum StepText {
     }
 
     // MARK: - Privado
+
+    /// «Primer», «Segundo»… del refresco `number` si el plan tiene más de uno (o `number` > 1);
+    /// `nil` con un solo refresco, que es «Refrescar la masa madre».
+    private static func refreshOrdinal(_ number: Int, in plan: Plan) -> String? {
+        let refreshes = plan.steps.filter { if case .refresh = $0.action { true } else { false } }.count
+        guard Swift.max(refreshes, number) > 1 else { return nil }
+        let ordinals = ["Primer", "Segundo", "Tercer", "Cuarto", "Quinto"]
+        return ordinals.indices.contains(number - 1) ? ordinals[number - 1] : "\(number).º"
+    }
 
     /// Las piezas del plan: los pasos de horno (uno por pieza).
     private static func pieceCount(_ plan: Plan) -> Int {

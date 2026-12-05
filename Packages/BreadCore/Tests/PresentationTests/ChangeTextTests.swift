@@ -15,9 +15,9 @@ struct ChangeTextTests {
             PlanChange(stepID: "fold-3", field: .added, old: "", new: "12:15"),
         ]
         #expect(ChangeText.rows(changes, plan: plan) == [
-            ChangeText.Row(step: "Refrescar otra vez", what: "Hora", old: "22:00", new: "07:30"),
+            ChangeText.Row(step: "Segundo refresco", what: "Hora", old: "22:00", new: "07:30"),
             ChangeText.Row(step: "Amasar", what: "Levadura fresca", old: "0 g", new: "3 g"),
-            ChangeText.Row(step: "Refrescar otra vez", what: "Temperatura del agua", old: "29 °C", new: "27 °C"),
+            ChangeText.Row(step: "Segundo refresco", what: "Temperatura del agua", old: "29 °C", new: "27 °C"),
             ChangeText.Row(step: "Pliegue 3", what: "Paso nuevo", old: "", new: "12:15"),
         ])
     }

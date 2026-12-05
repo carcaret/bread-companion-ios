@@ -115,7 +115,7 @@ struct TodayModelTests {
             #expect(row.lines == (step.kind == .control ? step.signals : StepText.lines(step)))
         }
         let control = try #require(rows.first { $0.id == "control-refresh-1" })
-        #expect(control.title == "¿Está lista la masa madre?")
+        #expect(control.title == "¿Está listo el primer refresco?")
         #expect(!control.lines.isEmpty)
     }
 
@@ -392,6 +392,26 @@ struct TodayModelTests {
         #expect(starter.grams == 10)
         #expect(starter.lastRefreshed == lastRefresh.localDate)
         #expect(await f.store.storage.data?.history.first?.id == bake.id)
+        #expect(f.reminders.replacements.last == [])
+    }
+
+    @Test("cancelar quita el pan en marcha a cualquier hora, sin historial ni aprendizaje y sin tocar la masa madre; se guarda y se quitan los avisos")
+    func cancel() async throws {
+        let (data, bake) = try started { bake in
+            BakeEngine.markDone(bake, stepID: "refresh-1", at: try self.step(bake, "refresh-1").start).0
+        }
+        // Mucho antes de la hora de listo: «Terminar» aún no se puede, cancelar sí.
+        let f = try await fixture(data, now: try step(bake, "refresh-1").start.adding(minutes: 30))
+        try #require(!f.today.canFinish)
+        try #require(f.reminders.replacements.last?.isEmpty == false)
+
+        await f.today.cancel()
+
+        #expect(f.today.bake == nil)
+        #expect(f.app.data.history == data.history)
+        #expect(f.app.data.starters == data.starters)
+        #expect(f.app.data.yeastFactor == data.yeastFactor)
+        #expect(await f.store.storage.data?.activeBake == nil)
         #expect(f.reminders.replacements.last == [])
     }
 

@@ -13,8 +13,8 @@ struct StepTextTests {
     @Test("el título de cada paso")
     func titles() {
         #expect(title(.refresh(1)) == "Refrescar la masa madre")
-        #expect(title(.refresh(2)) == "Refrescar otra vez")
-        #expect(title(.refresh(3)) == "Refrescar otra vez")
+        #expect(title(.refresh(2)) == "Segundo refresco")
+        #expect(title(.refresh(3)) == "Tercer refresco")
         #expect(title(.scald) == "Escaldar el centeno")
         #expect(title(.preferment) == "Preparar el fermento")
         #expect(title(.mix) == "Amasar")
@@ -37,6 +37,28 @@ struct StepTextTests {
         let one = ovenPlan(pieces: 1)
         #expect(StepText.title(one.steps[0], in: one) == "Meter al horno")
         #expect(StepText.title(one.steps[1], in: one) == "En el horno")
+    }
+
+    @Test("con varios refrescos, cada uno lleva su número y su control pregunta por él; con uno solo, «Refrescar la masa madre»")
+    func numberedRefreshes() {
+        let steps = [
+            makeStep("refresh-1", .refresh(1)), makeStep("control-refresh-1", .control("refresh-1"), .control, minutes: 0),
+            makeStep("refresh-2", .refresh(2)), makeStep("control-refresh-2", .control("refresh-2"), .control, minutes: 0),
+            makeStep("refresh-3", .refresh(3)), makeStep("control-refresh-3", .control("refresh-3"), .control, minutes: 0),
+            makeStep("mix", .mix),
+        ]
+        let three = makePlan(steps)
+        #expect(steps.prefix(6).map { StepText.title($0, in: three) } == [
+            "Primer refresco", "¿Está listo el primer refresco?",
+            "Segundo refresco", "¿Está listo el segundo refresco?",
+            "Tercer refresco", "¿Está listo el tercer refresco?",
+        ])
+        let two = makePlan(Array(steps.prefix(4)))
+        #expect(two.steps.map { StepText.title($0, in: two) } == [
+            "Primer refresco", "¿Está listo el primer refresco?", "Segundo refresco", "¿Está listo el segundo refresco?",
+        ])
+        let one = makePlan(Array(steps.prefix(2)))
+        #expect(one.steps.map { StepText.title($0, in: one) } == ["Refrescar la masa madre", "¿Está lista la masa madre?"])
     }
 
     @Test("el título de un control es la pregunta del paso que controla")
