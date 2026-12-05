@@ -28,7 +28,7 @@ App/                         la app SwiftUI: BreadCompanionApp, CompositionRoot 
                              los adaptadores), RootView (las pestañas), Demo/ (datos y reloj de la demo), Shared/
 UITests/                     tests de interfaz (XCUITest) y capturas
 project.yml                  el proyecto de Xcode, con XcodeGen (el .xcodeproj y App/Info.plist no se versionan)
-scripts/                     los del CI (copiados de gym) y app_icon.py (el icono provisional)
+scripts/                     los del CI (copiados de gym) y app_icon.swift (el icono: `swift scripts/app_icon.swift`, sin nada que instalar)
 docs/superpowers/specs/      el diseño; docs/superpowers/plans/, los planes
 maqueta/                     la maqueta HTML de referencia
 ```
