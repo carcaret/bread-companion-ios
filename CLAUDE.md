@@ -34,7 +34,7 @@ maqueta/                     la maqueta HTML de referencia
 ```
 
 - `Domain` no depende de nada y **no importa Foundation** (ni Apple ni Linux): así sus reglas son puras y los tests corren igual en Linux. Lo que necesite Foundation va en un adaptador.
-- Cada capa con las dependencias mínimas (ver `Package.swift`); solo la app (`CompositionRoot`) conoce los adaptadores concretos. UIKit y UserNotifications, solo en `AppleAdapters`; SwiftUI, solo en `App/`.
+- Cada capa con las dependencias mínimas (ver `Package.swift`); solo la app (`CompositionRoot`) conoce los adaptadores concretos. UIKit y UserNotifications, solo en `AppleAdapters`; SwiftUI, solo en `App/`. Las alarmas (AlarmKit, `App/Alarms/AlarmReminders.swift`) van en `App/` porque AlarmKit pide un `Color` de SwiftUI; si no hay permiso, los avisos salen como notificaciones (`UserNotificationReminders`).
 - Sin reloj: el "ahora" y las fechas llegan como parámetro (`Instant`, `LocalDate`), nunca se leen dentro del dominio.
 
 ## Tests
