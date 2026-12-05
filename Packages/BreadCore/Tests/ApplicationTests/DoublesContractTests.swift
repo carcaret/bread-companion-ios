@@ -16,6 +16,27 @@ struct DoublesContractTests {
             makeUnreadable: { InMemoryBreadDataStore(storage: broken) })
     }
 
+    @Test(arguments: CredentialStoreContract.allCases)
+    func credentialsContract(_ check: CredentialStoreContract) async throws {
+        try await check.verify(makeStores: {
+            let storage = InMemoryCredentialStore.Storage()
+            return { InMemoryCredentialStore(storage: storage) }
+        })
+    }
+
+    @Test(arguments: SyncSettingsStoreContract.allCases)
+    func syncSettingsContract(_ check: SyncSettingsStoreContract) async throws {
+        try await check.verify(makeStores: {
+            let storage = InMemorySyncSettingsStore.Storage()
+            return { InMemorySyncSettingsStore(storage: storage) }
+        })
+    }
+
+    @Test(arguments: RemoteBreadDataSourceContract.allCases)
+    func remoteContract(_ check: RemoteBreadDataSourceContract) async throws {
+        try await check.verify(makeSource: { (InMemoryRemote(), SyncFixtures.location, SyncFixtures.token) })
+    }
+
     @Test("el doble cuenta los guardados y falla al guardar si se le pide")
     func counts() async throws {
         let storage = InMemoryBreadDataStore.Storage()

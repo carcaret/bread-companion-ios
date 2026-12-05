@@ -2,8 +2,9 @@ import Application
 import Domain
 import Observation
 
-/// Estado de la app: los datos del usuario, cargados al arrancar. Las pantallas los leen de aquí y
-/// le pasan sus cambios, que se ven al momento y se guardan.
+/// Estado de la app: los datos del usuario, cargados al arrancar. Es la única puerta a los datos: las
+/// pantallas los leen de aquí y le pasan sus cambios, que se ven al momento y se guardan (y se copian
+/// en GitHub: `BreadRepository`), y la copia en GitHub (`SyncModel`) trae por aquí lo de GitHub.
 @MainActor
 @Observable
 public final class AppModel {
@@ -21,19 +22,24 @@ public final class AppModel {
     public let recipes: [Recipe]
     public let guide: [GuideEntry]
 
-    private let store: any BreadDataStore
+    /// Los datos guardados y su copia en GitHub. Solo se le habla dentro de `serialized`.
+    private let repository: BreadRepository
     private let clock: any Clock
     /// Los avisos del iPhone; sin ellos (la demo, los tests), no se programan.
     private let reminders: (any Reminders)?
     private let activity: (any BakeActivity)?
     /// El último guardado (con su reprogramación de avisos) encargado. Cada uno espera al anterior:
     /// así hay un solo escritor, en orden, y en el fichero y en los avisos queda el último cambio
-    /// aunque lleguen muchos seguidos (los Stepper de Ajustes lanzan uno por toque).
+    /// aunque lleguen muchos seguidos (los Stepper de Ajustes lanzan uno por toque). Lo que hace la
+    /// copia en GitHub con los datos (`syncing`) va en la misma cola.
     private var lastWrite: Task<Void, Never>?
+    /// Cuenta los cambios de las pantallas: lo de GitHub no sustituye a lo que se ve si alguien ha
+    /// cambiado algo mientras se preguntaba.
+    private var revision = 0
 
-    public init(store: any BreadDataStore, clock: any Clock, reminders: (any Reminders)?, activity: (any BakeActivity)? = nil,
+    public init(repository: BreadRepository, clock: any Clock, reminders: (any Reminders)?, activity: (any BakeActivity)? = nil,
                 recipes: [Recipe], guide: [GuideEntry]) {
-        self.store = store
+        self.repository = repository
         self.clock = clock
         self.reminders = reminders
         self.activity = activity
@@ -46,7 +52,7 @@ public final class AppModel {
     public func start() async {
         guard !isLoaded else { return }
         do {
-            data = try await store.load() ?? .initial
+            data = try await repository.start()
             loadError = nil
             isLoaded = true
         } catch {
@@ -64,9 +70,10 @@ public final class AppModel {
         var newData = data
         change(&newData)
         data = newData
+        revision += 1
         await serialized { [self] in
             do {
-                try await store.save(newData)
+                try await repository.update(newData)
                 saveError = nil
             } catch {
                 saveError = String(describing: error)
@@ -80,15 +87,38 @@ public final class AppModel {
         saveError = nil
     }
 
+    /// Lo que pasa en la copia en GitHub sin que nadie lo pida (para `SyncModel`, su único oyente).
+    var syncEvents: AsyncStream<SyncEvent> { repository.events }
+
+    /// Una operación de la copia en GitHub (`SyncModel`) que puede traer los datos de GitHub: la
+    /// operación y los datos que trae, si los trae. Va en la cola de los guardados, detrás de los
+    /// cambios ya encargados: así llegan antes al repositorio, que los sube en vez de pisarlos. Lo
+    /// que trae pasa a ser lo que se ve (con sus avisos y su actividad) si nadie ha cambiado nada
+    /// mientras tanto; si alguien lo ha hecho, manda lo suyo, que se guarda detrás y queda por subir.
+    /// Devuelve el resultado de la operación y si se aplicó lo de GitHub.
+    func syncing<Value: Sendable>(_ operation: @escaping @Sendable (BreadRepository) async -> (Value, BreadData?)) async
+        -> (value: Value, applied: Bool) {
+        let before = revision
+        return await serialized { [self] in
+            let (value, remote) = await operation(repository)
+            guard let remote, revision == before else { return (value, false) }
+            data = remote
+            loadError = nil
+            isLoaded = true
+            await reschedule(for: remote)
+            return (value, true)
+        }
+    }
+
     /// Hace `work` cuando termine lo encargado antes, y espera a que acabe.
-    private func serialized(_ work: @escaping @MainActor @Sendable () async -> Void) async {
+    private func serialized<Value: Sendable>(_ work: @escaping @MainActor @Sendable () async -> Value) async -> Value {
         let previous = lastWrite
         let task = Task { @MainActor in
             await previous?.value
-            await work()
+            return await work()
         }
-        lastWrite = task
-        await task.value
+        lastWrite = Task { _ = await task.value }
+        return await task.value
     }
 
     /// Sustituye los avisos por los de la horneada en curso de esos datos desde ahora y pone al día

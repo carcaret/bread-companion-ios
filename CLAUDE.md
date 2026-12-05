@@ -16,12 +16,16 @@ Packages/BreadCore/          paquete Swift, un módulo por capa (las dependencia
   Sources/Domain/            modelo y reglas puras (porcentaje del panadero, fermentos, tiempo y
                              temperatura, planificador, aprendizaje); Time/ tiene LocalDate e Instant. No importa Foundation
   Sources/RecipeCatalog/     las recetas y la guía, como JSON en Resources/. Depende de Domain
-  Sources/Application/       los datos de la app (BreadData, PlanDraft, DemoSeed: los de la demo) y los puertos (Ports/: almacén, reloj, avisos, portapapeles)
+  Sources/Application/       los datos de la app (BreadData, PlanDraft, DemoSeed: los de la demo), los puertos (Ports/: almacén, reloj,
+                             avisos, portapapeles, actividad, y los de la copia en GitHub: remoto, Llavero, sync.json, segundo plano)
+                             y Sync/: BreadRepository, el actor que guarda y sincroniza con GitHub
   Sources/Presentation/      los textos de las pantallas, en español
-  Sources/ViewModels/        el estado de cada pantalla (@Observable): AppModel, TodayModel, NewPlanModel…
-  Sources/Adapters/          el fichero JSON y el reloj del sistema (SystemClock)
-  Sources/AppleAdapters/     avisos locales y portapapeles, tras `#if canImport` (en Linux compila vacío)
-  Sources/BreadCoreTesting/  dobles de los puertos y tests de contrato
+  Sources/ViewModels/        el estado de cada pantalla (@Observable): AppModel, TodayModel, NewPlanModel, SyncModel…
+  Sources/Adapters/          el fichero JSON (StoredBreadData: el formato, el mismo en el iPhone y en GitHub), sync.json,
+                             el reloj del sistema (SystemClock) y GitHub/ (la API de contenidos, sobre HTTPTransport)
+  Sources/AppleAdapters/     avisos locales, portapapeles, el Llavero, la vuelta de la red y la tarea en segundo plano,
+                             tras `#if canImport` (en Linux compila vacío)
+  Sources/BreadCoreTesting/  dobles de los puertos, tests de contrato y el arnés de la sincronización (SyncHarness, SyncFixtures)
   Tests/<Módulo>Tests/       Swift Testing
   test.sh                    los tests en Linux (Docker)
 App/                         la app SwiftUI: BreadCompanionApp, CompositionRoot (el único sitio que conoce
@@ -36,6 +40,7 @@ maqueta/                     la maqueta HTML de referencia
 
 - `Domain` no depende de nada y **no importa Foundation** (ni Apple ni Linux): así sus reglas son puras y los tests corren igual en Linux. Lo que necesite Foundation va en un adaptador.
 - Cada capa con las dependencias mínimas (ver `Package.swift`); solo la app (`CompositionRoot`) conoce los adaptadores concretos. UIKit y UserNotifications, solo en `AppleAdapters`; SwiftUI, solo en `App/`. Las alarmas (AlarmKit, `App/Alarms/AlarmReminders.swift`) van en `App/` porque AlarmKit pide un `Color` de SwiftUI; si no hay permiso, los avisos salen como notificaciones (`UserNotificationReminders`). La actividad en directo (ActivityKit) de la pantalla de bloqueo y la Dynamic Island: el puerto `BakeActivity` (Application), lo que enseña `BakeStatusPlanner` (ViewModels) con los textos de `LiveActivityText`, el adaptador `App/LiveActivity/LiveBakeActivity.swift` y la vista en `Widgets/`; los dos comparten `App/Shared/BakeActivityAttributes.swift`. Solo la actualiza la app (sin push), e iOS la quita a las 8 horas: la app crea otra al ponerla al día.
+- Copia en GitHub (de gym, `TrainingRepository`): `BreadRepository` guarda en el iPhone y sincroniza con `bread-data.json` del repo privado `carcaret/bread-data` (rama `main`), con el mismo formato que el fichero local. Lo local manda; cada cambio se guarda y se sube a los 500 ms; al arrancar, al volver a la app y al volver la red, sube lo pendiente o aplica lo remoto si es distinto; un 409/422 es un conflicto que elige el usuario (`.alert` en Ajustes; la pestaña lleva un globo); con la app vacía (sin masas madre ni horneadas), configurar GitHub baja los datos. Solo se sube encima del `sha` conocido, que se guarda en `sync.json` junto con el conflicto abierto (sobreviven a cerrar la app); sin `sha` conocido se mira GitHub: sin fichero se crea, con lo mismo no se sube, con otra cosa es un conflicto, también al «Guardar y conectar». «Al día» solo tras bajar o subir de verdad; si no se pudo comparar, «Sin comprobar». (Revisión de la PR #7: gym pedía el `sha` actual y subía encima.) `sync.json` va al lado de `bread-data.json` y el token, al Llavero. `AppModel` sigue siendo la única puerta: lo que trae GitHub entra por `AppModel.syncing`, en la cola de los guardados, y no sustituye lo que se ve si alguien ha cambiado algo mientras tanto. La pantalla es la sección «Copia en GitHub» de Ajustes (`App/Settings/SyncSection.swift`, `SyncModel`, textos en `SyncText`). El adaptador se prueba contra `FakeGitHubServer`, nunca contra GitHub.
 - Sin reloj: el "ahora" y las fechas llegan como parámetro (`Instant`, `LocalDate`), nunca se leen dentro del dominio.
 
 ## Tests
@@ -65,6 +70,7 @@ Los tests de interfaz arrancan la app con argumentos (`App/Shared/LaunchArgument
 - `-demo`: el reloj parado el vie 2 oct 2026 a las 22:55 (+2 h) y datos de ejemplo en una carpeta temporal (`Application/DemoSeed.swift`, con su test en Linux; la app los pide en `App/Demo/DemoData.swift`): masas madre de trigo (15 g, 23 sep) y de centeno (10 g, 29 sep), el pan de trigo para el sáb 3 a las 16:00 en curso, hecho con el planificador y con `refresh-1` marcado, y una horneada en el historial con la nota «Se aplanó al sacarla». Sin avisos del iPhone. Si el test arranca con la variable `PAN_DEMO_COPIADO` (`LaunchEnvironment`), lo que copia «Copiar plan para Claude» va también a ese fichero (`App/Demo/DemoClipboard.swift`): los tests de interfaz no pueden leer el portapapeles (en iOS 26.4 se quedan esperando el permiso de pegar).
 - `-demo -sin-datos`: el primer arranque, sin nada guardado.
 - `-demo -datos-ilegibles`: el fichero de datos estropeado (la pantalla de error).
+- La demo no tiene sincronización de verdad: la copia en GitHub va en memoria y sin red (`App/Demo/DemoSync.swift`), sin Llavero. `-demo -github-conflicto`: configurada, con cambios sin subir y un GitHub en memoria con otros datos; al arrancar, la subida ve que GitHub tiene otra cosa (el conflicto).
 - `-demo -guardar-falla`: ningún cambio se guarda (el aviso «No se pudo guardar», que sale también encima de una hoja: `App/Shared/SaveErrorAlert.swift`). Sin test de interfaz: en iOS 26.4 el aviso se ve, pero XCUITest no consigue tocar su «Vale» (pendiente).
 
 ## Reglas

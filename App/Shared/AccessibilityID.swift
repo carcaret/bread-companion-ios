@@ -73,4 +73,19 @@ enum AccessibilityID {
     /// Un día del editor de huecos (1 = lunes … 7 = domingo).
     static func gapWeekday(_ weekday: Int) -> String { "gap-weekday-\(weekday)" }
     static let gapSave = "gap-save"
+
+    // Ajustes: la copia en GitHub
+    static let syncStatus = "sync-status"
+    /// Debajo del estado, por qué no se ha subido.
+    static let syncStatusDetail = "sync-status-detail"
+    /// El resultado de lo último que se ha pedido, debajo de la sección.
+    static let syncMessage = "sync-message"
+    static let syncRepository = "sync-repository"
+    static let syncBranch = "sync-branch"
+    static let syncPath = "sync-path"
+    static let syncToken = "sync-token"
+    static let syncSave = "sync-save"
+    static let syncNow = "sync-now"
+    static let syncResolve = "sync-resolve"
+    static let syncDownload = "sync-download"
 }

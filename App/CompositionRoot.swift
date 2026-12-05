@@ -16,6 +16,11 @@ struct CompositionRoot {
     let history: HistoryModel
     let guide: GuideModel
     let settings: SettingsModel
+    /// La copia en GitHub (la sección de Ajustes y lo que se hace solo al arrancar, al volver a la
+    /// app, al volver la red y al salir).
+    let sync: SyncModel
+    /// En la demo, la red no cuenta: no hay GitHub de verdad.
+    private let isDemo: Bool
     /// La zona de las fechas y horas de las pantallas (los selectores de «Nuevo plan»): la del
     /// iPhone, con sus cambios de hora; en la demo, la diferencia fija de su reloj.
     let timeZone: TimeZone
@@ -30,8 +35,14 @@ struct CompositionRoot {
         self.clock = clock
         reminderPresenter = demo.isDemo ? nil : ForegroundReminderPresenter()
         timeZone = demo.isDemo ? TimeZone(secondsFromGMT: DemoData.now.utcOffsetSeconds) ?? .autoupdatingCurrent : .autoupdatingCurrent
-        model = AppModel(
+        isDemo = demo.isDemo
+        let repository = BreadRepository(
             store: demo.isDemo ? demo.store(recipes: recipes) : Self.store(),
+            // En la demo, una copia que nunca sale del iPhone ni toca el Llavero.
+            sync: demo.isDemo ? demo.sync(recipes: recipes) : Self.sync(),
+            clock: clock)
+        model = AppModel(
+            repository: repository,
             clock: clock,
             // En la demo no se programan avisos: no son del usuario, y pedirían permiso.
             // Alarmas de verdad; si no hay permiso para ellas, notificaciones normales.
@@ -50,6 +61,12 @@ struct CompositionRoot {
         history = HistoryModel(app: model)
         guide = GuideModel(app: model)
         settings = SettingsModel(app: model)
+        sync = SyncModel(app: model)
+    }
+
+    /// Cada vez que vuelve la red (en la demo, nunca).
+    func reconnections() -> AsyncStream<Void> {
+        isDemo ? AsyncStream { $0.finish() } : ConnectivityMonitor.reconnections()
     }
 
     /// «Nuevo plan», nuevo cada vez que se abre: el borrador por defecto parte de ese momento.
@@ -70,6 +87,28 @@ struct CompositionRoot {
         } catch {
             return UnavailableStore(error: error)
         }
+    }
+
+    /// La copia en GitHub: `sync.json` al lado de los datos, el token en el Llavero y la API de
+    /// GitHub. Si no se sabe dónde va `sync.json`, como con los datos: la app enseña el error.
+    private static func sync() -> SyncServices {
+        let settings: any SyncSettingsStore
+        do {
+            settings = try JSONFileSyncSettingsStore.applicationSupport()
+        } catch {
+            settings = UnavailableSyncSettings(error: error)
+        }
+        return SyncServices(settings: settings, credentials: KeychainCredentialStore(), remote: GitHubBreadDataSource(),
+                            background: UIKitBackgroundActivity())
+    }
+
+    /// Una configuración de la copia que no se puede usar: leer y guardar fallan con el error de por qué.
+    private struct UnavailableSyncSettings: SyncSettingsStore {
+        let error: any Error
+
+        func load() async throws -> SyncSettings { throw error }
+
+        func save(_ settings: SyncSettings) async throws { throw error }
     }
 
     /// Un almacén que no se puede usar: leer y guardar fallan con el error de por qué.

@@ -58,6 +58,13 @@ public struct BreadData: Codable, Sendable, Equatable {
         history: []
     )
 
+    /// Sin nada del usuario que no se pueda volver a poner en un momento: sin masas madre, sin
+    /// horneada en curso y sin historial (los ajustes pueden estar cambiados). Configurar GitHub con
+    /// la app vacía baja los datos en lugar de subir lo vacío encima.
+    public var isEmpty: Bool {
+        starters.isEmpty && activeBake == nil && history.isEmpty
+    }
+
     /// Empieza una horneada: pasa a ser la activa.
     public mutating func start(_ bake: Bake) {
         activeBake = bake

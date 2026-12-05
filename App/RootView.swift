@@ -46,8 +46,10 @@ struct RootView: View {
                 NavigationStack { GuideScreen(model: root.guide) }
             }
             Tab(TabText.settings, systemImage: "gearshape") {
-                NavigationStack { SettingsScreen(model: root.settings) }
+                NavigationStack { SettingsScreen(model: root.settings, sync: root.sync) }
             }
+            // Un conflicto con GitHub espera a que se elija en Ajustes: la pestaña lo señala.
+            .badge(root.sync.hasConflict ? 1 : 0)
         }
         // Si un cambio no se pudo guardar, cualquier pantalla lo dice (las hojas, también: ver
         // `saveErrorAlert`).
