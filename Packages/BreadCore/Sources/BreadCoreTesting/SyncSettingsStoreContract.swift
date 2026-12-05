@@ -7,6 +7,7 @@ public enum SyncSettingsStoreContract: String, CaseIterable, Sendable, CustomTes
     case savedLoads = "lo guardado se lee igual en otro arranque"
     case lastSaveWins = "lo último guardado gana"
     case clearsLocation = "se puede quitar la configuración"
+    case remembersVersionAndConflict = "recuerda la versión de GitHub y el conflicto abierto"
 
     public var testDescription: String { rawValue }
 
@@ -29,6 +30,11 @@ public enum SyncSettingsStoreContract: String, CaseIterable, Sendable, CustomTes
             try await open().save(configured)
             try await open().save(SyncSettings(location: nil, hasPendingUpload: true))
             #expect(try await open().load() == SyncSettings(location: nil, hasPendingUpload: true))
+        case .remembersVersionAndConflict:
+            let conflicted = SyncSettings(location: SyncLocation(repository: "u/r"), hasPendingUpload: true,
+                                          version: RemoteVersion("sha_conocido"), hasConflict: true)
+            try await open().save(conflicted)
+            #expect(try await open().load() == conflicted)
         }
     }
 }

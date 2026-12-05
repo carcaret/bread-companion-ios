@@ -4,10 +4,18 @@ public struct SyncSettings: Hashable, Sendable {
     public var location: SyncLocation?
     /// Hay cambios guardados en el iPhone que aún no se han subido.
     public var hasPendingUpload: Bool
+    /// La última versión de GitHub que se conoce (el `sha`), para subir encima solo de esa: sin ella
+    /// no se sube encima de nada (revisión de la PR #7: tras reiniciar, la app pedía el `sha` actual
+    /// y pisaba lo que hubiera).
+    public var version: RemoteVersion?
+    /// Hay un conflicto abierto: no se sube nada hasta que el usuario elija, aunque la app se cierre.
+    public var hasConflict: Bool
 
-    public init(location: SyncLocation? = nil, hasPendingUpload: Bool = false) {
+    public init(location: SyncLocation? = nil, hasPendingUpload: Bool = false, version: RemoteVersion? = nil, hasConflict: Bool = false) {
         self.location = location
         self.hasPendingUpload = hasPendingUpload
+        self.version = version
+        self.hasConflict = hasConflict
     }
 }
 

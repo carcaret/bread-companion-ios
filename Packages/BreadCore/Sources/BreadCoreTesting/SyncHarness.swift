@@ -11,11 +11,13 @@ public struct SyncHarness: Sendable {
     public let background = RecordingBackgroundActivity()
 
     /// `local: nil` = primer arranque. `configured` = repo y token guardados. `pending` = había
-    /// cambios sin subir.
+    /// cambios sin subir. `synced` = el iPhone ya se había sincronizado y recuerda la versión de
+    /// GitHub (la de `remoteVersion`, si hay fichero); sin ella, no sube encima de nada sin mirar.
     public init(local: BreadData? = SyncFixtures.base, remote: BreadData? = SyncFixtures.base, remoteVersion: String = "sha_remote",
-                configured: Bool = true, pending: Bool = false) {
+                configured: Bool = true, pending: Bool = false, synced: Bool = true) {
         self.local = .init(local)
-        settings = .init(SyncSettings(location: configured ? SyncFixtures.location : nil, hasPendingUpload: pending))
+        let known = configured && synced && remote != nil ? RemoteVersion(remoteVersion) : nil
+        settings = .init(SyncSettings(location: configured ? SyncFixtures.location : nil, hasPendingUpload: pending, version: known))
         credentials = .init(configured ? SyncFixtures.token : nil)
         self.remote = .init(remote, version: remoteVersion)
     }

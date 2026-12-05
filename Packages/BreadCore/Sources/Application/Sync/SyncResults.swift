@@ -17,10 +17,14 @@ public enum DownloadResult: Equatable, Sendable {
 public enum ConfigureResult: Equatable, Sendable {
     /// La app estaba vacía: se han bajado los datos de GitHub.
     case downloaded(BreadData)
-    /// La app estaba vacía y no se pudo bajar nada (se queda configurada).
+    /// La app estaba vacía y no se pudo bajar nada (se queda configurada, sin comprobar).
     case downloadFailed(SyncFailure)
-    /// Había datos en el iPhone: se suben.
-    case uploading
+    /// Los datos del iPhone ya están en GitHub (subidos, o GitHub ya tenía lo mismo).
+    case uploaded
+    /// GitHub tiene otros datos: el usuario elige cuáles se quedan.
+    case conflict
+    /// No se pudieron subir: siguen pendientes.
+    case uploadFailed(SyncFailure)
 }
 
 public enum SyncOutcome: Equatable, Sendable {

@@ -212,7 +212,7 @@ struct SyncActionsModelTests {
     @Test("«Sincronizar ahora» sin red: lo pendiente sigue y no hay mensaje (el estado dice por qué)")
     func syncNowOffline() async throws {
         let harness = SyncHarness(pending: true)
-        await harness.remote.fail(fetch: .unreachable)
+        await harness.remote.fail(fetch: .unreachable, push: .unreachable)
         let (_, sync) = try await syncModels(harness)
         await sync.syncNow()
         #expect(sync.message == nil)
@@ -260,6 +260,16 @@ struct SyncActionsModelTests {
         #expect(sync.message == SyncText.uploadFailed(SyncText.offline))
         #expect(!sync.isConflictPresented)
         #expect(sync.hasConflict)
+    }
+
+    @Test("conflicto → Usar los de este iPhone que vuelve a chocar (una rama protegida): lo dice y lo del iPhone se queda")
+    func keepLocalRejected() async throws {
+        let harness = SyncHarness()
+        let (app, sync) = try await conflicted(harness)
+        await sync.keepLocal()
+        #expect(sync.message == SyncText.writeRejected)
+        #expect(sync.hasConflict)
+        #expect(app.data == F.yeast(1.3))
     }
 
     @Test("conflicto → Usar los de GitHub: lo remoto se ve al momento y se acaba el conflicto")
@@ -343,28 +353,50 @@ struct SyncConfigureModelTests {
         #expect(await harness.remote.pushAttempts == 0)
     }
 
-    @Test("con la app vacía y sin poder bajar, lo dice y queda configurada")
+    @Test("con la app vacía y sin poder bajar, lo dice y queda configurada «Sin comprobar», nunca «Al día»")
     func freshDownloadFails() async throws {
         let harness = SyncHarness(local: nil, configured: false)
-        await harness.remote.fail(fetch: .notFound)
+        await harness.remote.fail(fetch: .unauthorized)
         let (_, sync) = try await syncModels(harness)
         sync.token = F.token
         await sync.configure()
-        #expect(sync.message == SyncText.downloadFailed(SyncText.remoteNotFound))
+        #expect(sync.message == SyncText.downloadFailed(SyncText.tokenRejected))
         #expect(sync.isConfigured)
+        #expect(sync.statusText == SyncText.unverified)
+        #expect(sync.statusDetail == SyncText.tokenRejected)
     }
 
-    @Test("con datos en el iPhone, los sube: sin mensaje, lo dice el estado")
+    @Test("con la app vacía y GitHub sin el fichero, lo crea")
+    func freshCreates() async throws {
+        let harness = SyncHarness(local: nil, remote: nil, configured: false)
+        let (_, sync) = try await syncModels(harness)
+        sync.token = F.token
+        await sync.configure()
+        #expect(sync.message == SyncText.uploaded)
+        #expect(sync.statusText == SyncText.upToDate)
+        #expect(await harness.remote.data == .initial)
+    }
+
+    @Test("con datos en el iPhone y otros en GitHub, abre la elección al momento y no pisa nada")
+    func withDataConflict() async throws {
+        let harness = SyncHarness(remote: F.adding(starter: "centeno"), configured: false)
+        let (_, sync) = try await syncModels(harness)
+        sync.token = F.token
+        await sync.configure()
+        #expect(sync.isConflictPresented)
+        #expect(sync.hasConflict)
+        #expect(await harness.remote.data == F.adding(starter: "centeno"))
+    }
+
+    @Test("con datos en el iPhone y GitHub sin el fichero, los sube y lo dice")
     func withDataUploads() async throws {
         let harness = SyncHarness(remote: nil, configured: false)
         let (_, sync) = try await syncModels(harness)
-        let observing = Task { await sync.observe() }
         sync.token = F.token
         await sync.configure()
-        #expect(sync.message == nil)
-        while sync.statusText != SyncText.upToDate { await Task.yield() }
+        #expect(sync.message == SyncText.uploaded)
+        #expect(sync.statusText == SyncText.upToDate)
         #expect(await harness.remote.data == F.base)
-        observing.cancel()
     }
 
     @Test("si el Llavero no deja guardar el token, lo dice con palabras de la app")

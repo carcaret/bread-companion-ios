@@ -11,6 +11,7 @@ struct SyncTextTests {
     @Test("el estado en palabras llanas: sin configurar, al día, subiendo, con cambios sin subir o en conflicto")
     func states() {
         #expect(SyncText.notConfigured == "Sin configurar")
+        #expect(SyncText.unverified == "Sin comprobar")
         #expect(SyncText.upToDate == "Al día")
         #expect(SyncText.uploading == "Subiendo…")
         #expect(SyncText.pending == "Hay cambios sin subir")
@@ -26,7 +27,7 @@ struct SyncTextTests {
         #expect(SyncText.remoteNotFound == "GitHub no encuentra el repositorio, la rama o el fichero. Revísalos.")
         #expect(SyncText.invalidRemoteContent == "Lo que hay en GitHub no son datos de esta app.")
         #expect(SyncText.remoteFailed == "GitHub ha respondido con un error. Prueba más tarde.")
-        let all = [SyncText.offline, SyncText.tokenRejected, SyncText.remoteNotFound, SyncText.invalidRemoteContent, SyncText.remoteFailed,
+        let all = [SyncText.writeRejected, SyncText.offline, SyncText.tokenRejected, SyncText.remoteNotFound, SyncText.invalidRemoteContent, SyncText.remoteFailed,
                    SyncText.uploadFailed(SyncText.offline), SyncText.downloadFailed(SyncText.offline)]
         for text in all {
             #expect(!text.contains(where: \.isNumber) && !text.contains("PAT") && !text.contains("sha") && !text.contains(".json"), "\(text)")

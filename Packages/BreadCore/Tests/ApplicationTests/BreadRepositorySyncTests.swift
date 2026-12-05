@@ -276,15 +276,66 @@ struct BreadRepositorySynchronizeTests {
         #expect(await harness.remote.data == F.yeast(1.3))
     }
 
-    @Test("Canónico C y H: con cambios pendientes y GitHub distinto, lo del iPhone no se toca y se sube")
+    @Test("Canónico C y H: con cambios pendientes y GitHub sin cambiar desde la última vez, lo del iPhone no se toca y se sube")
     func canonicalH() async throws {
         let local = F.adding(starter: "solo-aqui")
-        let harness = SyncHarness(local: local, remote: F.yeast(1.5), pending: true)
+        let harness = SyncHarness(local: local, remote: F.base, pending: true)
         let repository = harness.repository()
         _ = try await repository.start()
         #expect(await repository.synchronize() == .uploaded)
         #expect(await harness.savedLocally == local)
         #expect(await harness.remote.data == local)
+        #expect(await harness.remote.pushes.first?.replacing == RemoteVersion("sha_remote"))
+    }
+
+    // Revisión de la PR #7 (I1): la versión vivía solo en memoria; al reiniciar se pedía la actual y
+    // se subía encima de lo que alguien hubiera cambiado en GitHub.
+    @Test("I1: con cambios pendientes y GitHub cambiado mientras la app estaba cerrada, conflicto, no pisa")
+    func pendingAfterRemoteChange() async throws {
+        let harness = SyncHarness(local: F.adding(starter: "solo-aqui"), remote: F.base, pending: true)
+        await harness.remote.replace(with: F.yeast(1.5), version: "sha_cambiado_a_mano")
+        let repository = harness.repository()
+        _ = try await repository.start()
+        #expect(await repository.synchronize() == .failed)
+        #expect(await harness.remote.data == F.yeast(1.5))
+        #expect(await repository.status.conflict)
+    }
+
+    @Test("I1: un conflicto abierto sigue al reiniciar la app: no se sube nada hasta que se elija")
+    func conflictSurvivesRestart() async throws {
+        let harness = SyncHarness()
+        await harness.remote.fail(push: .conflict)
+        let first = harness.repositoryWithoutTimer()
+        _ = try await first.start()
+        try await first.update(F.yeast(1.3))
+        await first.flush()
+        #expect(await first.status.conflict)
+
+        await harness.remote.fail()
+        let second = harness.repository()
+        _ = try await second.start()
+        #expect(await second.status == SyncStatus(state: .pending, conflict: true))
+        #expect(await second.synchronize() == .nothing)
+        try await second.update(F.yeast(1.4))
+        await second.flush()
+        #expect(await harness.remote.pushes.isEmpty)
+        #expect(await second.keepLocal() == .uploaded)
+        #expect(await harness.remote.data == F.yeast(1.4))
+    }
+
+    @Test("la versión conocida se guarda en sync.json tras subir y tras bajar")
+    func versionPersisted() async throws {
+        let harness = SyncHarness()
+        let repository = harness.repository()
+        _ = try await repository.start()
+        try await repository.update(F.yeast(1.3))
+        await repository.nextAutoSave()
+        let uploaded = await harness.remote.version
+        #expect(await harness.settings.settings.version == uploaded)
+
+        await harness.remote.replace(with: F.yeast(1.5), version: "sha_nuevo")
+        _ = await repository.synchronize()
+        #expect(await harness.settings.settings.version == RemoteVersion("sha_nuevo"))
     }
 
     @Test("Canónico E: sin nada pendiente, al día y sin subir nada")
@@ -361,19 +412,29 @@ struct BreadRepositorySynchronizeTests {
         #expect(await missing.savedLocally == F.base)
     }
 
-    @Test("Canónico M: pendiente sin sha → pregunta el sha antes de subir")
+    // Cambiado en la revisión de la PR #7: en gym, sin sha se pedía el actual y se subía encima.
+    @Test("Canónico M: pendiente sin sha → mira GitHub: con lo mismo, no sube y guarda el sha; con otra cosa, conflicto")
     func canonicalM() async throws {
-        let harness = SyncHarness(remoteVersion: "sha_del_get", pending: true)
+        let harness = SyncHarness(remoteVersion: "sha_del_get", pending: true, synced: false)
         let repository = harness.repository()
         _ = try await repository.start()
         #expect(await repository.synchronize() == .uploaded)
         #expect(await harness.remote.fetches == 1)
-        #expect(await harness.remote.pushes.first?.replacing == RemoteVersion("sha_del_get"))
+        #expect(await harness.remote.pushAttempts == 0)
+        #expect(await harness.settings.settings.version == RemoteVersion("sha_del_get"))
+        #expect(await repository.status == SyncStatus(state: .ok))
+
+        let other = SyncHarness(local: F.yeast(1.3), pending: true, synced: false)
+        let second = other.repository()
+        _ = try await second.start()
+        #expect(await second.synchronize() == .failed)
+        #expect(await other.remote.pushAttempts == 0)
+        #expect(await second.status.conflict)
     }
 
     @Test("Canónico N: sin sha y sin poder preguntarlo → no sube y sigue pendiente")
     func canonicalN() async throws {
-        let harness = SyncHarness(pending: true)
+        let harness = SyncHarness(pending: true, synced: false)
         await harness.remote.fail(fetch: .unreachable, push: .unreachable)
         let repository = harness.repository()
         _ = try await repository.start()
@@ -451,6 +512,23 @@ struct BreadRepositoryConflictTests {
         await harness.remote.fail(fetch: .unreachable, push: .unreachable)
         #expect(await repository.keepLocal() == .failed(.unreachable))
         #expect(await repository.status.conflict)
+    }
+
+    // Revisión de la PR #7 (Minor): un 409/422 que no es de versión (una rama protegida) deja el
+    // conflicto; se sale sin perder lo local cambiando la rama en los ajustes.
+    @Test("conflicto → Usar los de este iPhone que vuelve a chocar: sigue el conflicto y lo del iPhone se queda")
+    func keepLocalRejected() async throws {
+        let harness = SyncHarness()
+        let repository = try await conflicted(harness)
+        #expect(await repository.keepLocal() == .conflict)
+        #expect(await repository.status.conflict)
+        #expect(await harness.savedLocally == F.yeast(1.3))
+
+        await harness.remote.fail()
+        let other = SyncLocation(repository: "u/r", branch: "otra", path: "bread-data.json")
+        await harness.remote.replace(with: F.yeast(1.3), version: "sha_otra_rama")
+        #expect(try await repository.configure(other, token: F.token) == .uploaded)
+        #expect(await repository.status == SyncStatus(state: .ok))
     }
 
     @Test("conflicto → Usar los de GitHub: lo remoto sustituye a lo del iPhone y se acaba el conflicto")
@@ -539,32 +617,116 @@ struct BreadRepositoryConfigureTests {
         #expect(try await repository.configure(F.location, token: F.token) == .downloadFailed(.unreachable))
         #expect(await harness.settings.settings.location == F.location)
         #expect(await harness.remote.pushAttempts == 0)
+        // No dice «Al día»: no se ha podido comparar.
+        #expect(await repository.status == SyncStatus(state: .unverified, failure: .unreachable))
     }
 
-    @Test("con datos en el iPhone, los sube")
-    func withData() async throws {
-        let harness = SyncHarness(remote: F.base, configured: false)
+    @Test("con la app vacía y GitHub sin el fichero, lo crea con lo del iPhone")
+    func freshCreates() async throws {
+        let harness = SyncHarness(local: nil, remote: nil, configured: false)
+        let repository = harness.repository()
+        _ = try await repository.start()
+        #expect(try await repository.configure(F.location, token: F.token) == .uploaded)
+        #expect(await harness.remote.data == .initial)
+        #expect(await repository.status == SyncStatus(state: .ok))
+    }
+
+    // Revisión de la PR #7 (C1): tras instalar, un ajuste tocado dejaba algo pendiente; configurar
+    // sin poder bajar decía «Al día», y al volver la red se subían los datos iniciales encima del
+    // fichero de verdad.
+    @Test("C1: con la app vacía, algo pendiente y la bajada fallida, al volver la red no pisa GitHub: conflicto")
+    func freshPendingNeverOverwrites() async throws {
+        var touched = BreadData.initial
+        touched.settings.equipment = Equipment(pots: 2, molds: [])
+        let real = BreadDataStoreContract.sample
+        let harness = SyncHarness(local: touched, remote: real, configured: false, pending: true)
+        let repository = harness.repositoryWithoutTimer()
+        _ = try await repository.start()
+        await harness.remote.fail(fetch: .unreachable, push: .unreachable)
+        #expect(try await repository.configure(F.location, token: F.token) == .downloadFailed(.unreachable))
+        #expect(await repository.status.state != .ok)
+
+        await harness.remote.fail()
+        _ = await repository.synchronize()
+        #expect(await harness.remote.pushAttempts == 0)
+        #expect(await harness.remote.data == real)
+        #expect(await repository.status.conflict)
+    }
+
+    @Test("C1: con la bajada fallida y una masa madre añadida después, tampoco pisa GitHub")
+    func freshThenStarterNeverOverwrites() async throws {
+        let real = BreadDataStoreContract.sample
+        let harness = SyncHarness(local: nil, remote: real, configured: false)
+        let repository = harness.repositoryWithoutTimer()
+        _ = try await repository.start()
+        await harness.remote.fail(fetch: .unreachable, push: .unreachable)
+        _ = try await repository.configure(F.location, token: F.token)
+        try await repository.update(F.adding(starter: "nueva", to: .initial))
+        await repository.flush()
+
+        await harness.remote.fail()
+        _ = await repository.synchronize()
+        await repository.flush()
+        #expect(await harness.remote.pushAttempts == 0)
+        #expect(await harness.remote.data == real)
+        #expect(await repository.status.conflict)
+    }
+
+    // Revisión de la PR #7 (I2): antes subía encima del fichero de GitHub sin mirar, y este test
+    // lo daba por bueno.
+    @Test("con datos en el iPhone y GitHub sin el fichero, los sube y lo crea")
+    func withDataCreates() async throws {
+        let harness = SyncHarness(remote: nil, configured: false)
         let repository = harness.repository()
         _ = try await repository.start()
         try await repository.update(F.yeast(1.3))
 
-        #expect(try await repository.configure(F.location, token: F.token) == .uploading)
-        await repository.nextAutoSave()
+        #expect(try await repository.configure(F.location, token: F.token) == .uploaded)
         #expect(await harness.remote.data == F.yeast(1.3))
-        #expect(await repository.status.state == .ok)
+        #expect(await harness.remote.pushes.first?.replacing == nil)
+        #expect(await repository.status == SyncStatus(state: .ok))
     }
 
-    @Test("cambiar de repositorio olvida el sha del anterior")
+    @Test("I2: con datos en el iPhone y otros en GitHub, no pisa nada: abre el conflicto")
+    func withDataConflicts() async throws {
+        let harness = SyncHarness(remote: F.adding(starter: "centeno"), configured: false)
+        let repository = harness.repository()
+        _ = try await repository.start()
+        try await repository.update(F.yeast(1.3))
+
+        #expect(try await repository.configure(F.location, token: F.token) == .conflict)
+        #expect(await harness.remote.pushAttempts == 0)
+        #expect(await harness.remote.data == F.adding(starter: "centeno"))
+        #expect(await harness.savedLocally == F.yeast(1.3))
+        #expect(await repository.status == SyncStatus(state: .pending, conflict: true))
+        // Y no se sube solo después.
+        #expect(await repository.synchronize() == .nothing)
+        #expect(await harness.remote.pushAttempts == 0)
+    }
+
+    @Test("con datos en el iPhone y lo mismo en GitHub, al día sin subir nada")
+    func withSameData() async throws {
+        let harness = SyncHarness(remote: F.base, configured: false)
+        let repository = harness.repository()
+        _ = try await repository.start()
+        #expect(try await repository.configure(F.location, token: F.token) == .uploaded)
+        #expect(await harness.remote.pushAttempts == 0)
+        #expect(await harness.hasPendingUpload == false)
+        #expect(await repository.status == SyncStatus(state: .ok))
+    }
+
+    @Test("cambiar de repositorio olvida el sha del anterior: con otros datos allí, conflicto, no pisa")
     func reconfigureForgetsVersion() async throws {
         let harness = SyncHarness(remoteVersion: "sha_viejo")
         let repository = harness.repositoryWithoutTimer()
         _ = try await repository.start()
-        _ = await repository.synchronize()
-        await harness.remote.replace(with: F.base, version: "sha_otro_repo")
-        let other = SyncLocation(repository: "u/otro", branch: "main", path: "bread-data.json")
-        _ = try await repository.configure(other, token: F.token)
+        try await repository.update(F.yeast(1.3))
         await repository.flush()
-        #expect(await harness.remote.pushes.first?.replacing == RemoteVersion("sha_otro_repo"))
+        await harness.remote.replace(with: F.adding(starter: "otro"), version: "sha_otro_repo")
+        let other = SyncLocation(repository: "u/otro", branch: "main", path: "bread-data.json")
+        #expect(try await repository.configure(other, token: F.token) == .conflict)
+        #expect(await harness.remote.data == F.adding(starter: "otro"))
+        #expect(await harness.settings.settings.version == RemoteVersion("sha_otro_repo"))
     }
 
     @Test("si el Llavero no deja guardar el token, lanza y no queda configurada")

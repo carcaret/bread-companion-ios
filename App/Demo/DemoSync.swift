@@ -5,7 +5,7 @@ import Domain
 /// La copia en GitHub de la demo: nada sale del iPhone ni toca el Llavero (como los avisos y la
 /// actividad en directo, que la demo no tiene). El token y la configuración, en memoria; GitHub, sin
 /// red. Con `-github-conflicto`, configurada, con cambios sin subir y un GitHub en memoria con
-/// otros datos cuya primera subida choca. Lo usa solo `DemoEnvironment`.
+/// otros datos: al arrancar, la subida ve que GitHub tiene otra cosa y abre el conflicto. Lo usa solo `DemoEnvironment`.
 enum DemoSync {
     static func services(conflict remoteData: BreadData?) -> SyncServices {
         let configured = remoteData != nil
@@ -41,12 +41,12 @@ private actor DemoCredentials: CredentialStore {
     func setToken(_ token: String?) async throws { saved = token }
 }
 
-/// GitHub en memoria: sin datos, sin red; con datos, la primera subida es un conflicto (alguien
-/// cambió el fichero justo antes) y las demás van bien.
+/// GitHub en memoria: sin datos, sin red; con datos, como el de verdad (subir encima de otra versión
+/// es un conflicto).
 private actor DemoRemote: RemoteBreadDataSource {
     private var data: BreadData?
     private var version = RemoteVersion("demo-1")
-    private var pushes = 0
+    private var pushes = 1
 
     init(data: BreadData?) {
         self.data = data
@@ -60,8 +60,8 @@ private actor DemoRemote: RemoteBreadDataSource {
     func push(_ new: BreadData, to location: SyncLocation, token: String, replacing current: RemoteVersion?,
               on day: LocalDate) async throws(RemoteError) -> RemoteVersion {
         guard data != nil else { throw .unreachable }
+        guard current == version else { throw .conflict }
         pushes += 1
-        guard pushes > 1, current == version else { throw .conflict }
         data = new
         version = RemoteVersion("demo-\(pushes)")
         return version

@@ -75,15 +75,16 @@ public final class SyncModel {
         if status.conflict { return SyncText.conflictTitle }
         return switch status.state {
         case .disabled: SyncText.notConfigured
+        case .unverified: SyncText.unverified
         case .ok: SyncText.upToDate
         case .uploading: SyncText.uploading
         case .pending: SyncText.pending
         }
     }
 
-    /// Debajo del estado, por qué no se ha subido.
+    /// Debajo del estado, por qué no se ha subido (o no se ha podido comprobar).
     public var statusDetail: String? {
-        guard !status.conflict, status.state == .pending, let failure = status.failure else { return nil }
+        guard !status.conflict, status.state == .pending || status.state == .unverified, let failure = status.failure else { return nil }
         return Self.reason(failure)
     }
 
@@ -151,7 +152,8 @@ public final class SyncModel {
             message = switch result {
             case .uploaded: SyncText.uploaded
             case .failed(let failure): SyncText.uploadFailed(Self.reason(failure))
-            case .conflict: SyncText.uploadFailed(SyncText.remoteFailed)
+            // Vuelve a chocar con la versión recién leída: GitHub no deja escribir ahí.
+            case .conflict: SyncText.writeRejected
             case .notConfigured: SyncText.notConfigured
             }
             await refresh()
@@ -206,8 +208,10 @@ public final class SyncModel {
             switch result {
             case .downloaded: message = SyncText.remoteApplied
             case .downloadFailed(let failure): message = SyncText.downloadFailed(Self.reason(failure))
-            // Lo que pase con la subida lo dice el estado.
-            case .uploading: break
+            case .uploaded: message = SyncText.uploaded
+            // GitHub tiene otros datos: se elige al momento.
+            case .conflict: isConflictPresented = true
+            case .uploadFailed(let failure): message = SyncText.uploadFailed(Self.reason(failure))
             case nil: message = SyncText.configureFailed
             }
             await load()

@@ -21,6 +21,8 @@ public enum SyncText {
 
     // El estado, en palabras llanas
     public static let notConfigured = "Sin configurar"
+    /// Configurada, pero sin haber podido comparar con GitHub (falló la bajada al configurar).
+    public static let unverified = "Sin comprobar"
     public static let upToDate = "Al día"
     public static let uploading = "Subiendo…"
     public static let pending = "Hay cambios sin subir"
@@ -32,6 +34,10 @@ public enum SyncText {
     public static let remoteNotFound = "GitHub no encuentra el repositorio, la rama o el fichero. Revísalos."
     public static let invalidRemoteContent = "Lo que hay en GitHub no son datos de esta app."
     public static let remoteFailed = "GitHub ha respondido con un error. Prueba más tarde."
+    /// «Usar los de este iPhone» vuelve a chocar con la versión recién leída: no es otra versión, es
+    /// que GitHub no deja escribir ahí (una rama protegida). Se sale cambiando la rama o el repositorio.
+    public static let writeRejected = "GitHub no deja guardar en esa rama. Revisa que no esté protegida o elige otra. "
+        + "Los datos de este iPhone no se pierden."
 
     // El resultado de lo que se pide
     /// Los datos del iPhone han cambiado: al sincronizar, al bajar o al resolver un conflicto.
