@@ -130,7 +130,77 @@ final class NewPlanTests: XCTestCase {
         capture(app, "24-no-llega")
     }
 
+    /// «Cómo lo horneas», debajo de piezas y peso: el trigo, suelto por defecto, también en molde u
+    /// olla, cada uno con cuántos caben a la vez. En molde (hasta 700 g) el peso por pieza baja de
+    /// 960 g a 700 g, y en olla se queda. El centeno solo va en molde.
+    @MainActor
+    func testElRecipienteYSuPesoMaximo() {
+        let app = openNewPlan()
+        next(app, from: "bread", to: "Pan de trigo")
+        let loose = app.buttons[AccessibilityID.newPlanVessel("loose")]
+        XCTAssertTrue(loose.appears(timeout: 5), app.debugDescription)
+        XCTAssertTrue(loose.isSelected)
+        XCTAssertTrue(loose.label.contains("2 a la vez"), loose.label)
+        let mold = app.buttons[AccessibilityID.newPlanVessel("mold")]
+        let pot = app.buttons[AccessibilityID.newPlanVessel("pot")]
+        app.scrollTo(pot)
+        XCTAssertTrue(mold.exists && pot.exists, app.debugDescription)
+        // El «+» del `Stepper` del peso: su etiqueta lleva el peso («Peso por pieza, 960 g, Aumento»).
+        // Sin identificador propio, para que siga contando como un botón del sistema.
+        let weight = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Peso por pieza")).firstMatch
+        XCTAssertTrue(weight.exists, app.debugDescription)
+        XCTAssertTrue(text(of: weight).contains("960 g"), text(of: weight))
+
+        mold.tap()
+        XCTAssertTrue(mold.isSelected, app.debugDescription)
+        XCTAssertFalse(loose.isSelected)
+        XCTAssertTrue(text(of: weight).contains("700 g"), text(of: weight))
+        capture(app, "21b-fermento-recipiente")
+
+        pot.tap()
+        XCTAssertTrue(pot.isSelected, app.debugDescription)
+        XCTAssertTrue(text(of: weight).contains("700 g"), text(of: weight))
+
+        app.navigationBars["Pan de trigo"].buttons.element(boundBy: 0).tap()
+        let rye = app.buttons[AccessibilityID.newPlanRecipe("rye")]
+        XCTAssertTrue(rye.appears(timeout: 10), app.debugDescription)
+        rye.tap()
+        next(app, from: "bread", to: "Pan de centeno con escaldado")
+        let ryeMold = app.buttons[AccessibilityID.newPlanVessel("mold")]
+        XCTAssertTrue(ryeMold.appears(timeout: 5), app.debugDescription)
+        XCTAssertTrue(ryeMold.isSelected)
+        XCTAssertFalse(app.buttons[AccessibilityID.newPlanVessel("loose")].exists, app.debugDescription)
+        XCTAssertFalse(app.buttons[AccessibilityID.newPlanVessel("pot")].exists, app.debugDescription)
+    }
+
+    /// «¿Cuándo?»: «Puedo usar el horno con la luz», encendido por defecto, con la temperatura del
+    /// horno con la luz de los ajustes (27 °C); apagado, la temperatura no sale.
+    @MainActor
+    func testElHornoConLaLuzEnCuando() {
+        let app = openNewPlan()
+        next(app, from: "bread", to: "Pan de trigo")
+        next(app, from: "ferment", to: "¿Cuándo?")
+        let toggle = app.switches[AccessibilityID.newPlanCanUseOvenLight]
+        XCTAssertTrue(toggle.appears(timeout: 5), app.debugDescription)
+        app.scrollTo(toggle)
+        XCTAssertEqual(toggle.value as? String, "1")
+        let ovenLight = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Horno con la luz")).firstMatch
+        XCTAssertTrue(ovenLight.appears(timeout: 5), app.debugDescription)
+        XCTAssertTrue(ovenLight.label.contains("27 °C"), ovenLight.label)
+        capture(app, "22b-cuando-horno-con-la-luz")
+
+        toggle.switches.firstMatch.tap()
+        XCTAssertTrue(ovenLight.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(toggle.value as? String, "0")
+    }
+
     // MARK: - Ayudas
+
+    /// La etiqueta y el valor de un elemento, juntos (un `Stepper` lleva el número en uno u otro).
+    @MainActor
+    private func text(of element: XCUIElement) -> String {
+        "\(element.label) \(element.value as? String ?? "")"
+    }
 
     /// Arranca sin datos y abre «Nuevo plan» desde «Hoy».
     @MainActor

@@ -130,6 +130,25 @@ public final class NewPlanModel {
         recipes.first { $0.id == draft.recipeID }?.ferments.map(\.kind) ?? []
     }
 
+    /// Los recipientes que admite la receta del borrador, en su orden («Cómo lo horneas»).
+    public var vessels: [Vessel] {
+        recipes.first { $0.id == draft.recipeID }?.vessels.map(\.vessel) ?? []
+    }
+
+    /// Cuántas piezas caben a la vez en el horno con ese recipiente, según los ajustes.
+    public func capacity(for vessel: Vessel) -> Int {
+        app.data.settings.equipment.capacity(for: vessel)
+    }
+
+    /// Elige cómo se hornea: si el peso por pieza pasa del máximo del recipiente, baja a ese máximo.
+    public func choose(vessel: Vessel) {
+        guard let recipe = recipes.first(where: { $0.id == draft.recipeID }) else { return }
+        draft.choose(vessel: vessel, in: recipe)
+    }
+
+    /// El peso por pieza que admite el recipiente elegido: hasta ahí llega «Peso por pieza».
+    public var maxPieceWeight: Double { draft.maxPieceWeight }
+
     /// Qué falta si el fermento es masa madre y no hay ninguna de ese tipo; `nil` si no falta nada.
     public var missingStarter: String? {
         let ferment = draft.ferment
@@ -137,7 +156,7 @@ public final class NewPlanModel {
         return PlanText.missingStarter(ferment)
     }
 
-    /// Elige el pan: cambian el fermento, las piezas y el peso por pieza (`PlanDraft.choose`).
+    /// Elige el pan: cambian el fermento, el recipiente, las piezas y el peso por pieza (`PlanDraft.choose`).
     public func choose(recipeID: String) {
         guard let recipe = recipes.first(where: { $0.id == recipeID }) else { return }
         draft.choose(recipe, data: app.data)

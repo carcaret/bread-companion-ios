@@ -17,10 +17,10 @@ struct PlanBuilderTests {
         _ recipe: Recipe, ferment: FermentKind, pieces: Int = 2, earliest: Instant,
         home: Home = Home(day: 22, night: 19, ovenLight: 27), gaps: [Gap] = [], extra: [Span] = [],
         equipment: Equipment = Equipment(pots: 1, molds: [20, 20]), starters: [StarterState] = [],
-        yeastFactor: Double = 1
+        yeastFactor: Double = 1, vessel: Vessel? = nil
     ) -> PlanRequest {
         PlanRequest(
-            recipe: recipe, ferment: ferment, pieces: pieces, pieceWeight: recipe.pieceWeight,
+            recipe: recipe, ferment: ferment, pieces: pieces, pieceWeight: recipe.pieceWeight, vessel: vessel ?? classicVessel(recipe),
             anchor: .startAt(earliest), earliestStart: earliest, home: home, gaps: gaps, extraBlocked: extra,
             equipment: equipment, starters: starters, yeastFactor: yeastFactor, utcOffsets: UTCOffsets(fixed: 3600))
     }
@@ -676,7 +676,7 @@ struct PlanBuilderTests {
         let sleep = Gap(weekdays: everyDay, start: TimeOfDay(hour: 23, minute: 30), end: TimeOfDay(hour: 7, minute: 30))
         let wheat = try recipe("wheat")
         let request = PlanRequest(
-            recipe: wheat, ferment: .freshYeast, pieces: 2, pieceWeight: wheat.pieceWeight, anchor: .startAt(start),
+            recipe: wheat, ferment: .freshYeast, pieces: 2, pieceWeight: wheat.pieceWeight, vessel: .pot, anchor: .startAt(start),
             earliestStart: start, home: Home(day: 22, night: 19, ovenLight: 27), gaps: [sleep], extraBlocked: [],
             equipment: Equipment(pots: 1, molds: []), starters: [], yeastFactor: 1, utcOffsets: spain2026)
         let options = PlanOptions(fermentRatio: 0.01, lastRefreshInoculum: nil, bulkPlace: .ambient, proofPlace: .ambient,

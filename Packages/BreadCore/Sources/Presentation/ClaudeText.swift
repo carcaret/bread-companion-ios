@@ -11,7 +11,7 @@ public enum ClaudeText {
         let request = bake.request
         var lines: [String] = []
         lines.append(header(request))
-        lines.append("\(objective(request)) \(home(request.home))")
+        lines.append("\(objective(request)) \(home(request))")
         lines.append(formula(request))
         if let starter = starterLines(request) {
             lines.append("")
@@ -74,8 +74,12 @@ public enum ClaudeText {
         }
     }
 
-    private static func home(_ home: Home) -> String {
-        "Casa \(celsius(home.day)) de día, \(celsius(home.night)) de noche, \(celsius(home.ovenLight)) en el horno con la luz."
+    /// La casa de día y de noche y el horno con la luz (o que no se puede usar).
+    private static func home(_ request: PlanRequest) -> String {
+        let home = request.home
+        let house = "Casa \(celsius(home.day)) de día, \(celsius(home.night)) de noche"
+        guard request.ovenLightAllowed else { return house + "; sin usar el horno con la luz." }
+        return house + ", \(celsius(home.ovenLight)) en el horno con la luz."
     }
 
     /// La fórmula de la masa entera: harina, agua y sal (y los extras) en gramos y en porcentaje de la harina.

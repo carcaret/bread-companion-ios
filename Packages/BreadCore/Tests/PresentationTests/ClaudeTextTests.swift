@@ -8,7 +8,7 @@ struct ClaudeTextTests {
     private func startedBake(factor: Double = 1) throws -> Bake {
         var req = try request()
         req = PlanRequest(
-            recipe: req.recipe, ferment: req.ferment, pieces: req.pieces, pieceWeight: req.pieceWeight, anchor: req.anchor,
+            recipe: req.recipe, ferment: req.ferment, pieces: req.pieces, pieceWeight: req.pieceWeight, vessel: req.vessel, anchor: req.anchor,
             earliestStart: req.earliestStart, home: req.home, gaps: req.gaps, extraBlocked: req.extraBlocked,
             equipment: req.equipment,
             starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: 50, hydration: 1, lastRefreshed: "2026-10-01", factor: factor)],
@@ -26,6 +26,34 @@ struct ClaudeTextTests {
         let answeredAt = control.start.adding(minutes: 5)
         (bake, _) = BakeEngine.answer(bake, stepID: control.id, .notYet, at: answeredAt)
         return (bake, answeredAt.adding(minutes: 1))
+    }
+
+    @Test("sin poder usar el horno con la luz, lo dice en la casa")
+    func noOvenLightInText() throws {
+        let base = try startedBake()
+        let req = base.request
+        let off = PlanRequest(
+            recipe: req.recipe, ferment: req.ferment, pieces: req.pieces, pieceWeight: req.pieceWeight, vessel: req.vessel, anchor: req.anchor,
+            earliestStart: req.earliestStart, home: req.home, gaps: req.gaps, extraBlocked: req.extraBlocked, equipment: req.equipment,
+            starters: req.starters, yeastFactor: req.yeastFactor, utcOffsets: req.utcOffsets, ovenLightAllowed: false)
+        let text = ClaudeText.plan(Bake(id: "b", request: off, plan: base.plan), now: req.earliestStart)
+        #expect(text.contains("Casa 24 °C de día, 20 °C de noche; sin usar el horno con la luz."), "\(text)")
+        #expect(ClaudeText.plan(base, now: req.earliestStart).contains("27 °C en el horno con la luz."))
+    }
+
+    @Test("la cabecera dice el recipiente elegido, y el horno sus fases")
+    func vesselInText() throws {
+        let base = try startedBake()
+        let req = base.request
+        let loose = PlanRequest(
+            recipe: req.recipe, ferment: req.ferment, pieces: req.pieces, pieceWeight: req.pieceWeight, vessel: .loose, anchor: req.anchor,
+            earliestStart: req.earliestStart, home: req.home, gaps: req.gaps, extraBlocked: req.extraBlocked, equipment: req.equipment,
+            starters: req.starters, yeastFactor: req.yeastFactor, utcOffsets: req.utcOffsets)
+        guard case .plan(let plan) = Planner.plan(loose) else { throw Failure() }
+        let text = ClaudeText.plan(Bake(id: "b", request: loose, plan: plan), now: req.earliestStart)
+        #expect(text.hasPrefix("Pan de trigo con masa madre de trigo · 2 × 960 g · suelto\n"))
+        #expect(text.contains("20 min a 250 °C con vapor"), "\(text)")
+        #expect(!text.contains("olla"))
     }
 
     @Test("el texto para Claude lleva fórmula, hechos con su hora, el paso actual, pendientes y controles")

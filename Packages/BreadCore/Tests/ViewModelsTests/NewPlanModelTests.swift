@@ -66,6 +66,38 @@ struct NewPlanModelTests {
         #expect(model.ferments == [.ryeStarter])
     }
 
+    @Test("«Cómo lo horneas»: los recipientes de la receta, cuántos caben a la vez y el peso que admite cada uno")
+    func vessels() async throws {
+        let (model, _) = try await model(try october3())
+        #expect(model.vessels == [.loose, .mold(cm: 20), .pot])
+        #expect(model.draft.vessel == .loose)
+        #expect(model.capacity(for: .loose) == 2)
+        #expect(model.capacity(for: .mold(cm: 20)) == 0)
+        #expect(model.capacity(for: .pot) == 1)
+        #expect(model.maxPieceWeight == 1000)
+
+        model.choose(vessel: .mold(cm: 20))
+        #expect(model.draft.vessel == .mold(cm: 20))
+        #expect(model.draft.pieceWeight == 700)
+        #expect(model.maxPieceWeight == 700)
+        model.choose(vessel: .pot)
+        #expect(model.maxPieceWeight == 2000)
+        #expect(model.draft.pieceWeight == 700)
+
+        model.choose(recipeID: "rye")
+        #expect(model.vessels == [.mold(cm: 20)])
+        #expect(model.draft.vessel == .mold(cm: 20))
+    }
+
+    @Test("el recipiente elegido va en la horneada")
+    func vesselInBake() async throws {
+        let (model, app) = try await model(try october3())
+        model.choose(vessel: .pot)
+        model.draft.anchor = .readyBy(try at("2026-10-03", 16))
+        #expect(await model.begin())
+        #expect(app.data.activeBake?.request.vessel == .pot)
+    }
+
     @Test("siguiente y atrás recorren los tres pasos; de «cuándo» a «plan» calcula el plan")
     func stages() async throws {
         let (model, _) = try await model(try october3())

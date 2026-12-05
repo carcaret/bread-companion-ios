@@ -61,7 +61,7 @@ struct PlanBarTests {
     func extraBlocked() throws {
         let base = try request()
         let req = PlanRequest(
-            recipe: base.recipe, ferment: base.ferment, pieces: base.pieces, pieceWeight: base.pieceWeight, anchor: base.anchor,
+            recipe: base.recipe, ferment: base.ferment, pieces: base.pieces, pieceWeight: base.pieceWeight, vessel: base.vessel, anchor: base.anchor,
             earliestStart: base.earliestStart, home: base.home, gaps: base.gaps,
             extraBlocked: [Span(start: friday(6, 0), end: friday(9, 0))], equipment: base.equipment, starters: base.starters,
             yeastFactor: base.yeastFactor, utcOffsets: base.utcOffsets)

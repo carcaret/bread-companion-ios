@@ -1,15 +1,17 @@
+import Domain
 import Presentation
 import SwiftUI
 import ViewModels
 
 /// «Fermento y cantidad»: los fermentos de la receta (con la masa madre que tienes, o el aviso de
-/// que falta) y las piezas y el peso por pieza.
+/// que falta), las piezas y el peso por pieza (hasta el máximo del recipiente) y cómo se hornea
+/// (los recipientes de la receta, con cuántas piezas caben a la vez).
 struct FermentStep: View {
     @Bindable var model: NewPlanModel
 
     /// Lo que se puede pedir con los `Stepper`.
     private static let pieceRange = 1...8
-    private static let weightRange = 200.0...2000.0
+    private static let minWeight = 200.0
     private static let weightStep = 10.0
 
     var body: some View {
@@ -31,8 +33,18 @@ struct FermentStep: View {
                 Stepper(value: $model.draft.pieces, in: Self.pieceRange) {
                     LabeledContent(NewPlanText.pieces, value: "\(model.draft.pieces)")
                 }
-                Stepper(value: $model.draft.pieceWeight, in: Self.weightRange, step: Self.weightStep) {
+                Stepper(value: $model.draft.pieceWeight, in: Self.minWeight...model.maxPieceWeight, step: Self.weightStep) {
                     LabeledContent(NewPlanText.pieceWeight, value: NewPlanText.grams(model.draft.pieceWeight))
+                }
+            }
+            Section(NewPlanText.vesselSection) {
+                ForEach(model.vessels, id: \.self) { vessel in
+                    ChoiceRow(title: NewPlanText.vesselName(vessel),
+                              detail: NewPlanText.vesselDetail(vessel, capacity: model.capacity(for: vessel)),
+                              isSelected: model.draft.vessel == vessel,
+                              identifier: AccessibilityID.newPlanVessel(vessel.accessibilityKey)) {
+                        model.choose(vessel: vessel)
+                    }
                 }
             }
         }
@@ -46,6 +58,17 @@ struct FermentStep: View {
 
     private var recipeName: String {
         model.recipes.first { $0.id == model.draft.recipeID }?.name ?? TodayText.newPlan
+    }
+}
+
+extension Vessel {
+    /// El nombre de un recipiente en los identificadores de accesibilidad: «loose», «mold» o «pot».
+    var accessibilityKey: String {
+        switch self {
+        case .loose: "loose"
+        case .mold: "mold"
+        case .pot: "pot"
+        }
     }
 }
 

@@ -70,6 +70,8 @@ public final class SettingsModel {
 
     /// La casa de día y de noche por defecto (cada plan puede cambiarla) y el horno con la luz.
     public var home: Home { settings.home }
+    /// Los panes sueltos que caben a la vez en el horno.
+    public var loose: Int { settings.equipment.loose }
     public var pots: Int { settings.equipment.pots }
     public var moldCount: Int { settings.equipment.molds.count }
     /// El tamaño de los moldes (todos iguales); sin moldes, el de por defecto.
@@ -83,14 +85,28 @@ public final class SettingsModel {
         await app.update { $0.settings.home = Home(day: $0.settings.home.day, night: $0.settings.home.night, ovenLight: celsius) }
     }
 
+    /// Los panes sueltos a la vez (nunca menos de 1: suelto siempre cabe uno).
+    public func setLoose(_ count: Int) async {
+        await app.update {
+            let equipment = $0.settings.equipment
+            $0.settings.equipment = Equipment(pots: equipment.pots, molds: equipment.molds, loose: max(1, count))
+        }
+    }
+
     /// Las ollas (nunca menos de 0).
     public func setPots(_ count: Int) async {
-        await app.update { $0.settings.equipment = Equipment(pots: max(0, count), molds: $0.settings.equipment.molds) }
+        await app.update {
+            let equipment = $0.settings.equipment
+            $0.settings.equipment = Equipment(pots: max(0, count), molds: equipment.molds, loose: equipment.loose)
+        }
     }
 
     /// `count` moldes de `centimeters` cm (nunca menos de 0).
     public func setMolds(count: Int, centimeters: Int) async {
         let molds = Array(repeating: centimeters, count: max(0, count))
-        await app.update { $0.settings.equipment = Equipment(pots: $0.settings.equipment.pots, molds: molds) }
+        await app.update {
+            let equipment = $0.settings.equipment
+            $0.settings.equipment = Equipment(pots: equipment.pots, molds: molds, loose: equipment.loose)
+        }
     }
 }

@@ -10,6 +10,7 @@ public enum SettingsText {
     /// Debajo de los sitios: la casa es solo la propuesta de cada plan.
     public static let homeFooter = "Cada plan empieza con estas temperaturas de casa, y en él puedes cambiarlas."
     public static let equipmentSection = "Equipo"
+    public static let loose = "Panes sueltos a la vez"
     public static let pots = "Ollas de hierro"
     public static let molds = "Moldes"
     public static let moldSize = "Tamaño de los moldes"

@@ -149,7 +149,14 @@ Biga y poolish entran en el modelo cuando llegue la chapata (§11), pero el mode
 
 Entrada: receta, fermento elegido, cantidad final (gramos de masa, número de piezas o molde), ancla (hora de inicio u hora de pan listo), temperaturas, huecos y estado de las masas madre.
 
-- **Equipo** **(propuesta)**: es un ajuste, no va en la receta. Ollas (cuántas) y moldes (cuántos y de qué medida). Valores de partida: una olla de hierro y dos moldes de 20 cm. El plan reparte las piezas: si hay más piezas que ollas, las que esperan van a la nevera formadas. El equipo se fija al crear el plan y no cambia durante la horneada. En la primera versión, el pan de trigo se cuece en olla y el de centeno en molde.
+- **Equipo** **(propuesta)**: es un ajuste, no va en la receta. Ollas (cuántas), moldes (cuántos y de qué medida) y panes sueltos a la vez. Valores de partida: una olla de hierro, dos moldes de 20 cm y 2 panes sueltos. El equipo se fija al crear el plan y no cambia durante la horneada.
+- **Recipiente (decidido, 5 dic 2026)**: se elige en cada plan, entre los que admite la receta: **suelto**, **molde** u **olla**. La receta dice cuáles admite y cuál propone por defecto, y cada uno trae su horneado (los pasos de horno, sus temperaturas, sus tiempos y los textos de cada paso). Cuántas piezas caben a la vez sale del equipo (suelto: los panes sueltos a la vez; molde: los moldes; olla: las ollas); si caben todas, van juntas al horno, y si no, por tandas, y las que esperan lo hacen en la nevera, formadas. Cada recipiente tiene un **peso máximo por pieza: suelto 1 kg, molde 700 g, olla 2 kg**; se puede poner menos, nunca más. El recipiente elegido va en la petición del plan y se guarda con la horneada; una horneada guardada antes de poder elegirlo toma el que tenía su receta (olla para el trigo, molde para el centeno).
+- **Horno con la luz (decidido, 5 dic 2026)**: el horno apagado con la luz encendida es un sitio más, para templar una casa fría. Lo elige la app, como el resto (el usuario nunca decide un cambio de plan), y cada espera que va ahí penaliza un poco, para no usarlo sin necesidad. Se puede usar:
+  - Para los refrescos del mismo día (el segundo y los siguientes), para acercarse a los 25–28 °C de media; solo si la casa de día está por debajo de esos 25 °C. El primer refresco, el de víspera (unas 12 h), nunca va al horno: siempre a temperatura ambiente; con un solo refresco, ese es el de víspera.
+  - Para el bloque, como antes.
+  - Para la fermentación final, si la casa de día está por debajo de la temperatura de masa de la receta («sin forzar con calor»). El horno no puede tener nada dentro mientras se precalienta: la masa sale a la encimera 45 min antes de hornear (un paso con manos: «Saca la masa a la encimera y enciende el horno») y ese final fermenta a temperatura ambiente; el horno se usa cuando ya está caliente. Tiene que pasar al menos 30 min dentro; si no, no vale la pena. Con tandas, la pieza que espera va a la nevera, como siempre.
+  - Un solo horno: un refresco y la masa pueden estar a la vez en el horno con la luz (un tarro y un bol caben), pero nada mientras se precalienta o se hornea.
+  - En «Nuevo plan» se dice, para ese plan, a cuántos grados está el horno con la luz (por defecto, el de Ajustes) y si se puede usar («Puedo usar el horno con la luz»; si no, ningún paso va ahí). Va en la petición del plan; una horneada de antes se lee como que se podía usar.
 - **Huecos (decidido).** El usuario marca en ajustes sus huecos habituales (dormir, trabajar) y los puede cambiar para un día. Los pasos con manos no caen en un hueco; las esperas sí.
 - **Palancas**: cantidad de fermento (dentro del rango de la receta), sitio y temperatura del agua, y hora de inicio.
 - **Salida (decidido)**: un solo plan, el mejor que encuentra la app. Se enseña como una línea de tiempo y una lista corta de pasos con hora.
@@ -188,7 +195,7 @@ Entrada: receta, fermento elegido, cantidad final (gramos de masa, número de pi
 
 ### 7.8 Guía
 
-- Pantalla de guía con entradas cortas: términos («templada» = 26–28 °C; «trabajar en el bol»), porcentaje del panadero, el triángulo temperatura–tiempo–fermento, comportamiento de la masa madre, conservación del pan (tela de algodón o lino, no plástico).
+- Pantalla de guía con entradas cortas: términos («templada» = 26–28 °C; «trabajar en el bol»), porcentaje del panadero, el triángulo temperatura–tiempo–fermento, comportamiento de la masa madre, el horno con sus tres recipientes, conservación del pan (tela de algodón o lino, no plástico).
 - Cada paso del plan tiene un «¿por qué?» plegado, y sus términos enlazan a la guía.
 - Fuentes: las hojas del taller y las notas a mano del usuario. Texto con palabras propias (ver §5).
 
@@ -199,7 +206,10 @@ Entrada: receta, fermento elegido, cantidad final (gramos de masa, número de pi
 - Levadura directa (2–10 g por 500 g de harina, según el tiempo).
 - Fermento de víspera: 200 g de harina + 120 g de agua + 1 g de levadura por 500 g de harina total, 12–14 h, o nevera.
 - Masa madre de trigo: 15–40 % de la harina **(propuesta, de las conversaciones: 26 % se pasó con calor)**.
-- Horno: olla a 250 °C, 20 min con tapa + 25 min sin tapa a 220–230 °C. Si hay dos piezas y una olla, la segunda espera en la nevera.
+- Recipiente: suelto (por defecto), molde u olla.
+  - Olla: 250 °C, 20 min con tapa + 25 min sin tapa a 220–230 °C (45 min). Con una olla, la segunda pieza espera en la nevera.
+  - Suelto, con vapor (bandeja con agua o agua en la bandeja caliente): 20 min a 250 °C con vapor y sin vapor a 220–230 °C hasta 45 min en total **(propuesta, pendiente de confirmar con el usuario; sin fuente)**.
+  - Molde: 15 min a 230 °C y a 200–210 °C hasta 50 min en total; está hecho si suena hueco al golpear la base al desmoldar (es el control del horno) **(propuesta, pendiente de confirmar con el usuario; sin fuente)**.
 
 **Pan de centeno con escaldado** (hoja de Ibán Yarza):
 
@@ -207,16 +217,17 @@ Entrada: receta, fermento elegido, cantidad final (gramos de masa, número de pi
 - Masa final: escaldado + 540 g de centeno blanco + 95 g de trigo + 540 g de masa madre de centeno + 400–500 g de agua a 40 °C + 50 g de sirope o miel de caña + 22 g de sal (levadura opcional, 15–25 g).
 - Pasos: mezclar, 15 min de reposo, trabajar 5–10 min en el bol con la mano mojada, molde hasta algo más de la mitad (molde de 20 cm ≈ 700 g), fermentar hasta casi el borde (2,5–3 h sin levadura), 250 °C 10 min y 200 °C hasta unos 70 min en total, centro a 98 °C, desmoldar, 24 h envuelto en papel antes de cortar.
 - Cantidad por número de moldes (la receta entera da unos 2,2 kg).
+- Recipiente: solo molde (la masa es casi líquida y no se sostiene suelta), con el horno de arriba. Con el máximo del molde, la pieza propuesta es de 700 g (la receta trae 740 g).
 
 
 ## 9. Pantallas (decidido, según la maqueta)
 
 - **Hoy**: la horneada en curso con su lista de pasos (hecho, ahora, pendiente, control) y el hueco de la noche marcado. Cada paso se despliega con sus cantidades y su «¿por qué?». Debajo, «Copiar plan para Claude», «Terminar» (a partir de la hora de listo) y «Cancelar este pan». Sin horneada, botón para empezar una.
-- **Nuevo plan**, en tres pasos: el pan → el fermento y la cantidad → cuándo (hora de listo o de inicio, temperatura de casa, huecos). Después, el plan con «Empezar».
+- **Nuevo plan**, en tres pasos: el pan → el fermento y la cantidad → cuándo (hora de listo o de inicio, temperatura de casa de día y de noche, «Puedo usar el horno con la luz» y a cuántos grados está, huecos). Después, el plan con «Empezar». En «Fermento y cantidad», debajo de piezas y peso, «Cómo lo horneas»: los recipientes de la receta (Suelto, Molde, Olla), cada uno con cuántas piezas caben a la vez y su peso máximo («2 a la vez · hasta 1 kg»). El peso por pieza no pasa del máximo del recipiente; al cambiar a uno con menos máximo, baja a ese máximo.
 - **Masas madre**: lista con gramos y fecha del último refresco. Sin botones.
 - **Historial**: horneadas pasadas con su nota, lo previsto frente a lo real y qué cambiar la próxima vez.
 - **Guía**: términos e ideas.
-- **Ajustes**: huecos, sitios, equipo, amasado y sincronización.
+- **Ajustes**: huecos, sitios, equipo (panes sueltos a la vez, ollas y moldes), amasado y sincronización.
 
 El aspecto final se decide más adelante; la maqueta solo fija qué hay en cada pantalla.
 

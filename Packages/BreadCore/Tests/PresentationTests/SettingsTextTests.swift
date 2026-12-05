@@ -20,6 +20,7 @@ struct SettingsTextTests {
         #expect(SettingsText.gapsSection == "Cuándo no puedo actuar")
         #expect(SettingsText.addGap == "Añadir hueco")
         #expect(SettingsText.ovenLight == "Horno apagado con la luz")
+        #expect(SettingsText.loose == "Panes sueltos a la vez")
         #expect(SettingsText.pots == "Ollas de hierro")
         #expect(SettingsText.molds == "Moldes")
     }

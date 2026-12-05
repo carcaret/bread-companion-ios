@@ -40,4 +40,18 @@ final class SettingsTests: XCTestCase {
         XCTAssertTrue(row.label.contains("Trabajo"), row.label)
         XCTAssertTrue(row.label.contains("L–V · 09:00 → 17:00"), row.label)
     }
+
+    /// «Equipo»: los panes sueltos que caben a la vez, 2 por defecto, encima de las ollas y los moldes.
+    @MainActor
+    func testPanesSueltosALaVez() {
+        let app = XCUIApplication.launchDemo()
+        app.openTab("Ajustes", timeout: 20)
+        // Un botón del `Stepper`: su etiqueta lleva el texto y el número («Panes sueltos a la vez, 2, Aumento»).
+        let loose = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Panes sueltos a la vez")).firstMatch
+        app.scrollTo(loose)
+        XCTAssertTrue(loose.appears(timeout: 5), app.debugDescription)
+        let text = "\(loose.label) \(loose.value as? String ?? "")"
+        XCTAssertTrue(text.contains("Panes sueltos a la vez"), text)
+        XCTAssertTrue(text.contains("2"), text)
+    }
 }

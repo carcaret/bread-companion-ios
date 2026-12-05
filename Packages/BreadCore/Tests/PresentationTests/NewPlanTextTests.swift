@@ -9,10 +9,29 @@ struct NewPlanTextTests {
         try #require(try RecipeCatalog.all().first { $0.id == id })
     }
 
-    @Test("cada receta con su agua y su recipiente")
+    @Test("cada receta con su agua y los recipientes que admite")
     func recipeLine() throws {
-        #expect(NewPlanText.recipeLine(try recipe("wheat")) == "65 % de agua · olla")
+        #expect(NewPlanText.recipeLine(try recipe("wheat")) == "65 % de agua · suelto, molde u olla")
         #expect(NewPlanText.recipeLine(try recipe("rye")).hasSuffix(" · molde de 20 cm"))
+    }
+
+    @Test("«Cómo lo horneas»: suelto, molde u olla, con cuántas caben a la vez y su peso máximo")
+    func vesselChoice() {
+        #expect(NewPlanText.vesselSection == "Cómo lo horneas")
+        #expect(NewPlanText.vesselName(.loose) == "Suelto")
+        #expect(NewPlanText.vesselName(.mold(cm: 20)) == "Molde")
+        #expect(NewPlanText.vesselName(.pot) == "Olla")
+        #expect(NewPlanText.vesselDetail(.loose, capacity: 2) == "2 a la vez · hasta 1 kg")
+        #expect(NewPlanText.vesselDetail(.mold(cm: 20), capacity: 1) == "1 a la vez · hasta 700 g")
+        #expect(NewPlanText.vesselDetail(.pot, capacity: 3) == "3 a la vez · hasta 2 kg")
+        #expect(NewPlanText.vesselDetail(.pot, capacity: 0) == "Ninguna en Ajustes")
+        #expect(NewPlanText.vesselDetail(.mold(cm: 20), capacity: 0) == "Ninguno en Ajustes")
+    }
+
+    @Test("«¿Cuándo?»: el horno con la luz de este plan y si se puede usar")
+    func ovenLightTexts() {
+        #expect(NewPlanText.ovenLight == "Horno con la luz")
+        #expect(NewPlanText.canUseOvenLight == "Puedo usar el horno con la luz")
     }
 
     @Test("el nombre de cada fermento")

@@ -59,7 +59,8 @@ public enum Planner {
     /// Por °C de masa fuera de `doughCelsius` y por °C de media de un refresco fuera de `refreshCelsius`.
     static let doughPenalty = 5.0
     static let refreshPenalty = 5.0
-    /// Bloque en el horno con la luz.
+    /// Cada espera en el horno con la luz (el bloque, los refrescos del mismo día, la fermentación
+    /// final): para no usarlo sin necesidad.
     static let ovenLightPenalty = 2.0
     /// Una espera que se alarga más de esta fracción sobre lo ideal penaliza 60 × el exceso: «muchos»
     /// puntos (spec §7.5), más que estar listo horas antes.
@@ -77,7 +78,7 @@ public enum Planner {
 
     /// Lo que una horneada en curso prohíbe al rehacer el plan.
     struct Limits {
-        /// Tras un «se ha pasado»: ni el bloque ni la fermentación final en el horno con luz.
+        /// Tras un «se ha pasado»: nada en el horno con luz (ni refrescos, ni bloque, ni fermentación final).
         var noOvenLight = false
         /// El siguiente refresco no hecho lleva como poco este inóculo: una masa madre que no ha
         /// arrancado no se diluye, se refresca a proporción baja (spec §7.3).
@@ -118,15 +119,17 @@ public enum Planner {
     }
 
     /// La parte de la puntuación que solo depende de las opciones: fermento fuera del rango
-    /// preferido, bloque con la luz del horno y fermentación final fuera con calor. Ningún plan con
-    /// esas opciones puntúa menos.
+    /// preferido, cada espera en el horno con la luz y fermentación final fuera con calor. Ningún
+    /// plan con esas opciones puntúa menos.
     static func optionsPenalty(_ options: PlanOptions, request: PlanRequest) -> Double {
         let rules = request.recipe.rules
         var score = 0.0
         if let ferment = request.recipe.ferments.first(where: { $0.kind == request.ferment }) {
             score += fermentPenalty * distance(options.fermentRatio, from: ferment.preferred) / fermentPenaltyUnit
         }
-        if options.bulkPlace == .ovenLight { score += ovenLightPenalty }
+        for place in [options.bulkPlace, options.refreshPlace, options.proofPlace] where place == .ovenLight {
+            score += ovenLightPenalty
+        }
         if options.proofPlace != .fridge, let above = rules.fridgeProofAbove, request.home.day >= above,
            request.recipe.steps.contains(where: { $0 == .proof || $0 == .moldProof }) {
             score += warmProofPenalty
@@ -261,9 +264,16 @@ private struct Search {
         }
         var inoculums: [Double?] = request.ferment.isStarter ? Planner.lastRefreshInoculums : [nil]
         var firstInoculums: [Double?] = wakeUpStepID() != nil ? StarterRefreshes.wakeUpInoculums : [nil]
+        // El horno con la luz es para templar una casa fría, no para forzar con calor (§7.5): la
+        // fermentación final solo va si la casa de día está por debajo de la temperatura de masa de
+        // la receta; los refrescos del mismo día (con dos o más: hay refresco de arranque), si está
+        // por debajo de la de sus refrescos. El bloque, como siempre.
+        let coldForDough = request.home.day < recipe.rules.doughCelsius.lowerBound
+        let coldForRefresh = recipe.rules.refreshCelsius.map { request.home.day < $0.lowerBound } ?? false
         let hasBulk = recipe.steps.contains { if case .bulk = $0 { true } else { false } }
         var bulkPlaces: [Place] = hasBulk ? [.ambient, .ovenLight] : [.ambient]
-        var proofs: [(Place, Int?)] = [(.ambient, nil)]
+        var refreshPlaces: [Place] = coldForRefresh && wakeUpStepID() != nil ? [.ambient, .ovenLight] : [.ambient]
+        var proofs: [(Place, Int?)] = coldForDough ? [(.ambient, nil), (.ovenLight, nil)] : [(.ambient, nil)]
         if let hours = recipe.rules.fridgeProofHours {
             let low = Int((hours.lowerBound * 60).rounded(.up))
             let high = Int((hours.upperBound * 60).rounded(.down))
@@ -273,8 +283,9 @@ private struct Search {
         }
         var boosts = allowYeastBoost ? [false, true] : [false]
 
-        if limits.noOvenLight {
+        if limits.noOvenLight || !request.ovenLightAllowed {
             bulkPlaces.removeAll { $0 == .ovenLight }
+            refreshPlaces.removeAll { $0 == .ovenLight }
             proofs.removeAll { $0.0 == .ovenLight }
         }
         if let minimum = limits.minimumNextRefreshInoculum {
@@ -293,6 +304,7 @@ private struct Search {
             if pins.inoculum { inoculums = [pinned.lastRefreshInoculum] }
             if pins.firstInoculum { firstInoculums = [pinned.firstRefreshInoculum] }
             if pins.bulk { bulkPlaces = [pinned.bulkPlace] }
+            if pins.refresh { refreshPlaces = [pinned.refreshPlace] }
             if pins.proof { proofs = [(pinned.proofPlace, pinned.fridgeProofMinutes)] }
         }
 
@@ -300,12 +312,15 @@ private struct Search {
         for ratio in ratios {
             for first in firstInoculums {
                 for inoculum in inoculums {
-                    for bulk in bulkPlaces {
-                        for (proof, fridgeMinutes) in proofs {
-                            for boost in boosts {
-                                combinations.append(PlanOptions(
-                                    fermentRatio: ratio, lastRefreshInoculum: inoculum, bulkPlace: bulk, proofPlace: proof,
-                                    yeastBoost: boost, fridgeProofMinutes: fridgeMinutes, firstRefreshInoculum: first))
+                    for refreshPlace in refreshPlaces {
+                        for bulk in bulkPlaces {
+                            for (proof, fridgeMinutes) in proofs {
+                                for boost in boosts {
+                                    combinations.append(PlanOptions(
+                                        fermentRatio: ratio, lastRefreshInoculum: inoculum, bulkPlace: bulk, proofPlace: proof,
+                                        yeastBoost: boost, fridgeProofMinutes: fridgeMinutes, firstRefreshInoculum: first,
+                                        refreshPlace: refreshPlace))
+                                }
                             }
                         }
                     }
@@ -337,9 +352,10 @@ private struct Search {
     /// último refresco con ese refresco (el último), el fermento de víspera o la mezcla hechos (los
     /// refrescos de antes no dependen de la cantidad de fermento); la levadura de apoyo (va en la
     /// mezcla) con la mezcla hecha; el inóculo del refresco de arranque con ese refresco hecho; el
-    /// sitio del bloque con el reposo hecho; la fermentación final con el formado hecho.
-    func pinnedFields() -> (ferment: Bool, yeastBoost: Bool, firstInoculum: Bool, inoculum: Bool, bulk: Bool, proof: Bool) {
-        guard let pinned, let resume else { return (false, false, false, false, false, false) }
+    /// sitio del bloque con el reposo hecho; la fermentación final con el formado hecho; el sitio de
+    /// los refrescos del mismo día con el segundo refresco hecho.
+    func pinnedFields() -> (ferment: Bool, yeastBoost: Bool, firstInoculum: Bool, inoculum: Bool, bulk: Bool, proof: Bool, refresh: Bool) {
+        guard let pinned, let resume else { return (false, false, false, false, false, false, false) }
         let done = Set(resume.done.map(\.id))
         var lastRefresh = done.contains("mix")
         if !lastRefresh, let start = fixedStart,
@@ -349,7 +365,8 @@ private struct Search {
         }
         let ferment = lastRefresh || done.contains("preferment")
         let firstInoculum = done.contains("mix") || wakeUpStepID().map(done.contains) == true
-        return (ferment, done.contains("mix"), firstInoculum, lastRefresh, done.contains("rest"), done.contains("shape"))
+        return (ferment, done.contains("mix"), firstInoculum, lastRefresh, done.contains("rest"), done.contains("shape"),
+                done.contains("refresh-2") || done.contains("mix") || done.contains("preferment"))
     }
 
     // MARK: - Horas de inicio

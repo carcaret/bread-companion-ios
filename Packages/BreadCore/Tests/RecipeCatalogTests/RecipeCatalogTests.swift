@@ -27,12 +27,12 @@ struct RecipeCatalogTests {
         #expect(wheat.hydration == 0.65)
         #expect(wheat.saltRatio == 0.02)
         #expect(wheat.pieceWeight == 960)
-        #expect(wheat.vessel == .pot)
+        #expect(wheat.defaultVessel == .loose)
         #expect(wheat.extras.isEmpty)
         #expect(wheat.scald == nil)
         #expect(wheat.steps == [
             .mix(minutes: 20), .rest(minutes: 25), .bulk(folds: 4, foldEvery: 30), .shape(minutes: 30),
-            .proof, .bake(minutes: 45, ovenCelsius: [250, 230]), .cool(minutes: 50),
+            .proof, .bake, .cool(minutes: 50),
         ])
         #expect(wheat.rules == QualityRules(doughCelsius: 24...26, refreshCelsius: 25...28, maxWaterCelsius: 35,
                                             fridgeProofAbove: 23, fridgeProofHours: 8...14))
@@ -58,15 +58,64 @@ struct RecipeCatalogTests {
         #expect(rye.hydration == 1.01)
         #expect(rye.saltRatio == 0.0207)
         #expect(rye.pieceWeight == 740)
-        #expect(rye.vessel == .mold(cm: 20))
+        #expect(rye.defaultVessel == .mold(cm: 20))
         #expect(rye.extras == [Extra(name: "sirope", ratio: 0.047)])
         #expect(rye.scald == Scald(flourShare: 0.15, hydration: 2.25, waterCelsius: 90, minLeadMinutes: 480))
         #expect(rye.ferments == [FermentOption(kind: .ryeStarter, hydration: 1, allowed: 0.4...0.6, preferred: 0.5...0.52)])
         #expect(rye.steps == [
             .scald, .mix(minutes: 15), .rest(minutes: 15), .shape(minutes: 10), .moldProof,
-            .bake(minutes: 70, ovenCelsius: [250, 200]), .cool(minutes: 1440),
+            .bake, .cool(minutes: 1440),
         ])
         #expect(rye.controls.map(\.after) == ["refresh", "moldProof", "bake"])
+    }
+
+    @Test("el trigo, suelto (por defecto), en molde o en olla; la olla, la de la hoja: 20 min con tapa a 250 °C y sin tapa a 220–230 °C, 45 min")
+    func wheatVessels() throws {
+        let wheat = try recipe("wheat")
+        #expect(wheat.vessels.map(\.vessel) == [.loose, .mold(cm: 20), .pot])
+        #expect(wheat.bake(in: .pot) == VesselBake(vessel: .pot, minutes: 45, stages: [
+            OvenStage(minutes: 20, celsius: 250...250, cover: .lid), OvenStage(minutes: nil, celsius: 220...230, cover: .noLid),
+        ]))
+        // Propuestas, pendientes de confirmar con el usuario.
+        #expect(wheat.bake(in: .loose) == VesselBake(vessel: .loose, minutes: 45, stages: [
+            OvenStage(minutes: 20, celsius: 250...250, cover: .steam), OvenStage(minutes: nil, celsius: 220...230, cover: .noSteam),
+        ]))
+        #expect(wheat.bake(in: .mold(cm: 20)) == VesselBake(vessel: .mold(cm: 20), minutes: 50, stages: [
+            OvenStage(minutes: 15, celsius: 230...230, cover: nil), OvenStage(minutes: nil, celsius: 200...210, cover: nil),
+        ], signals: ["Suena hueco al golpear la base al desmoldar"]))
+    }
+
+    @Test("el centeno, solo en molde de 20 cm: 10 min a 250 °C y a 200 °C hasta 70 min")
+    func ryeVessels() throws {
+        let rye = try recipe("rye")
+        #expect(rye.vessels == [VesselBake(vessel: .mold(cm: 20), minutes: 70, stages: [
+            OvenStage(minutes: 10, celsius: 250...250, cover: nil), OvenStage(minutes: nil, celsius: 200...200, cover: nil),
+        ])])
+    }
+
+    @Test("cada receta: su recipiente por defecto es uno de los suyos, y cada horneado cuadra (las fases con minutos caben en el total)")
+    func vesselsAreValid() throws {
+        for recipe in try RecipeCatalog.all() {
+            #expect(recipe.bake(in: recipe.defaultVessel) != nil, "\(recipe.id)")
+            for bake in recipe.vessels {
+                #expect(!bake.stages.isEmpty)
+                let timed = bake.stages.compactMap(\.minutes).reduce(0, +)
+                #expect(timed < bake.minutes, "\(recipe.id): \(bake.vessel)")
+                #expect(bake.stages.dropLast().allSatisfy { $0.minutes != nil })
+            }
+        }
+    }
+
+    @Test("los horneados que son propuesta lo dicen en el JSON: suelto y molde del trigo")
+    func proposalsAreMarked() throws {
+        let url = try #require(Bundle.module.url(forResource: "wheat", withExtension: "json"))
+        let json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let vessels = try #require(json["vessels"] as? [[String: Any]])
+        let notes = vessels.map { ($0["vessel"] as? [String: Any])?["type"] as? String ?? "" }
+        let marked = vessels.filter { ($0["note"] as? String) == "propuesta, pendiente de confirmar con el usuario" }
+            .map { ($0["vessel"] as? [String: Any])?["type"] as? String ?? "" }
+        #expect(notes == ["loose", "mold", "pot"])
+        #expect(marked == ["loose", "mold"])
     }
 
     @Test("la masa madre de centeno se controla con sus señales: no crece mucho, se abomba, se agrieta, agujeritos y ácida")
@@ -106,7 +155,7 @@ struct RecipeCatalogTests {
         let step = try JSONDecoder().decode(StepTemplate.self, from: Data(json.utf8))
         #expect(step == .bulk(folds: 4, foldEvery: 30))
         let all: [StepTemplate] = [.scald, .mix(minutes: 1), .rest(minutes: 2), .bulk(folds: 3, foldEvery: 4),
-                                   .shape(minutes: 5), .proof, .moldProof, .bake(minutes: 6, ovenCelsius: [7, 8]), .cool(minutes: 9)]
+                                   .shape(minutes: 5), .proof, .moldProof, .bake, .cool(minutes: 9)]
         let data = try JSONEncoder().encode(all)
         #expect(try JSONDecoder().decode([StepTemplate].self, from: data) == all)
     }

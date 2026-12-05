@@ -34,6 +34,15 @@ struct GuideCatalogTests {
         #expect(!entry.body.contains("más corta"))
     }
 
+    @Test("«El horno» cuenta los tres recipientes (suelto con vapor, olla y molde), las tandas y qué es propuesta")
+    func ovenEntryTellsTheVessels() throws {
+        let entry = try #require(try GuideCatalog.all().first { $0.id == "horno" })
+        for word in ["Suelto", "vapor", "olla", "tapa", "molde", "centeno", "98 °C", "suena hueco", "tandas", "nevera", "propuesta", "encimera"] {
+            #expect(entry.body.contains(word), "«El horno» no dice «\(word)»")
+        }
+        #expect(!entry.body.contains("se hornea en olla de hierro"), "el trigo ya no va siempre en olla")
+    }
+
     @Test("las entradas que salen de las hojas citan la fuente")
     func sourcesAreCited() throws {
         let source = "Fuente: Taller de masas y métodos, Ibán Yarza"

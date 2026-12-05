@@ -28,13 +28,14 @@ struct TodayModelTests {
         return data
     }
 
-    /// La horneada del 3 de octubre: pan de trigo con masa madre para el sábado a las 16:00,
+    /// La horneada del 3 de octubre: pan de trigo con masa madre en olla para el sábado a las 16:00,
     /// planificado el viernes a las 11:20.
     private func october3Bake(_ data: BreadData) throws -> Bake {
         let recipes = try RecipeCatalog.all()
         let wheat = try #require(recipes.first { $0.id == "wheat" })
         var draft = PlanDraft(recipe: wheat, data: data, now: try at("2026-10-02", 11, 20), utcOffsets: UTCOffsets(fixed: offset))
         draft.anchor = .readyBy(try at("2026-10-03", 16))
+        draft.choose(vessel: .pot, in: wheat)
         let request = try #require(draft.request(recipes: recipes, data: data, offsets: UTCOffsets(fixed: offset)))
         guard case .plan(let plan) = Planner.plan(request) else { throw PlanFailure() }
         return Bake(id: "oct3", request: request, plan: plan)

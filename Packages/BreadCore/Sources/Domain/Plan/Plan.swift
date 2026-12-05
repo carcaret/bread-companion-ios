@@ -14,9 +14,12 @@ public struct PlanOptions: Hashable, Sendable, Codable {
     /// (5 g + 50 g de harina + 30 g de agua), 0,2 (5 + 25 + 25) o 0,5 (5 + 10 + 10). `nil` sin
     /// refresco de arranque; con uno, `nil` vale 0,1.
     public internal(set) var firstRefreshInoculum: Double?
+    /// Dónde esperan los refrescos del mismo día (del segundo en adelante): a temperatura ambiente o
+    /// en el horno con la luz. El primero, el de víspera, siempre a temperatura ambiente.
+    public internal(set) var refreshPlace: Place
 
     init(fermentRatio: Double, lastRefreshInoculum: Double?, bulkPlace: Place, proofPlace: Place,
-                yeastBoost: Bool, fridgeProofMinutes: Int? = nil, firstRefreshInoculum: Double? = nil) {
+                yeastBoost: Bool, fridgeProofMinutes: Int? = nil, firstRefreshInoculum: Double? = nil, refreshPlace: Place = .ambient) {
         self.fermentRatio = fermentRatio
         self.lastRefreshInoculum = lastRefreshInoculum
         self.bulkPlace = bulkPlace
@@ -24,13 +27,28 @@ public struct PlanOptions: Hashable, Sendable, Codable {
         self.yeastBoost = yeastBoost
         self.fridgeProofMinutes = fridgeProofMinutes
         self.firstRefreshInoculum = firstRefreshInoculum
+        self.refreshPlace = refreshPlace
+    }
+
+    /// Unas opciones guardadas antes del sitio de los refrescos: a temperatura ambiente.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        fermentRatio = try c.decode(Double.self, forKey: .fermentRatio)
+        lastRefreshInoculum = try c.decodeIfPresent(Double.self, forKey: .lastRefreshInoculum)
+        bulkPlace = try c.decode(Place.self, forKey: .bulkPlace)
+        proofPlace = try c.decode(Place.self, forKey: .proofPlace)
+        yeastBoost = try c.decode(Bool.self, forKey: .yeastBoost)
+        fridgeProofMinutes = try c.decodeIfPresent(Int.self, forKey: .fridgeProofMinutes)
+        firstRefreshInoculum = try c.decodeIfPresent(Double.self, forKey: .firstRefreshInoculum)
+        refreshPlace = try c.decodeIfPresent(Place.self, forKey: .refreshPlace) ?? .ambient
     }
 }
 
 /// Qué se hace en un paso. El número es el del refresco, el pliegue o la pieza (desde 1); el
-/// control lleva el id del paso que controla.
+/// control lleva el id del paso que controla. `preheat`: sacar la masa del horno con la luz a la
+/// encimera y encender el horno (la fermentación final en el horno con la luz).
 public enum StepAction: Hashable, Sendable, Codable {
-    case refresh(Int), scald, preferment, mix, rest, bulk, fold(Int), shape, proof, moldProof, bake(piece: Int), cool, control(String)
+    case refresh(Int), scald, preferment, mix, rest, bulk, fold(Int), shape, proof, moldProof, preheat, bake(piece: Int), cool, control(String)
 }
 
 /// Cómo ocupa un paso al panadero: con las manos, esperando, mirando la masa o con el horno.
@@ -61,9 +79,15 @@ public struct Ingredient: Sendable, Equatable, Codable {
 ///   nevera si ha esperado a que quedara libre la olla o el molde).
 /// - `process` y `factor`: en una espera de fermentación, qué proceso es y el factor de velocidad
 ///   con el que se calculó `idealMinutes` (lo que mira la horneada al responder un control).
+/// - `vessel`: en "bake-i" y "oven-i", el recipiente; `ovenStages`, en "oven-i", las fases del horno
+///   de ese recipiente (`ovenCelsius` lleva la temperatura de cada una). Un plan guardado antes del
+///   recipiente no los trae.
 public struct PlannedStep: Sendable, Equatable, Codable {
     /// Minutos con manos al principio de un refresco, del fermento de víspera o del escaldado.
     public static let mixingMinutes = 10
+    /// Lo que tarda el horno en calentarse: con la fermentación final en el horno con la luz, la masa
+    /// sale a la encimera este tiempo antes de hornear.
+    public static let preheatMinutes = 45
 
     public let id: String
     public let action: StepAction
@@ -79,11 +103,13 @@ public struct PlannedStep: Sendable, Equatable, Codable {
     public internal(set) var meanCelsius: Double?
     public internal(set) var process: FermentationProcess?
     public internal(set) var factor: Double?
+    public internal(set) var vessel: Vessel?
+    public internal(set) var ovenStages: [OvenStage]?
 
     init(id: String, action: StepAction, kind: StepKind, start: Instant, minutes: Int, place: Place? = nil,
                 ingredients: [Ingredient] = [], waterCelsius: Double? = nil, ovenCelsius: [Int] = [],
                 signals: [String] = [], idealMinutes: Int? = nil, meanCelsius: Double? = nil,
-                process: FermentationProcess? = nil, factor: Double? = nil) {
+                process: FermentationProcess? = nil, factor: Double? = nil, vessel: Vessel? = nil, ovenStages: [OvenStage]? = nil) {
         self.id = id
         self.action = action
         self.kind = kind
@@ -98,6 +124,8 @@ public struct PlannedStep: Sendable, Equatable, Codable {
         self.meanCelsius = meanCelsius
         self.process = process
         self.factor = factor
+        self.vessel = vessel
+        self.ovenStages = ovenStages
     }
 
     /// Minutos desde `start` en los que hace falta estar en casa: las manos de un paso (solo la

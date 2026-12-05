@@ -18,7 +18,7 @@ struct BakeEngineTests {
         earliest: Instant? = nil, readyBy: Instant? = nil, home: Home = Home(day: 24, night: 20, ovenLight: 27), gaps: [Gap]? = nil
     ) throws -> PlanRequest {
         PlanRequest(
-            recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 960,
+            recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 960, vessel: .pot,
             anchor: .readyBy(try readyBy ?? at("2026-10-03", 16)), earliestStart: try earliest ?? at("2026-10-02", 11, 30),
             home: home, gaps: gaps ?? [sleep], extraBlocked: [], equipment: Equipment(pots: 1, molds: []),
             starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: 15, hydration: 1, lastRefreshed: "2026-09-23", factor: 1)],
@@ -29,7 +29,7 @@ struct BakeEngineTests {
     /// jueves (un solo refresco).
     private func weekend(readyBy: Instant) throws -> PlanRequest {
         PlanRequest(
-            recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 960,
+            recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 960, vessel: .pot,
             anchor: .readyBy(readyBy), earliestStart: try at("2026-10-02", 11, 30),
             home: Home(day: 24, night: 20, ovenLight: 27), gaps: [sleep], extraBlocked: [], equipment: Equipment(pots: 1, molds: []),
             starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: 50, hydration: 1, lastRefreshed: "2026-10-01", factor: 1)],
@@ -410,7 +410,7 @@ struct BakeEngineTests {
     func ovenControlIsOnlyRecorded() throws {
         let start = try at("2026-10-02", 8)
         let request = PlanRequest(
-            recipe: try recipe("rye"), ferment: .ryeStarter, pieces: 2, pieceWeight: 1000, anchor: .startAt(start), earliestStart: start,
+            recipe: try recipe("rye"), ferment: .ryeStarter, pieces: 2, pieceWeight: 1000, vessel: .mold(cm: 20), anchor: .startAt(start), earliestStart: start,
             home: Home(day: 22, night: 19, ovenLight: 27), gaps: [], extraBlocked: [], equipment: Equipment(pots: 1, molds: [20, 20]),
             starters: [StarterState(id: "centeno", kind: .ryeStarter, grams: 100, hydration: 1, lastRefreshed: "2026-10-01", factor: 1)],
             yeastFactor: 1, utcOffsets: UTCOffsets(fixed: 7200))
@@ -579,7 +579,7 @@ struct BakeEngineTests {
         // espera a las 7:30.
         let start = try at("2026-10-02", 20)
         let request = PlanRequest(
-            recipe: try recipe("wheat"), ferment: .freshYeast, pieces: 2, pieceWeight: 960, anchor: .startAt(start),
+            recipe: try recipe("wheat"), ferment: .freshYeast, pieces: 2, pieceWeight: 960, vessel: .pot, anchor: .startAt(start),
             earliestStart: start, home: Home(day: 22, night: 19, ovenLight: 27), gaps: [sleep], extraBlocked: [],
             equipment: Equipment(pots: 1, molds: []), starters: [], yeastFactor: 1, utcOffsets: UTCOffsets(fixed: offset))
         let options = PlanOptions(fermentRatio: 0.01, lastRefreshInoculum: nil, bulkPlace: .ambient, proofPlace: .ambient,
@@ -622,7 +622,7 @@ struct BakeEngineTests {
         // Con un cambio de hora en la petición, para que la regla de offsets viaje entera.
         noted.request = PlanRequest(
             recipe: after.request.recipe, ferment: after.request.ferment, pieces: after.request.pieces,
-            pieceWeight: after.request.pieceWeight, anchor: after.request.anchor, earliestStart: after.request.earliestStart,
+            pieceWeight: after.request.pieceWeight, vessel: after.request.vessel, anchor: after.request.anchor, earliestStart: after.request.earliestStart,
             home: after.request.home, gaps: after.request.gaps, extraBlocked: [Span(start: try at("2026-10-02", 13), end: try at("2026-10-02", 14))],
             equipment: after.request.equipment, starters: after.request.starters, yeastFactor: after.request.yeastFactor,
             utcOffsets: UTCOffsets([(from: "2026-03-29", seconds: 7200), (from: "2026-10-25", seconds: 3600)]))
