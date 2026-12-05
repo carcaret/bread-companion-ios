@@ -218,6 +218,22 @@ struct AppModelTests {
         #expect(activity.shown.last == .some(nil))
     }
 
+    @Test("al cancelar la horneada en curso, quita sus avisos y su actividad")
+    func cancelClearsRemindersAndActivity() async throws {
+        let activity = RecordingBakeActivity()
+        let reminders = RecordingReminders()
+        let app = try model(InMemoryBreadDataStore(storage: .init(BreadDataStoreContract.sample)), reminders: reminders, activity: activity)
+        await app.start()
+        try #require(app.data.activeBake != nil)
+        try #require(reminders.replacements.last?.isEmpty == false)
+
+        await app.update { $0.cancelActiveBake() }
+
+        #expect(app.data.activeBake == nil)
+        #expect(reminders.replacements.last == [])
+        #expect(activity.shown.last == .some(nil))
+    }
+
     @Test("con el fichero ilegible no toca la actividad")
     func unreadableKeepsActivity() async throws {
         let store = InMemoryBreadDataStore(storage: .init(BreadDataStoreContract.sample))

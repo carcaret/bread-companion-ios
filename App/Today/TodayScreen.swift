@@ -26,6 +26,8 @@ struct TodayScreen: View {
     /// La hoja abierta espera a que se cierre el aviso de que no se pudo guardar, que sale encima de
     /// ella: cerrarla a la vez lo dejaría sin sitio donde salir.
     @State private var closesAfterSaveError = false
+    /// La confirmación de «Cancelar este pan».
+    @State private var isConfirmingCancel = false
 
     var body: some View {
         // Las filas, la cabecera y «Terminar» dependen de la hora, que no avisa al cambiar: se
@@ -166,6 +168,23 @@ struct TodayScreen: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .accessibilityIdentifier(AccessibilityID.todayFinish)
+            }
+            Button(role: .destructive) {
+                isConfirmingCancel = true
+            } label: {
+                Text(TodayText.cancelBake).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier(AccessibilityID.todayCancel)
+            .alert(TodayText.cancelBakeTitle, isPresented: $isConfirmingCancel) {
+                Button(TodayText.cancelBakeConfirm, role: .destructive) {
+                    expanded = []
+                    Task { await model.cancel() }
+                }
+                Button(TodayText.keepBake, role: .cancel) {}
+            } message: {
+                Text(TodayText.cancelBakeMessage)
             }
         }
     }

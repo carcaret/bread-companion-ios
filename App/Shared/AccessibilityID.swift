@@ -18,6 +18,7 @@ enum AccessibilityID {
     static let todayCopy = "today-copy"
     static let todayCopied = "today-copied"
     static let todayFinish = "today-finish"
+    static let todayCancel = "today-cancel"
     static let todayStartBake = "today-start-bake"
 
     // Hojas de Hoy

@@ -91,6 +91,12 @@ public struct BreadData: Codable, Sendable, Equatable {
         activeBake = nil
     }
 
+    /// Cancela la horneada activa: se quita sin pasar al historial ni aprender de ella, y las masas
+    /// madre, la levadura y los ajustes se quedan como están. Sin horneada activa, no hace nada.
+    public mutating func cancelActiveBake() {
+        activeBake = nil
+    }
+
     /// Añade una masa madre y devuelve su id: «trigo», «centeno», «trigo-2»…
     public mutating func addStarter(kind: FermentKind, grams: Double, lastRefreshed: LocalDate) -> String {
         let base: String

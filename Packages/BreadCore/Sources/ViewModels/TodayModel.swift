@@ -160,6 +160,13 @@ public final class TodayModel {
         await app.update { $0.finishActiveBake(note: note) }
     }
 
+    /// «Cancelar este pan»: quita la horneada en curso sin pasarla al historial ni aprender de ella
+    /// (`BreadData.cancelActiveBake`), a cualquier hora. Sin horneada, el cambio no hace nada.
+    public func cancel() async {
+        changes = nil
+        await app.update { $0.cancelActiveBake() }
+    }
+
     // MARK: - Privado
 
     /// Guarda la horneada si ha cambiado y enseña los cambios del plan, si los hay.
