@@ -11,6 +11,7 @@ struct DemoEnvironment {
     let isDataUnreadable: Bool
     let isDataEmpty: Bool
     let isSaveFailing: Bool
+    let isGitHubConflicted: Bool
     /// En la demo, el fichero donde escribir también lo que se copia, si el test lo pide.
     let copiedTextFile: URL?
 
@@ -20,11 +21,23 @@ struct DemoEnvironment {
         isDataUnreadable = LaunchArgument.unreadableData.isPresent(in: arguments)
         isDataEmpty = LaunchArgument.emptyData.isPresent(in: arguments)
         isSaveFailing = LaunchArgument.saveFails.isPresent(in: arguments)
+        isGitHubConflicted = LaunchArgument.githubConflict.isPresent(in: arguments)
         copiedTextFile = isDemo ? environment[LaunchEnvironment.copiedTextFile].map { URL(fileURLWithPath: $0) } : nil
     }
 
     /// El reloj de la demo, parado en `DemoData.now`.
     var clock: any Clock { FixedClock(instant: DemoData.now) }
+
+    /// La copia en GitHub de la demo, que nunca sale del iPhone (`DemoSync`). Con
+    /// `-github-conflicto`, GitHub tiene los datos de ejemplo sin el historial.
+    func sync(recipes: [Recipe]) -> SyncServices {
+        var remote: BreadData?
+        if isGitHubConflicted {
+            remote = DemoData.make(recipes: recipes)
+            remote?.history = []
+        }
+        return DemoSync.services(conflict: remote)
+    }
 
     /// Un fichero nuevo en una carpeta temporal con los datos de ejemplo; con `-sin-datos`, sin
     /// nada (el primer arranque); con `-datos-ilegibles`, estropeado (la pantalla de error); con

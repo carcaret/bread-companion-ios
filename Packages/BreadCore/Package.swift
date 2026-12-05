@@ -1,10 +1,10 @@
 // swift-tools-version: 6.2
 // Motor de la app del pan, un módulo por capa. Domain no depende de nada y no importa Foundation
 // (reglas puras, también en Linux); RecipeCatalog (las recetas, con sus recursos) depende solo de
-// Domain. Application (los datos de la app y su puerto de almacenamiento) depende de Domain;
-// Adapters (el fichero JSON), de Application y Domain; Presentation (los textos de las pantallas), de
+// Domain. Application (los datos de la app, sus puertos y la copia en GitHub) depende de Domain;
+// Adapters (el fichero JSON y GitHub), de Application y Domain; Presentation (los textos de las pantallas), de
 // Domain; ViewModels (el estado de cada pantalla, @Observable), de Application, Presentation y
-// Domain; AppleAdapters (avisos locales y portapapeles, tras `#if canImport`: en Linux compila
+// Domain; AppleAdapters (avisos locales, portapapeles, Llavero y red, tras `#if canImport`: en Linux compila
 // vacío), de Application y Domain; BreadCoreTesting (dobles y tests de contrato), de Application,
 // Domain y RecipeCatalog. Solo las apps conocen los adaptadores. Los tests corren también en Linux.
 import PackageDescription

@@ -11,6 +11,9 @@ enum LaunchArgument: String {
     case emptyData = "-sin-datos"
     /// Con `demo`, ningún cambio se puede guardar (el aviso «No se pudo guardar»).
     case saveFails = "-guardar-falla"
+    /// Con `demo`, la copia en GitHub configurada, con cambios sin subir y otros datos en un GitHub
+    /// en memoria: la subida del arranque choca (el conflicto). Sin esto, la demo no tiene red.
+    case githubConflict = "-github-conflicto"
 
     func isPresent(in arguments: [String]) -> Bool {
         arguments.contains(rawValue)

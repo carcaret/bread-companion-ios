@@ -3,10 +3,13 @@ import SwiftUI
 import ViewModels
 
 /// «Ajustes»: los huecos en que no se puede actuar (añadir, tocar para editar, deslizar para borrar),
-/// la casa por defecto de cada plan, el horno con la luz y el equipo. Cada cambio se guarda al momento.
+/// la casa por defecto de cada plan, el horno con la luz, el equipo y la copia en GitHub. Cada cambio
+/// se guarda al momento.
 struct SettingsScreen: View {
     let model: SettingsModel
+    let sync: SyncModel
     @State private var isAddingGap = false
+    @State private var isConfirmingDownload = false
 
     private static let celsiusRange = 10.0...35.0
     private static let ovenLightRange = 15.0...45.0
@@ -69,7 +72,9 @@ struct SettingsScreen: View {
                     }
                 }
             }
+            SyncSection(sync: sync, isConfirmingDownload: $isConfirmingDownload)
         }
+        .syncAlerts(sync, isConfirmingDownload: $isConfirmingDownload)
         .navigationTitle(TabText.settings)
         .navigationDestination(for: String.self) { id in
             GapEditor(model: model, gapID: id)

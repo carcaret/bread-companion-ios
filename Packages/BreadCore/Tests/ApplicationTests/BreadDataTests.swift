@@ -21,6 +21,25 @@ struct BreadDataTests {
         #expect(data.settings.equipment == Equipment(pots: 1, molds: [20, 20]))
     }
 
+    @Test("vacía es sin masas madre, sin horneada en curso y sin historial, con los ajustes que sean")
+    func isEmpty() throws {
+        #expect(BreadData.initial.isEmpty)
+        var settings = BreadData.initial
+        settings.settings.equipment = Equipment(pots: 3, molds: [])
+        settings.yeastFactor = 1.2
+        #expect(settings.isEmpty)
+        let sample = BreadDataStoreContract.sample
+        var starters = BreadData.initial
+        starters.starters = sample.starters
+        #expect(!starters.isEmpty)
+        var active = BreadData.initial
+        active.activeBake = sample.activeBake
+        #expect(!active.isEmpty)
+        var history = BreadData.initial
+        history.history = sample.history
+        #expect(!history.isEmpty)
+    }
+
     @Test("al terminar una horneada, aprende, guarda la nota y la pasa al historial")
     func finishLearnsAndArchives() throws {
         var data = BreadDataStoreContract.sample
