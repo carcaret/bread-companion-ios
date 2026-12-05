@@ -87,7 +87,7 @@ struct SyncStatusModelTests {
 
         let (_, fresh) = try await syncModels(SyncHarness(configured: false))
         #expect(fresh.repository == "carcaret/bread-data")
-        #expect(fresh.branch == "main")
+        #expect(fresh.branch == "master")
         #expect(fresh.path == "bread-data.json")
         #expect(fresh.token == "")
     }
@@ -335,9 +335,9 @@ struct SyncConfigureModelTests {
         sync.token = " token_falso_nuevo "
         await sync.configure()
         #expect(await harness.credentials.token == "token_falso_nuevo")
-        #expect(await harness.settings.settings.location == SyncLocation(repository: "u/r", branch: "main", path: "bread-data.json"))
+        #expect(await harness.settings.settings.location == SyncLocation(repository: "u/r", branch: "master", path: "bread-data.json"))
         #expect(sync.isConfigured)
-        #expect(sync.branch == "main")
+        #expect(sync.branch == "master")
         #expect(sync.path == "bread-data.json")
     }
 
