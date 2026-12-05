@@ -25,15 +25,18 @@ public final class AppModel {
     private let clock: any Clock
     /// Los avisos del iPhone; sin ellos (la demo, los tests), no se programan.
     private let reminders: (any Reminders)?
+    private let activity: (any BakeActivity)?
     /// El último guardado (con su reprogramación de avisos) encargado. Cada uno espera al anterior:
     /// así hay un solo escritor, en orden, y en el fichero y en los avisos queda el último cambio
     /// aunque lleguen muchos seguidos (los Stepper de Ajustes lanzan uno por toque).
     private var lastWrite: Task<Void, Never>?
 
-    public init(store: any BreadDataStore, clock: any Clock, reminders: (any Reminders)?, recipes: [Recipe], guide: [GuideEntry]) {
+    public init(store: any BreadDataStore, clock: any Clock, reminders: (any Reminders)?, activity: (any BakeActivity)? = nil,
+                recipes: [Recipe], guide: [GuideEntry]) {
         self.store = store
         self.clock = clock
         self.reminders = reminders
+        self.activity = activity
         self.recipes = recipes
         self.guide = guide
     }
@@ -88,11 +91,13 @@ public final class AppModel {
         await task.value
     }
 
-    /// Sustituye los avisos por los de la horneada en curso de esos datos desde ahora; sin
-    /// horneada, los quita.
+    /// Sustituye los avisos por los de la horneada en curso de esos datos desde ahora y pone al día
+    /// la actividad en directo; sin horneada, quita los dos.
     private func reschedule(for data: BreadData) async {
-        guard let reminders else { return }
-        let planned = data.activeBake.map { ReminderPlanner.reminders(for: $0, now: clock.now()) } ?? []
-        await reminders.replace(with: planned)
+        if let reminders {
+            let planned = data.activeBake.map { ReminderPlanner.reminders(for: $0, now: clock.now()) } ?? []
+            await reminders.replace(with: planned)
+        }
+        await activity?.show(BakeStatusPlanner.status(for: data.activeBake))
     }
 }

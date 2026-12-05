@@ -26,6 +26,7 @@ Packages/BreadCore/          paquete Swift, un módulo por capa (las dependencia
   test.sh                    los tests en Linux (Docker)
 App/                         la app SwiftUI: BreadCompanionApp, CompositionRoot (el único sitio que conoce
                              los adaptadores), RootView (las pestañas), Demo/ (datos y reloj de la demo), Shared/
+Widgets/                     la extensión de widget: solo la actividad en directo (Live Activity) de la horneada
 UITests/                     tests de interfaz (XCUITest) y capturas
 project.yml                  el proyecto de Xcode, con XcodeGen (el .xcodeproj y App/Info.plist no se versionan)
 scripts/                     los del CI (copiados de gym) y app_icon.swift (el icono: `swift scripts/app_icon.swift`, sin nada que instalar)
@@ -34,7 +35,7 @@ maqueta/                     la maqueta HTML de referencia
 ```
 
 - `Domain` no depende de nada y **no importa Foundation** (ni Apple ni Linux): así sus reglas son puras y los tests corren igual en Linux. Lo que necesite Foundation va en un adaptador.
-- Cada capa con las dependencias mínimas (ver `Package.swift`); solo la app (`CompositionRoot`) conoce los adaptadores concretos. UIKit y UserNotifications, solo en `AppleAdapters`; SwiftUI, solo en `App/`. Las alarmas (AlarmKit, `App/Alarms/AlarmReminders.swift`) van en `App/` porque AlarmKit pide un `Color` de SwiftUI; si no hay permiso, los avisos salen como notificaciones (`UserNotificationReminders`).
+- Cada capa con las dependencias mínimas (ver `Package.swift`); solo la app (`CompositionRoot`) conoce los adaptadores concretos. UIKit y UserNotifications, solo en `AppleAdapters`; SwiftUI, solo en `App/`. Las alarmas (AlarmKit, `App/Alarms/AlarmReminders.swift`) van en `App/` porque AlarmKit pide un `Color` de SwiftUI; si no hay permiso, los avisos salen como notificaciones (`UserNotificationReminders`). La actividad en directo (ActivityKit) de la pantalla de bloqueo y la Dynamic Island: el puerto `BakeActivity` (Application), lo que enseña `BakeStatusPlanner` (ViewModels) con los textos de `LiveActivityText`, el adaptador `App/LiveActivity/LiveBakeActivity.swift` y la vista en `Widgets/`; los dos comparten `App/Shared/BakeActivityAttributes.swift`. Solo la actualiza la app (sin push), e iOS la quita a las 8 horas: la app crea otra al ponerla al día.
 - Sin reloj: el "ahora" y las fechas llegan como parámetro (`Instant`, `LocalDate`), nunca se leen dentro del dominio.
 
 ## Tests

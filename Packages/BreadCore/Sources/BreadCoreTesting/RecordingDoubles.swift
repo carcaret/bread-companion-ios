@@ -24,3 +24,15 @@ public final class RecordingClipboard: Clipboard {
         copied.append(text)
     }
 }
+
+/// Doble de la actividad en directo: apunta cada estado enseñado, en orden (`nil` = quitada).
+@MainActor
+public final class RecordingBakeActivity: BakeActivity {
+    public private(set) var shown: [BakeStatus?] = []
+
+    public init() {}
+
+    public func show(_ status: BakeStatus?) async {
+        shown.append(status)
+    }
+}

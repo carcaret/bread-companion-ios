@@ -13,8 +13,10 @@ struct AppModelTests {
         return try #require(Instant(date, hour: 11, minute: 0, utcOffsetSeconds: 7200))
     }
 
-    private func model(_ store: InMemoryBreadDataStore, reminders: RecordingReminders? = nil) throws -> AppModel {
-        AppModel(store: store, clock: FixedClock(now: try now()), reminders: reminders, recipes: try RecipeCatalog.all(), guide: [])
+    private func model(_ store: InMemoryBreadDataStore, reminders: RecordingReminders? = nil,
+                       activity: RecordingBakeActivity? = nil) throws -> AppModel {
+        AppModel(store: store, clock: FixedClock(now: try now()), reminders: reminders, activity: activity,
+                 recipes: try RecipeCatalog.all(), guide: [])
     }
 
     @Test("al arrancar carga lo guardado")
@@ -195,6 +197,35 @@ struct AppModelTests {
 
         await app.update { $0.finishActiveBake(note: nil) }
         #expect(reminders.replacements.last == [])
+    }
+
+    // MARK: - Actividad en directo
+
+    @Test("al arrancar con una horneada en curso, la enseña; tras cada cambio la pone al día; al terminar, la quita")
+    func activityFollowsTheBake() async throws {
+        let activity = RecordingBakeActivity()
+        let app = try model(InMemoryBreadDataStore(storage: .init(BreadDataStoreContract.sample)), activity: activity)
+        await app.start()
+        var bake = try #require(app.data.activeBake)
+        #expect(activity.shown == [BakeStatusPlanner.status(for: bake)])
+
+        let next = try #require(bake.plan.steps.first { $0.kind == .hands && bake.done[$0.id] == nil })
+        bake = BakeEngine.markDone(bake, stepID: next.id, at: next.start).0
+        await app.update { $0.replaceActive(bake) }
+        #expect(activity.shown.last == BakeStatusPlanner.status(for: bake))
+
+        await app.update { $0.finishActiveBake(note: nil) }
+        #expect(activity.shown.last == .some(nil))
+    }
+
+    @Test("con el fichero ilegible no toca la actividad")
+    func unreadableKeepsActivity() async throws {
+        let store = InMemoryBreadDataStore(storage: .init(BreadDataStoreContract.sample))
+        await store.storage.fail(loading: true)
+        let activity = RecordingBakeActivity()
+        let app = try model(store, activity: activity)
+        await app.start()
+        #expect(activity.shown.isEmpty)
     }
 }
 

@@ -34,6 +34,8 @@ targets:
         product: Adapters
       - package: BreadCore
         product: AppleAdapters
+      # La actividad en directo de la pantalla de bloqueo y la Dynamic Island.
+      - target: BreadCompanionWidgets
     info:
       path: App/Info.plist
       properties:
@@ -46,6 +48,8 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
         # El texto del permiso de las alarmas (AlarmKit): sin él, iOS no deja programarlas.
+        # La actividad en directo de la horneada (ActivityKit): pantalla de bloqueo y Dynamic Island.
+        NSSupportsLiveActivities: true
         NSAlarmKitUsageDescription: Para que suene una alarma cuando toca hacer algo con el pan, aunque el iPhone esté en silencio.
     settings:
       base:
@@ -58,6 +62,26 @@ targets:
     scheme:
       testTargets: [BreadCompanionUITests]
       gatherCoverageData: false
+  BreadCompanionWidgets:
+    # La extensión de widget: solo la actividad en directo de la horneada. Comparte con la app los
+    # atributos de la actividad (App/Shared/BakeActivityAttributes.swift).
+    type: app-extension
+    platform: iOS
+    sources: [Widgets, App/Shared/BakeActivityAttributes.swift]
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Pan
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.carcaret.breadcompanion.widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
   BreadCompanionUITests:
     type: bundle.ui-testing
     platform: iOS

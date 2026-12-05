@@ -36,6 +36,8 @@ struct CompositionRoot {
             // En la demo no se programan avisos: no son del usuario, y pedirían permiso.
             // Alarmas de verdad; si no hay permiso para ellas, notificaciones normales.
             reminders: demo.isDemo ? nil : AlarmReminders(fallback: UserNotificationReminders()),
+            // La actividad en directo de la pantalla de bloqueo; en la demo no, como los avisos.
+            activity: demo.isDemo ? nil : LiveBakeActivity(),
             recipes: recipes,
             guide: Self.bundled("la guía", GuideCatalog.all)
         )
