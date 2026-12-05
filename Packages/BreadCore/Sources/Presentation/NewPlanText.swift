@@ -80,11 +80,11 @@ public enum NewPlanText {
 
     /// Un paso con manos del plan, con su día y hora: «Sáb 08:00 · Amasar».
     public struct HandRow: Equatable, Sendable, Identifiable {
-        public let id: String
+        public let id: StepID
         public let time: String
         public let title: String
 
-        public init(id: String, time: String, title: String) {
+        public init(id: StepID, time: String, title: String) {
             self.id = id
             self.time = time
             self.title = title

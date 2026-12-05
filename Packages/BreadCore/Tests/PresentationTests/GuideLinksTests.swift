@@ -35,7 +35,7 @@ struct GuideLinksTests {
         let ids = Set(try GuideCatalog.all().map(\.id))
         let actions: [StepAction] = [.refresh(1), .scald, .preferment, .bulk, .fold(1), .proof, .moldProof, .bake(piece: 1), .cool]
         for action in actions {
-            let id = try #require(StepText.guideEntry(makeStep("x", action)))
+            let id = try #require(StepText.guideEntry(makeStep(anyStepID, action)))
             #expect(ids.contains(id), "«\(id)» no existe")
         }
     }

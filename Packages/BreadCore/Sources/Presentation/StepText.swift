@@ -39,7 +39,7 @@ public enum StepText {
         var lines: [String] = []
         for ingredient in step.ingredients {
             let grams = Int(ingredient.grams.rounded())
-            if grams > 0 { lines.append("\(grams) g de \(lowercasedFirst(ingredient.name))") }
+            if grams > 0 { lines.append("\(grams) g de \(lowercasedFirst(IngredientText.name(ingredient.kind)))") }
         }
         if let water = step.waterCelsius { lines.append("Agua a \(Int(water.rounded())) °C") }
         if let place = placeLine(step) { lines.append(place) }

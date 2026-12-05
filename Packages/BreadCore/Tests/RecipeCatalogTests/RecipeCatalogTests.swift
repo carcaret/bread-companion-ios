@@ -66,7 +66,7 @@ struct RecipeCatalogTests {
             .scald, .mix(minutes: 15), .rest(minutes: 15), .shape(minutes: 10), .moldProof,
             .bake, .cool(minutes: 1440),
         ])
-        #expect(rye.controls.map(\.after) == ["refresh", "moldProof", "bake"])
+        #expect(rye.controls.map(\.after) == [.refresh, .moldProof, .bake])
     }
 
     @Test("el trigo, suelto (por defecto), en molde o en olla, los tres como dice el usuario: unos 10 min a 250 °C y unos 30 a 200 °C, 40 min")
@@ -122,7 +122,7 @@ struct RecipeCatalogTests {
 
     @Test("la masa madre de centeno se controla con sus señales: no crece mucho, se abomba, se agrieta, agujeritos y ácida")
     func ryeRefreshSignals() throws {
-        let control = try #require(recipe("rye").controls.first { $0.after == "refresh" })
+        let control = try #require(recipe("rye").controls.first { $0.after == .refresh })
         #expect(control.signals == ["No crece mucho", "La superficie se abomba y se agrieta", "Tiene agujeritos", "Huele claramente ácida"])
     }
 
@@ -135,14 +135,16 @@ struct RecipeCatalogTests {
         #expect(rules.fridgeProofHours == nil)
     }
 
-    @Test("cada control cae tras un paso conocido y cada receta tiene al menos uno") func controlsAreValid() throws {
-        let known: Set<String> = ["refresh", "bulk", "proof", "moldProof", "bake"]
+    @Test("cada receta tiene al menos un control y cada control, sus señales") func controlsAreValid() throws {
         for recipe in try RecipeCatalog.all() {
             #expect(!recipe.controls.isEmpty, "\(recipe.id) sin controles")
-            for control in recipe.controls {
-                #expect(known.contains(control.after), "\(recipe.id): «\(control.after)» no es un punto conocido")
-                #expect(!control.signals.isEmpty)
-            }
+            for control in recipe.controls { #expect(!control.signals.isEmpty) }
+        }
+    }
+
+    @Test("un control tras un paso que no es un punto conocido no se lee") func unknownControlPoint() {
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(ControlPoint.self, from: Data(#"{"after":"amasar","signals":["Lisa"]}"#.utf8))
         }
     }
 

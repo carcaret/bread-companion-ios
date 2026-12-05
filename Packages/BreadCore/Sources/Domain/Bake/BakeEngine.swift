@@ -27,7 +27,7 @@ public enum BakeEngine {
     /// Apunta un paso con manos (`kind == .hands`). Marcado más de 10 min tarde, rehace lo que queda
     /// desde ahora. Las esperas, los controles (se responden con `answer`) y el horno no se marcan:
     /// la horneada no cambia.
-    public static func markDone(_ bake: Bake, stepID: String, at: Instant) -> (Bake, [PlanChange]) {
+    public static func markDone(_ bake: Bake, stepID: StepID, at: Instant) -> (Bake, [PlanChange]) {
         guard bake.done[stepID] == nil, let step = bake.plan.steps.first(where: { $0.id == stepID }), step.kind == .hands
         else { return (bake, []) }
         var marked = bake
@@ -59,7 +59,7 @@ public enum BakeEngine {
     ///
     /// Un control de horno (sin fermentación) solo se apunta.
     public static func answer(
-        _ bake: Bake, stepID: String, _ answer: ControlAnswer, at: Instant
+        _ bake: Bake, stepID: StepID, _ answer: ControlAnswer, at: Instant
     ) -> (Bake, [PlanChange]) {
         guard bake.done[stepID] == nil,
               let controlIndex = bake.plan.steps.firstIndex(where: { $0.id == stepID }),
@@ -191,7 +191,7 @@ public enum BakeEngine {
     /// constructor se la aplica a la primera fermentación que empieza en `at` (un refresco nuevo),
     /// que con 0 no duraría nada.
     private static func resumePoint(
-        _ bake: Bake, through last: Int, moving id: String, at: Instant, remainingFraction: Double,
+        _ bake: Bake, through last: Int, moving id: StepID, at: Instant, remainingFraction: Double,
         factorOverride: [FermentationProcess: Double]
     ) -> ResumePoint {
         ResumePoint(done: doneSteps(bake, through: last, moving: id), at: at, remainingFraction: remainingFraction,
@@ -202,7 +202,7 @@ public enum BakeEngine {
     /// real si se aparta más de 10 min de la prevista; los demás, tal como están en el plan: lo que
     /// se hizo en una operación anterior ya quedó en el plan entonces y no cambia después (un «Sí»
     /// tardío que no rehace el plan no mueve el control en un replan posterior).
-    private static func doneSteps(_ bake: Bake, through last: Int, moving id: String) -> [PlannedStep] {
+    private static func doneSteps(_ bake: Bake, through last: Int, moving id: StepID) -> [PlannedStep] {
         bake.plan.steps.prefix(last + 1).map { $0.id == id ? actual($0, markedAt: bake.done[$0.id]) : $0 }
     }
 
@@ -225,7 +225,7 @@ public enum BakeEngine {
         }
         let wait = done[index]
         guard stillRunning, wait.process != nil, let ideal = wait.idealMinutes, ideal > 0 else { return 1 }
-        let expected = ControlObservation.expectedMinutes(predicted: ideal, earlier: controls, stepID: "control-\(wait.id)")
+        let expected = ControlObservation.expectedMinutes(predicted: ideal, earlier: controls, stepID: .control(of: wait.id))
         return Swift.max(0, 1 - Double(at - wait.start) / expected)
     }
 
@@ -256,41 +256,31 @@ public enum BakeEngine {
     /// Lo que cambia en los pasos no hechos, en el orden del plan nuevo: la hora (10 min o más), los
     /// gramos de cada ingrediente (1 g o más; uno nuevo cambia desde 0 y uno que desaparece, a 0), el
     /// agua (1 °C o más) y los pasos nuevos.
-    static func changes(from old: Plan, to new: Plan, done: Set<String>) -> [PlanChange] {
-        var oldSteps: [String: PlannedStep] = [:]
+    static func changes(from old: Plan, to new: Plan, done: Set<StepID>) -> [PlanChange] {
+        var oldSteps: [StepID: PlannedStep] = [:]
         for step in old.steps { oldSteps[step.id] = step }
         var changes: [PlanChange] = []
         for step in new.steps where !done.contains(step.id) {
             guard let before = oldSteps[step.id] else {
-                changes.append(PlanChange(stepID: step.id, field: .added, old: "", new: clock(step.start)))
+                changes.append(PlanChange(stepID: step.id, field: .added(at: step.start)))
                 continue
             }
             if abs(step.start - before.start) >= changeMinutes {
-                changes.append(PlanChange(stepID: step.id, field: .start, old: clock(before.start), new: clock(step.start)))
+                changes.append(PlanChange(stepID: step.id, field: .start(old: before.start, new: step.start)))
             }
-            var names = step.ingredients.map(\.name)
-            names += before.ingredients.map(\.name).filter { !names.contains($0) }
-            for name in names {
-                let was = before.ingredients.first { $0.name == name }?.grams ?? 0
-                let now = step.ingredients.first { $0.name == name }?.grams ?? 0
+            var kinds = step.ingredients.map(\.kind)
+            kinds += before.ingredients.map(\.kind).filter { !kinds.contains($0) }
+            for kind in kinds {
+                let was = before.ingredients.first { $0.kind == kind }?.grams ?? 0
+                let now = step.ingredients.first { $0.kind == kind }?.grams ?? 0
                 if abs(now - was) >= changeGrams {
-                    changes.append(PlanChange(stepID: step.id, field: .grams(name), old: "\(rounded(was)) g", new: "\(rounded(now)) g"))
+                    changes.append(PlanChange(stepID: step.id, field: .grams(kind, old: was, new: now)))
                 }
             }
             if let was = before.waterCelsius, let now = step.waterCelsius, abs(now - was) >= changeCelsius {
-                changes.append(PlanChange(stepID: step.id, field: .waterCelsius, old: "\(rounded(was)) °C", new: "\(rounded(now)) °C"))
+                changes.append(PlanChange(stepID: step.id, field: .waterCelsius(old: was, new: now)))
             }
         }
         return changes
     }
-
-    /// "HH:MM" en la hora local del instante.
-    private static func clock(_ instant: Instant) -> String {
-        let time = instant.localTime
-        return twoDigits(time.hour) + ":" + twoDigits(time.minute)
-    }
-
-    private static func twoDigits(_ value: Int) -> String { value < 10 ? "0\(value)" : "\(value)" }
-
-    private static func rounded(_ value: Double) -> Int { Int(value.rounded()) }
 }

@@ -47,12 +47,20 @@ struct BakeEngineTests {
 
     private struct NoPlan: Error {}
 
-    private func step(_ plan: Plan, _ id: String) throws -> PlannedStep {
+    private func step(_ plan: Plan, _ id: StepID) throws -> PlannedStep {
         try #require(plan.steps.first { $0.id == id })
     }
 
-    private func grams(_ step: PlannedStep, _ name: String) -> Double {
-        step.ingredients.first { $0.name == name }?.grams ?? 0
+    private func grams(_ step: PlannedStep, _ kind: IngredientKind) -> Double {
+        step.ingredients.first { $0.kind == kind }?.grams ?? 0
+    }
+
+    /// La hora de antes y la de ahora («HH:MM») del primer cambio de hora de ese paso, si lo hay.
+    private func startChange(_ changes: [PlanChange], _ id: StepID) -> [String]? {
+        for change in changes where change.stepID == id {
+            if case .start(let old, let new) = change.field { return [clock(old), clock(new)] }
+        }
+        return nil
     }
 
     /// "HH:MM" en hora local.
@@ -118,10 +126,9 @@ struct BakeEngineTests {
         for old in following {
             #expect(try step(late.plan, old.id).start == old.start.adding(minutes: 40), "\(old.id)")
         }
-        #expect(changes == following.map {
-            PlanChange(stepID: $0.id, field: .start, old: clock($0.start), new: clock($0.start.adding(minutes: 40)))
-        })
-        #expect(changes.first == PlanChange(stepID: "proof", field: .start, old: "12:00", new: "12:40"))
+        #expect(changes == following.map { PlanChange(stepID: $0.id, field: .start(old: $0.start, new: $0.start.adding(minutes: 40))) })
+        #expect(changes.first?.stepID == "proof")
+        #expect(startChange(changes, "proof") == ["12:00", "12:40"])
     }
 
     @Test("'todavía no' en el refresco 1 a las 22:55: no se diluye; sin masa madre para un refresco 1:1 o 1:2, se espera a las 7:30")
@@ -147,7 +154,7 @@ struct BakeEngineTests {
         #expect(try step(after.plan, "control-refresh-1").start == next.start)
         #expect(isClose(try #require(after.factorOverride[.refresh(.wheatStarter)]), Double(answeredAt - refresh.start) / 0.7 / 450,
                         digits: 9))
-        #expect(changes.contains(PlanChange(stepID: "control-refresh-1", field: .start, old: "22:00", new: "07:30")))
+        #expect(startChange(changes, "control-refresh-1") == ["22:00", "07:30"])
     }
 
     @Test("'todavía no' a las 23:15 tras un arranque 1:10:6: se sigue ya con un refresco 2 de inóculo 1 o 0,5, no diluido")
@@ -170,8 +177,8 @@ struct BakeEngineTests {
         #expect(next.start == control.start)
         let inoculum = try #require(after.plan.options.lastRefreshInoculum)
         #expect([1.0, 0.5].contains(inoculum), "inóculo \(inoculum)")
-        let source = try #require(next.ingredients.first { $0.name == "Refresco 1" }).grams
-        let flour = try #require(next.ingredients.first { $0.name == "Harina" }).grams
+        let source = try #require(next.ingredients.first { $0.kind == .refresh(1) }).grams
+        let flour = try #require(next.ingredients.first { $0.kind == .flour }).grams
         #expect(source / flour >= 0.5 - 1e-9)
         #expect(isClose(try #require(after.factorOverride[.refresh(.wheatStarter)]), 1.3, digits: 9))
     }
@@ -195,8 +202,9 @@ struct BakeEngineTests {
 
         #expect(after.plan.options.yeastBoost)
         let flour = 1920 / 1.67
-        #expect(isClose(grams(try step(after.plan, "mix"), "Levadura fresca"), 2.5 * flour / 1000))
-        #expect(changes.contains(PlanChange(stepID: "mix", field: .grams("Levadura fresca"), old: "0 g", new: "3 g")))
+        let yeast = grams(try step(after.plan, "mix"), .freshYeast)
+        #expect(isClose(yeast, 2.5 * flour / 1000))
+        #expect(changes.contains(PlanChange(stepID: "mix", field: .grams(.freshYeast, old: 0, new: yeast))))
     }
 
     @Test("'se ha pasado' en el bloque: se apunta el control, el bloque aprende que iba más rápido y no queda agua que cambiar")
@@ -217,7 +225,7 @@ struct BakeEngineTests {
                                                  process: .bulk(.wheatStarter), predictedMinutes: predicted, elapsedMinutes: elapsed)])
         let factor = try #require(after.factorOverride[.bulk(.wheatStarter)])
         #expect(isClose(factor, Double(elapsed) * 0.85 / Double(predicted), digits: 9))
-        #expect(!changes.contains { $0.field == .waterCelsius })
+        #expect(!changes.contains { if case .waterCelsius = $0.field { true } else { false } })
     }
 
     @Test("'se ha pasado' en el refresco 1: el agua del refresco 2 se calcula para 2 °C menos y se apunta el control")
@@ -232,8 +240,7 @@ struct BakeEngineTests {
         let now = try #require(try step(after.plan, "refresh-2").waterCelsius)
         #expect(now <= before - 2, "agua del refresco 2: \(before) → \(now) °C")
         #expect(try #require(try step(after.plan, "refresh-2").idealMinutes) > 60)
-        #expect(changes.contains(PlanChange(stepID: "refresh-2", field: .waterCelsius,
-                                            old: "\(Int(before.rounded())) °C", new: "\(Int(now.rounded())) °C")))
+        #expect(changes.contains(PlanChange(stepID: "refresh-2", field: .waterCelsius(old: before, new: now))))
         // La mezcla, que no es el siguiente paso con agua, apunta a su temperatura de siempre.
         #expect(abs((try #require(try step(after.plan, "mix").waterCelsius)) - (try #require(try step(bake.plan, "mix").waterCelsius))) < 3)
     }
@@ -241,7 +248,7 @@ struct BakeEngineTests {
     @Test("'se ha pasado' en el refresco 2: el replan no pone el bloque en el horno con luz")
     func overdoneKeepsBulkOutOfOvenLight() throws {
         var bake = try plannedBake(try october3())
-        func onTime(_ id: String) throws -> Instant {
+        func onTime(_ id: StepID) throws -> Instant {
             let step = try step(bake.plan, id)
             return step.start.adding(minutes: step.attendedMinutes)
         }
@@ -291,12 +298,12 @@ struct BakeEngineTests {
             #expect(changes.allSatisfy { !doneIDs.contains($0.stepID) }, "\(changes)")
             bake = after
         }
-        func mark(_ id: String, late minutes: Int) throws {
+        func mark(_ id: StepID, late minutes: Int) throws {
             let step = try step(bake.plan, id)
             let marked = step.start.adding(minutes: step.attendedMinutes + minutes)
             apply { BakeEngine.markDone($0, stepID: id, at: marked) }
         }
-        func answer(_ id: String, _ answer: ControlAnswer, late minutes: Int) throws {
+        func answer(_ id: StepID, _ answer: ControlAnswer, late minutes: Int) throws {
             let marked = try step(bake.plan, id).start.adding(minutes: minutes)
             apply { BakeEngine.answer($0, stepID: id, answer, at: marked) }
         }
@@ -336,7 +343,7 @@ struct BakeEngineTests {
         #expect(control.start < (try at("2026-10-02", 23, 30)))
         #expect(try step(after.plan, "refresh-2").start == control.start)
         #expect(after.plan.ready <= (try at("2026-10-03", 20)))
-        #expect(changes.contains(PlanChange(stepID: "control-refresh-1", field: .start, old: "15:30", new: clock(control.start))))
+        #expect(startChange(changes, "control-refresh-1") == ["15:30", clock(control.start)])
     }
 
     @Test("dos 'todavía no' seguidos: el factor sale del que se usó para prever el paso, sin acumularse")
@@ -402,8 +409,7 @@ struct BakeEngineTests {
         #expect(try step(adjusted.plan, "refresh-2").start == outside)
         // El control está hecho: el refresco 2 es una espera nueva y entera.
         #expect(try #require(try step(adjusted.plan, "refresh-2").idealMinutes) > 60)
-        #expect(changes.contains(PlanChange(stepID: "refresh-2", field: .start, old: clock(try step(bake.plan, "refresh-2").start),
-                                            new: clock(outside))))
+        #expect(changes.contains(PlanChange(stepID: "refresh-2", field: .start(old: try step(bake.plan, "refresh-2").start, new: outside))))
     }
 
     @Test("un control de horno solo se apunta, sin proceso")
@@ -440,7 +446,7 @@ struct BakeEngineTests {
         let fold = try step(bake.plan, "fold-2")
         let (late, _) = BakeEngine.markDone(bake, stepID: "fold-2", at: fold.start.adding(minutes: fold.attendedMinutes + 20))
 
-        for id in ["fold-3", "fold-4"] {
+        for id: StepID in ["fold-3", "fold-4"] {
             #expect(try step(late.plan, id).start == (try step(bake.plan, id).start).adding(minutes: 20), "\(id)")
         }
         // El bloque sigue en marcha: no vuelve a empezar al marcar el pliegue.
@@ -524,7 +530,7 @@ struct BakeEngineTests {
     @Test("markDone solo apunta pasos con manos: una espera (reposo, enfriado) o el horno no se marcan")
     func markDoneOnlyHands() throws {
         let bake = try plannedBake(try october3())
-        for id in ["rest", "cool", "oven-1"] {
+        for id: StepID in ["rest", "cool", "oven-1"] {
             let step = try step(bake.plan, id)
             let (after, changes) = BakeEngine.markDone(bake, stepID: id, at: step.start.adding(minutes: step.minutes + 60))
             #expect(changes.isEmpty, "\(id)")
@@ -539,7 +545,7 @@ struct BakeEngineTests {
         let (again, none) = BakeEngine.markDone(bake, stepID: "refresh-1", at: refresh.start.adding(minutes: 90))
         #expect(none.isEmpty)
         #expect(again == bake)
-        let (unknown, alsoNone) = BakeEngine.markDone(bake, stepID: "no-existe", at: refresh.start)
+        let (unknown, alsoNone) = BakeEngine.markDone(bake, stepID: "fold-99", at: refresh.start)
         #expect(alsoNone.isEmpty)
         #expect(unknown == bake)
     }

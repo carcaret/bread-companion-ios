@@ -41,13 +41,13 @@ struct OvenLightTests {
         }
     }
 
-    private func step(_ plan: Plan, _ id: String) throws -> PlannedStep {
+    private func step(_ plan: Plan, _ id: StepID) throws -> PlannedStep {
         try #require(plan.steps.first { $0.id == id })
     }
 
     /// Lo que está en el horno con la luz, de cuándo a cuándo: los refrescos y el bloque, su espera
     /// entera; la fermentación final, hasta que sale a la encimera para precalentar.
-    private func ovenLightSpans(_ plan: Plan) -> [(id: String, from: Instant, to: Instant)] {
+    private func ovenLightSpans(_ plan: Plan) -> [(id: StepID, from: Instant, to: Instant)] {
         let takeOut = plan.steps.first { $0.action == .preheat }
         return plan.steps.filter { $0.place == .ovenLight && ($0.kind == .wait || isRefresh($0)) }.map { step in
             var end = step.start.adding(minutes: step.minutes)

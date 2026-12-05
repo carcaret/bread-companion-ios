@@ -13,9 +13,12 @@ func options() -> PlanOptions {
     PlanOptions(fermentRatio: 0.2, lastRefreshInoculum: nil, bulkPlace: .ambient, proofPlace: .ambient, yeastBoost: false)
 }
 
+/// Un id cualquiera, para los pasos cuyo texto no depende de él.
+let anyStepID: StepID = .mix
+
 /// Un paso a mano, para probar un texto sin planificar.
 func makeStep(
-    _ id: String, _ action: StepAction, _ kind: StepKind = .hands, start: Instant = friday(), minutes: Int = 30,
+    _ id: StepID, _ action: StepAction, _ kind: StepKind = .hands, start: Instant = friday(), minutes: Int = 30,
     place: Place? = nil, ingredients: [Ingredient] = [], water: Double? = nil, oven: [Int] = [], ideal: Int? = nil,
     vessel: Vessel? = nil, stages: [OvenStage]? = nil
 ) -> PlannedStep {
@@ -31,8 +34,8 @@ func makePlan(_ steps: [PlannedStep]) -> Plan {
 func ovenPlan(pieces: Int) -> Plan {
     var steps: [PlannedStep] = []
     for piece in 1...pieces {
-        steps.append(makeStep("bake-\(piece)", .bake(piece: piece)))
-        steps.append(makeStep("oven-\(piece)", .bake(piece: piece), .oven, minutes: 45, oven: [250, 230]))
+        steps.append(makeStep(.bake(piece: piece), .bake(piece: piece)))
+        steps.append(makeStep(.oven(piece: piece), .bake(piece: piece), .oven, minutes: 45, oven: [250, 230]))
     }
     return makePlan(steps)
 }
@@ -52,5 +55,14 @@ extension LocalDate: ExpressibleByStringLiteral {
     public init(stringLiteral value: String) {
         guard let date = LocalDate(iso: value) else { fatalError("Fecha de test inválida: \(value)") }
         self = date
+    }
+}
+
+// Los ids de los pasos como texto en los tests: "refresh-1" es `.refresh(1)`. En el código de
+// producción se escriben con su caso; un texto que no es un paso es un error del test.
+extension StepID: ExpressibleByStringLiteral {
+    public init(stringLiteral value: String) {
+        guard let id = StepID(rawValue: value) else { fatalError("Id de paso inválido en el test: \(value)") }
+        self = id
     }
 }

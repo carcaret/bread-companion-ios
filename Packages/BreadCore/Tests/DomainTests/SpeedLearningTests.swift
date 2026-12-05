@@ -117,7 +117,7 @@ struct SpeedLearningTests {
         var bake = Bake(id: "horneada", request: request, plan: plan)
         let when = try at("2026-10-03", 9)
         // «Todavía no» con lo transcurrido = 1,4 × lo previsto: la observada es el doble.
-        bake.controls = try ["control-refresh-1", "control-refresh-2", "control-bulk"].map { id in
+        bake.controls = try ([.control(of: .refresh(1)), .control(of: .refresh(2)), .control(of: .bulk)] as [StepID]).map { id in
             let control = try #require(plan.steps.first { $0.id == id })
             guard case .control(let controlled) = control.action else { throw NoPlan() }
             let step = try #require(plan.steps.first { $0.id == controlled })

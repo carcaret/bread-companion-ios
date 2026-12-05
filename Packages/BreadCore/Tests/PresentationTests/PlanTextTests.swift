@@ -44,7 +44,7 @@ struct PlanTextTests {
     @Test("varios conflictos se juntan, sin repetir; sin ninguno, que no hay plan posible")
     func severalConflicts() throws {
         let req = try request()
-        let text = PlanText.noFit([.handsInGap(stepID: "a"), .handsInGap(stepID: "b"), .invalidInput], closest: nil, request: req)
+        let text = PlanText.noFit([.handsInGap(stepID: "mix"), .handsInGap(stepID: "shape"), .invalidInput], closest: nil, request: req)
         #expect(text == "Un paso cae en un momento en que no puedes. Revisa los datos del plan.")
         #expect(PlanText.noFit([], closest: nil, request: req) == "No hay ningún plan posible con estos datos.")
     }

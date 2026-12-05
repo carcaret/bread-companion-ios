@@ -37,7 +37,7 @@ struct PlanPreview: View {
                                 .multilineTextAlignment(.trailing)
                         }
                         .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier(AccessibilityID.newPlanHand(row.id))
+                        .accessibilityIdentifier(AccessibilityID.newPlanHand(row.id.rawValue))
                     }
                 }
             }

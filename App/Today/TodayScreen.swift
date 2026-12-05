@@ -14,7 +14,7 @@ struct TodayScreen: View {
     let newPlan: @MainActor () -> NewPlanModel
     /// Si hay una hoja abierta, para que la raíz no enseñe a la vez el aviso de guardado.
     @Binding var isPresenting: Bool
-    @State private var expanded: Set<String> = []
+    @State private var expanded: Set<StepID> = []
     @State private var sheet: TodaySheet?
     /// La entrada de la guía abierta desde un paso («Ver en la guía»).
     @State private var guideEntryID: String?
@@ -267,7 +267,7 @@ enum TodaySheet: Identifiable, Equatable {
 
     var id: String {
         switch self {
-        case .control(let step): "control-\(step.id)"
+        case .control(let step): "control-\(step.id.rawValue)"
         case .changes: "changes"
         case .finish: "finish"
         case .newPlan: "new-plan"

@@ -48,23 +48,12 @@ public struct PlanOptions: Hashable, Sendable, Codable {
 /// control lleva el id del paso que controla. `preheat`: sacar la masa del horno con la luz a la
 /// encimera y encender el horno (la fermentación final en el horno con la luz).
 public enum StepAction: Hashable, Sendable, Codable {
-    case refresh(Int), scald, preferment, mix, rest, bulk, fold(Int), shape, proof, moldProof, preheat, bake(piece: Int), cool, control(String)
+    case refresh(Int), scald, preferment, mix, rest, bulk, fold(Int), shape, proof, moldProof, preheat, bake(piece: Int), cool, control(StepID)
 }
 
 /// Cómo ocupa un paso al panadero: con las manos, esperando, mirando la masa o con el horno.
 public enum StepKind: Sendable, Codable {
     case hands, wait, control, oven
-}
-
-/// Un ingrediente con sus gramos sin redondear (se redondean al enseñarlos).
-public struct Ingredient: Sendable, Equatable, Codable {
-    public let name: String
-    public let grams: Double
-
-    init(name: String, grams: Double) {
-        self.name = name
-        self.grams = grams
-    }
 }
 
 /// Un paso del plan con su hora.
@@ -89,7 +78,7 @@ public struct PlannedStep: Sendable, Equatable, Codable {
     /// sale a la encimera este tiempo antes de hornear.
     public static let preheatMinutes = 45
 
-    public let id: String
+    public let id: StepID
     public let action: StepAction
     public let kind: StepKind
     public internal(set) var start: Instant
@@ -106,7 +95,7 @@ public struct PlannedStep: Sendable, Equatable, Codable {
     public internal(set) var vessel: Vessel?
     public internal(set) var ovenStages: [OvenStage]?
 
-    init(id: String, action: StepAction, kind: StepKind, start: Instant, minutes: Int, place: Place? = nil,
+    init(id: StepID, action: StepAction, kind: StepKind, start: Instant, minutes: Int, place: Place? = nil,
                 ingredients: [Ingredient] = [], waterCelsius: Double? = nil, ovenCelsius: [Int] = [],
                 signals: [String] = [], idealMinutes: Int? = nil, meanCelsius: Double? = nil,
                 process: FermentationProcess? = nil, factor: Double? = nil, vessel: Vessel? = nil, ovenStages: [OvenStage]? = nil) {

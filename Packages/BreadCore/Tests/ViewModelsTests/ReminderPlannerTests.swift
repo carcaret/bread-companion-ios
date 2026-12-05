@@ -66,7 +66,7 @@ struct ReminderPlannerTests {
         let reminders = ReminderPlanner.reminders(for: bake, now: now)
         for reminder in reminders {
             let id = String(reminder.id.dropFirst("pan-\(bake.id)-".count))
-            let step = try #require(bake.plan.steps.first { $0.id == id })
+            let step = try #require(bake.plan.steps.first { $0.id.rawValue == id })
             #expect(reminder.title == StepText.title(step, in: bake.plan))
             if step.kind == .control {
                 #expect(reminder.body == "Mira si está lista")
@@ -81,7 +81,7 @@ struct ReminderPlannerTests {
     func cappedAtSixty() throws {
         let start = try #require(Instant(LocalDate(year: 2026, month: 10, day: 2)!, hour: 8, minute: 0, utcOffsetSeconds: 7200))
         let steps = (1...80).map { index in
-            PlannedStep(id: "fold-\(index)", action: .fold(index), kind: .hands, start: start.adding(minutes: index * 10), minutes: 5)
+            PlannedStep(id: .fold(index), action: .fold(index), kind: .hands, start: start.adding(minutes: index * 10), minutes: 5)
         }
         let plan = Plan(options: PlanOptions(fermentRatio: 0.2, lastRefreshInoculum: nil, bulkPlace: .ambient, proofPlace: .ambient,
                                              yeastBoost: false),

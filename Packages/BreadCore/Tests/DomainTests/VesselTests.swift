@@ -29,7 +29,7 @@ struct VesselTests {
         return PlanBuilder.build(request, options: options, start: try at("2026-12-04", 8), resume: nil)
     }
 
-    private func step(_ plan: Plan, _ id: String) throws -> PlannedStep {
+    private func step(_ plan: Plan, _ id: StepID) throws -> PlannedStep {
         try #require(plan.steps.first { $0.id == id })
     }
 

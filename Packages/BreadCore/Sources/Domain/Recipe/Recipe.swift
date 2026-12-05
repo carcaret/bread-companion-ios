@@ -307,12 +307,18 @@ public struct QualityRules: Codable, Sendable, Equatable {
     }
 }
 
-/// Punto de control: tras el paso `after` (`refresh`, `bulk`, `proof`, `moldProof`, `bake`) la app pregunta «¿Está lista?».
+/// Punto de control: tras el paso `after` la app pregunta «¿Está lista?».
 public struct ControlPoint: Codable, Sendable, Equatable {
-    public let after: String
+    /// Tras qué paso de la receta: cada refresco, el fermento de víspera, el bloque, la
+    /// fermentación final (o en molde) o el horno (la última pieza).
+    public enum After: String, Codable, Sendable {
+        case refresh, preferment, bulk, proof, moldProof, bake
+    }
+
+    public let after: After
     public let signals: [String]
 
-    public init(after: String, signals: [String]) {
+    public init(after: After, signals: [String]) {
         self.after = after
         self.signals = signals
     }

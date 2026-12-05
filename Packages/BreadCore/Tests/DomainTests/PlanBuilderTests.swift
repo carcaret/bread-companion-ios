@@ -78,14 +78,14 @@ struct PlanBuilderTests {
         return (request(try recipe("rye"), ferment: .ryeStarter, earliest: start, extra: extra, starters: [starter]), options, start)
     }
 
-    private func step(_ plan: Plan, _ id: String) throws -> PlannedStep {
+    private func step(_ plan: Plan, _ id: StepID) throws -> PlannedStep {
         try #require(plan.steps.first { $0.id == id })
     }
 
     private func end(_ step: PlannedStep) -> Instant { step.start.adding(minutes: step.minutes) }
 
-    private func grams(_ step: PlannedStep, _ name: String) throws -> Double {
-        try #require(step.ingredients.first { $0.name == name }).grams
+    private func grams(_ step: PlannedStep, _ kind: IngredientKind) throws -> Double {
+        try #require(step.ingredients.first { $0.kind == kind }).grams
     }
 
     /// Harina total de `pieces` piezas de trigo de 960 g.
@@ -127,20 +127,20 @@ struct PlanBuilderTests {
         let starter = lastRefreshStarter(flour: wheatFlour())
 
         let old = try #require(try wheatPlan(starter: wheatStarter(lastRefreshed: "2026-11-25")))
-        #expect(old.steps.filter { $0.id.hasPrefix("refresh-") }.map(\.id) == ["refresh-1", "refresh-2"])
+        #expect(old.steps.filter { $0.id.refreshNumber != nil }.map(\.id) == ["refresh-1", "refresh-2"])
         let first = try step(old, "refresh-1")
         #expect(first.ingredients == [
-            Ingredient(name: "Masa madre", grams: 5), Ingredient(name: "Harina", grams: 50), Ingredient(name: "Agua", grams: 30),
+            Ingredient(.starter, grams: 5), Ingredient(.flour, grams: 50), Ingredient(.water, grams: 30),
         ])
         let second = try step(old, "refresh-2")
-        #expect(isClose(try grams(second, "Refresco 1"), starter))
-        #expect(isClose(try grams(second, "Harina"), starter / 0.2))
-        #expect(isClose(try grams(second, "Agua"), starter / 0.2))
+        #expect(isClose(try grams(second, .refresh(1)), starter))
+        #expect(isClose(try grams(second, .flour), starter / 0.2))
+        #expect(isClose(try grams(second, .water), starter / 0.2))
         #expect(second.start == end(try step(old, "refresh-1")))
 
         let recent = try #require(try wheatPlan(starter: wheatStarter(lastRefreshed: "2026-12-02")))
-        #expect(recent.steps.filter { $0.id.hasPrefix("refresh-") }.map(\.id) == ["refresh-1"])
-        #expect(isClose(try grams(try step(recent, "refresh-1"), "Masa madre"), starter))
+        #expect(recent.steps.filter { $0.id.refreshNumber != nil }.map(\.id) == ["refresh-1"])
+        #expect(isClose(try grams(try step(recent, "refresh-1"), .starter), starter))
     }
 
     @Test("refresco de arranque 1:10 al 60 %: 5 g + 50 g de harina + 30 g de agua", arguments: [0.1, nil])
@@ -148,7 +148,7 @@ struct PlanBuilderTests {
         let plan = try #require(try wheatPlan(options: starterOptions(firstInoculum: firstInoculum),
                                               starter: wheatStarter(lastRefreshed: "2026-11-25")))
         #expect(try step(plan, "refresh-1").ingredients == [
-            Ingredient(name: "Masa madre", grams: 5), Ingredient(name: "Harina", grams: 50), Ingredient(name: "Agua", grams: 30),
+            Ingredient(.starter, grams: 5), Ingredient(.flour, grams: 50), Ingredient(.water, grams: 30),
         ])
     }
 
@@ -159,11 +159,11 @@ struct PlanBuilderTests {
         let tenth = try #require(try wheatPlan(options: starterOptions(firstInoculum: 0.1), starter: old))
         let first = try step(plan, "refresh-1")
         #expect(first.ingredients == [
-            Ingredient(name: "Masa madre", grams: 5), Ingredient(name: "Harina", grams: 25), Ingredient(name: "Agua", grams: 25),
+            Ingredient(.starter, grams: 5), Ingredient(.flour, grams: 25), Ingredient(.water, grams: 25),
         ])
         #expect(try #require(first.idealMinutes) < (try #require(try step(tenth, "refresh-1").idealMinutes)))
         // El último refresco sale del primero.
-        #expect(isClose(try grams(try step(plan, "refresh-2"), "Refresco 1"), lastRefreshStarter(flour: wheatFlour())))
+        #expect(isClose(try grams(try step(plan, "refresh-2"), .refresh(1)), lastRefreshStarter(flour: wheatFlour())))
     }
 
     @Test("refresco de arranque 1:2 al 100 %: 5 g + 10 g de harina + 10 g de agua, y más corto que el 1:5")
@@ -173,7 +173,7 @@ struct PlanBuilderTests {
         let fifth = try #require(try wheatPlan(options: starterOptions(firstInoculum: 0.2), starter: old))
         let first = try step(plan, "refresh-1")
         #expect(first.ingredients == [
-            Ingredient(name: "Masa madre", grams: 5), Ingredient(name: "Harina", grams: 10), Ingredient(name: "Agua", grams: 10),
+            Ingredient(.starter, grams: 5), Ingredient(.flour, grams: 10), Ingredient(.water, grams: 10),
         ])
         #expect(try #require(first.idealMinutes) < (try #require(try step(fifth, "refresh-1").idealMinutes)))
     }
@@ -197,12 +197,12 @@ struct PlanBuilderTests {
     @Test("con 3 g en el tarro se añade un refresco 1:5; con 1 g no hay plan")
     func littleStarter() throws {
         let plan = try #require(try wheatPlan(starter: wheatStarter(grams: 3, lastRefreshed: "2026-11-25")))
-        #expect(plan.steps.filter { $0.id.hasPrefix("refresh-") }.map(\.id) == ["refresh-1", "refresh-2", "refresh-3"])
+        #expect(plan.steps.filter { $0.id.refreshNumber != nil }.map(\.id) == ["refresh-1", "refresh-2", "refresh-3"])
         #expect(try step(plan, "refresh-1").ingredients == [
-            Ingredient(name: "Masa madre", grams: 3), Ingredient(name: "Harina", grams: 15), Ingredient(name: "Agua", grams: 15),
+            Ingredient(.starter, grams: 3), Ingredient(.flour, grams: 15), Ingredient(.water, grams: 15),
         ])
         #expect(try step(plan, "refresh-2").ingredients == [
-            Ingredient(name: "Refresco 1", grams: 5), Ingredient(name: "Harina", grams: 50), Ingredient(name: "Agua", grams: 30),
+            Ingredient(.refresh(1), grams: 5), Ingredient(.flour, grams: 50), Ingredient(.water, grams: 30),
         ])
         for step in plan.steps {
             for ingredient in step.ingredients { #expect(ingredient.grams >= 0) }
@@ -234,18 +234,18 @@ struct PlanBuilderTests {
     @Test("3 piezas y 1 olla: tres horneados seguidos y el pan listo es el del tercero")
     func morePiecesThanPots() throws {
         let plan = try #require(try wheatPlan(pieces: 3))
-        #expect(plan.steps.filter { $0.id.hasPrefix("bake-") || $0.id.hasPrefix("oven-") }.map(\.id) == [
+        #expect(plan.steps.filter { switch $0.id { case .bake, .oven: true; default: false } }.map(\.id) == [
             "bake-1", "oven-1", "bake-2", "oven-2", "bake-3", "oven-3",
         ])
         for piece in 1...3 {
-            let bake = try step(plan, "bake-\(piece)")
-            let oven = try step(plan, "oven-\(piece)")
+            let bake = try step(plan, .bake(piece: piece))
+            let oven = try step(plan, .oven(piece: piece))
             #expect(bake.kind == .hands && bake.minutes == 5)
             #expect(oven.kind == .oven && oven.minutes == 40 && oven.ovenCelsius == [250, 200])
             #expect(oven.start == end(bake))
             if piece > 1 {
                 // 10 min para recalentar la olla; mientras, la pieza espera en la nevera.
-                #expect(bake.start == end(try step(plan, "oven-\(piece - 1)")).adding(minutes: 10))
+                #expect(bake.start == end(try step(plan, .oven(piece: piece - 1))).adding(minutes: 10))
                 #expect(bake.place == .fridge)
             }
         }
@@ -273,9 +273,9 @@ struct PlanBuilderTests {
         #expect(scald.waterCelsius == 90)
         #expect(mix.start - scald.start >= 480)
         let flour = 2 * 700 / (1 + 1.01 + 0.0207 + 0.047)
-        #expect(isClose(try grams(scald, "Harina"), 0.15 * flour))
-        #expect(isClose(try grams(scald, "Agua"), 0.15 * flour * 2.25))
-        #expect(isClose(try grams(mix, "Escaldado"), 0.15 * flour * 3.25))
+        #expect(isClose(try grams(scald, .flour), 0.15 * flour))
+        #expect(isClose(try grams(scald, .water), 0.15 * flour * 2.25))
+        #expect(isClose(try grams(mix, .scald), 0.15 * flour * 3.25))
         // La cadena de refrescos se retrasa para que el pico llegue cuando ya se puede mezclar.
         let refresh = try step(plan, "refresh-1")
         #expect(refresh.start.secondsSinceEpoch > end(scald).secondsSinceEpoch)
@@ -290,11 +290,11 @@ struct PlanBuilderTests {
         let expected = FinalDough.solve(totalFlour: flour, hydration: 0.65, saltRatio: 0.02,
                                         parts: [Composition(weight: 0.2 * flour, hydration: 1)])
         let mix = try step(plan, "mix")
-        #expect(mix.ingredients.map(\.name) == ["Masa madre", "Harina", "Agua", "Sal"])
-        #expect(try grams(mix, "Masa madre").rounded() == (0.2 * flour).rounded())
-        #expect(try grams(mix, "Harina").rounded() == expected.addedFlour.rounded())
-        #expect(try grams(mix, "Agua").rounded() == expected.addedWater.rounded())
-        #expect(try grams(mix, "Sal").rounded() == expected.salt.rounded())
+        #expect(mix.ingredients.map(\.kind) == [.starter, .flour, .water, .salt])
+        #expect(try grams(mix, .starter).rounded() == (0.2 * flour).rounded())
+        #expect(try grams(mix, .flour).rounded() == expected.addedFlour.rounded())
+        #expect(try grams(mix, .water).rounded() == expected.addedWater.rounded())
+        #expect(try grams(mix, .salt).rounded() == expected.salt.rounded())
         #expect(mix.ingredients.reduce(0) { $0 + $1.grams }.rounded() == 1920)
     }
 
@@ -370,8 +370,8 @@ struct PlanBuilderTests {
         #expect(try step(plan, "refresh-1").process == .refresh(.wheatStarter))
         #expect(try step(plan, "bulk").process == .bulk(.wheatStarter))
         #expect(try step(plan, "proof").process == .finalProof(.wheatStarter))
-        for id in ["refresh-1", "bulk", "proof"] { #expect(try step(plan, id).factor == 1.2) }
-        for id in ["mix", "rest", "shape", "control-bulk", "oven-1", "cool"] {
+        for id: StepID in ["refresh-1", "bulk", "proof"] { #expect(try step(plan, id).factor == 1.2) }
+        for id: StepID in ["mix", "rest", "shape", "control-bulk", "oven-1", "cool"] {
             #expect(try step(plan, id).process == nil)
             #expect(try step(plan, id).factor == nil)
         }
@@ -422,7 +422,7 @@ struct PlanBuilderTests {
         let refreshControl = try step(wheat, "control-refresh-1")
         #expect(refreshControl.action == .control("refresh-1"))
         #expect(refreshControl.minutes == 0)
-        #expect(refreshControl.signals == wheatRecipe.controls.first { $0.after == "refresh" }?.signals)
+        #expect(refreshControl.signals == wheatRecipe.controls.first { $0.after == .refresh }?.signals)
         #expect(refreshControl.start == end(try step(wheat, "refresh-1")))
         #expect(try step(wheat, "control-bulk").start == end(try step(wheat, "bulk")))
 
@@ -439,7 +439,7 @@ struct PlanBuilderTests {
         ])
         // El control de la masa madre de centeno, a la hora de la mezcla y con sus señales.
         #expect(try step(rye, "control-refresh-1").start == (try step(rye, "mix")).start)
-        #expect(try step(rye, "control-refresh-1").signals == ryeRecipe.controls.first { $0.after == "refresh" }?.signals)
+        #expect(try step(rye, "control-refresh-1").signals == ryeRecipe.controls.first { $0.after == .refresh }?.signals)
         // Dos moldes: las dos piezas al horno a la vez, y el control tras el horno del último pan.
         #expect(try step(rye, "oven-1").start == (try step(rye, "oven-2").start))
         #expect(try step(rye, "control-oven-2").start == end(try step(rye, "oven-2")))
@@ -458,16 +458,16 @@ struct PlanBuilderTests {
         let preferment = try step(plan, "preferment")
         #expect(plan.steps.first == preferment)
         #expect(preferment.action == .preferment && preferment.kind == .hands)
-        #expect(preferment.ingredients.map(\.name) == ["Harina", "Agua", "Levadura fresca"])
-        #expect(isClose(try grams(preferment, "Harina"), 0.4 * flour))
-        #expect(isClose(try grams(preferment, "Agua"), 0.24 * flour))
-        #expect(isClose(try grams(preferment, "Levadura fresca"), 0.002 * flour))
+        #expect(preferment.ingredients.map(\.kind) == [.flour, .water, .freshYeast])
+        #expect(isClose(try grams(preferment, .flour), 0.4 * flour))
+        #expect(isClose(try grams(preferment, .water), 0.24 * flour))
+        #expect(isClose(try grams(preferment, .freshYeast), 0.002 * flour))
         #expect(preferment.idealMinutes != nil)
 
         let mix = try step(plan, "mix")
         #expect(mix.start == end(preferment))
-        #expect(mix.ingredients.first?.name == "Fermento")
-        #expect(isClose(try grams(mix, "Fermento"), 0.642 * flour))
+        #expect(mix.ingredients.first?.kind == .preferment)
+        #expect(isClose(try grams(mix, .preferment), 0.642 * flour))
     }
 
     @Test("yeastBoost: 2,5 g de levadura fresca por kilo de harina y bloque y fermentación final × 0,75")
@@ -475,9 +475,9 @@ struct PlanBuilderTests {
         let normal = try #require(try wheatPlan(home: steadyHome))
         let boosted = try #require(try wheatPlan(home: steadyHome, options: starterOptions(yeastBoost: true)))
 
-        #expect(isClose(try grams(try step(boosted, "mix"), "Levadura fresca"), 2.5 * wheatFlour() / 1000))
-        #expect(try step(normal, "mix").ingredients.allSatisfy { $0.name != "Levadura fresca" })
-        for id in ["bulk", "proof"] {
+        #expect(isClose(try grams(try step(boosted, "mix"), .freshYeast), 2.5 * wheatFlour() / 1000))
+        #expect(try step(normal, "mix").ingredients.allSatisfy { $0.kind != .freshYeast })
+        for id: StepID in ["bulk", "proof"] {
             let ideal = try #require(try step(normal, id).idealMinutes)
             #expect(try step(boosted, id).idealMinutes == Int((Double(ideal) * 0.75).rounded(.up)))
         }

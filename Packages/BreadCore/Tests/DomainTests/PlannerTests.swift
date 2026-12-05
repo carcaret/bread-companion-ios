@@ -147,7 +147,7 @@ struct PlannerTests {
 
         // El mismo plan con los refrescos dentro de 25–28 °C no suma nada por ellos.
         var warm = plan
-        for index in warm.steps.indices where warm.steps[index].id.hasPrefix("refresh-") { warm.steps[index].meanCelsius = 26 }
+        for index in warm.steps.indices where warm.steps[index].id.refreshNumber != nil { warm.steps[index].meanCelsius = 26 }
         #expect(isClose(Planner.score(plan, request: request) - Planner.score(warm, request: request), expected, digits: 6))
 
         // Un grado más frío en un solo refresco suma 5 puntos.
@@ -239,7 +239,7 @@ struct PlannerTests {
     func freshYeastPlan() throws {
         let request = try weekend(.freshYeast)
         let plan = try chosen(Planner.plan(request))
-        #expect(plan.steps.contains { $0.id == "mix" } && !plan.steps.contains { $0.id.hasPrefix("refresh-") })
+        #expect(plan.steps.contains { $0.id == "mix" } && !plan.steps.contains { $0.id.refreshNumber != nil })
         try expectHandsOutsideGaps(plan, request)
     }
 
@@ -447,11 +447,11 @@ struct PlannerTests {
     func resumeKeepsFirstRefreshWithBoostRefresh() throws {
         let start = try at("2026-10-02", 11, 30)
         let request = try october3(anchor: .startAt(start), grams: 3)
-        func replan(pinnedFirst: Double, doneIDs: [String]) throws -> Plan {
+        func replan(pinnedFirst: Double, doneIDs: [StepID]) throws -> Plan {
             let options = PlanOptions(fermentRatio: 0.15, lastRefreshInoculum: 0.2, bulkPlace: .ambient, proofPlace: .ambient,
                                       yeastBoost: false, firstRefreshInoculum: pinnedFirst)
             let original = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
-            #expect(original.steps.filter { $0.id.hasPrefix("refresh-") }.count == 3)
+            #expect(original.steps.filter { $0.id.refreshNumber != nil }.count == 3)
             let done = original.steps.filter { doneIDs.contains($0.id) }
             let last = try #require(done.last)
             let resume = ResumePoint(done: done, at: last.start.adding(minutes: 10), remainingFraction: 1, factorOverride: [:])
@@ -527,7 +527,7 @@ struct PlannerTests {
 
     /// Las esperas de fermentación fuera de la nevera que se alargan más del margen
     /// (`Planner.stretchAllowance`) mientras no se puede atender: la masa madre o la masa pasadas.
-    private func overfermented(_ plan: Plan, _ request: PlanRequest) -> [String] {
+    private func overfermented(_ plan: Plan, _ request: PlanRequest) -> [StepID] {
         let spans = blockedSpans(request.gaps, extra: request.extraBlocked, from: plan.steps[0].start, to: plan.ready,
                                  utcOffset: request.utcOffsets.seconds(on:))
         return plan.steps.compactMap { step in
@@ -578,7 +578,7 @@ struct PlannerTests {
         let request = try december5(anchor: .startAt(try instant("2026-12-05", 15, offset: 3600)))
         let (closest, conflicts) = try noFit(Planner.plan(request))
         let plan = try #require(closest)
-        let marked = conflicts.compactMap { conflict -> String? in
+        let marked = conflicts.compactMap { conflict -> StepID? in
             if case .overfermentsInGap(let id) = conflict { id } else { nil }
         }
         #expect(!marked.isEmpty)

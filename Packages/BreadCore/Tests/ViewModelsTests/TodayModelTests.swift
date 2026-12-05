@@ -72,7 +72,7 @@ struct TodayModelTests {
         return (data, bake)
     }
 
-    private func step(_ bake: Bake, _ id: String) throws -> PlannedStep {
+    private func step(_ bake: Bake, _ id: StepID) throws -> PlannedStep {
         try #require(bake.plan.steps.first { $0.id == id })
     }
 
@@ -80,7 +80,7 @@ struct TodayModelTests {
         rows.compactMap { if case .step(let row) = $0 { row } else { nil } }
     }
 
-    private func index(of id: String, in rows: [TodayModel.Row]) -> Int? {
+    private func index(of id: StepID, in rows: [TodayModel.Row]) -> Int? {
         rows.firstIndex { if case .step(let row) = $0 { row.id == id } else { false } }
     }
 
@@ -145,11 +145,11 @@ struct TodayModelTests {
         // Más tarde, con el control respondido: la espera del bloque en curso no tiene botón.
         let (data2, bake2) = try started { bake in
             var bake = bake
-            for id in ["refresh-1", "refresh-2", "mix"] {
+            for id: StepID in ["refresh-1", "refresh-2", "mix"] {
                 let step = try self.step(bake, id)
                 bake = BakeEngine.markDone(bake, stepID: id, at: step.start).0
             }
-            for id in ["control-refresh-1", "control-refresh-2"] {
+            for id: StepID in ["control-refresh-1", "control-refresh-2"] {
                 bake = BakeEngine.answer(bake, stepID: id, .ready, at: try self.step(bake, id).start).0
             }
             return bake
@@ -168,10 +168,10 @@ struct TodayModelTests {
     func markDoneFromThirtyMinutesBefore() async throws {
         let (data, bake) = try started { bake in
             var bake = bake
-            for id in ["refresh-1", "refresh-2", "mix"] {
+            for id: StepID in ["refresh-1", "refresh-2", "mix"] {
                 bake = BakeEngine.markDone(bake, stepID: id, at: try self.step(bake, id).start).0
             }
-            for id in ["control-refresh-1", "control-refresh-2"] {
+            for id: StepID in ["control-refresh-1", "control-refresh-2"] {
                 bake = BakeEngine.answer(bake, stepID: id, .ready, at: try self.step(bake, id).start).0
             }
             return bake
@@ -253,7 +253,7 @@ struct TodayModelTests {
         let last = try #require(f.reminders.replacements.last)
         #expect(last == ReminderPlanner.reminders(for: after, now: now))
         for reminder in last {
-            let id = String(reminder.id.dropFirst("pan-\(after.id)-".count))
+            let id = try #require(StepID(rawValue: String(reminder.id.dropFirst("pan-\(after.id)-".count))))
             #expect(reminder.at == (try step(after, id)).start)
         }
         for step in moved {
@@ -376,7 +376,7 @@ struct TodayModelTests {
     func finish() async throws {
         let (data, bake) = try started { bake in
             var bake = bake
-            for id in ["refresh-1", "refresh-2"] {
+            for id: StepID in ["refresh-1", "refresh-2"] {
                 bake = BakeEngine.markDone(bake, stepID: id, at: try self.step(bake, id).start).0
             }
             return bake
