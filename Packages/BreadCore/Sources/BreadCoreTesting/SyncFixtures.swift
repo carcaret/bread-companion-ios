@@ -12,7 +12,7 @@ public enum SyncFixtures {
         return now
     }()
     public static var today: LocalDate { now.localDate }
-    public static let location = SyncLocation(repository: "u/r", branch: "main", path: "bread-data.json")
+    public static let location = SyncLocation(repository: "u/r", branch: "master", path: "bread-data.json")
     public static let token = "token_falso_de_prueba"
 
     /// Lo que hay en el iPhone y en GitHub en la mayoría de los tests: los iniciales con una masa

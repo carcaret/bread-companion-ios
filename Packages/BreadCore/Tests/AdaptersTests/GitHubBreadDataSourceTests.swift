@@ -12,13 +12,13 @@ import Testing
 /// tokens son falsos.
 @Suite("Copia en GitHub (API de contenidos)")
 struct GitHubBreadDataSourceTests {
-    private let location = SyncLocation(repository: "u/r", branch: "main", path: "datos/bread-data.json")
+    private let location = SyncLocation(repository: "u/r", branch: "master", path: "datos/bread-data.json")
     private let day = LocalDate(iso: "2026-10-25")!
 
     @Test(arguments: RemoteBreadDataSourceContract.allCases)
     func contract(_ check: RemoteBreadDataSourceContract) async throws {
         try await check.verify(makeSource: {
-            (GitHubBreadDataSource(transport: FakeGitHubServer()), SyncLocation(repository: "u/r", branch: "main", path: "bread-data.json"),
+            (GitHubBreadDataSource(transport: FakeGitHubServer()), SyncLocation(repository: "u/r", branch: "master", path: "bread-data.json"),
              "token_falso")
         })
     }
@@ -56,7 +56,7 @@ struct GitHubBreadDataSourceTests {
         _ = try await GitHubBreadDataSource(transport: server).fetch(location, token: "token_falso")
         let request = try #require(await server.requests.last)
         #expect(request.httpMethod == "GET")
-        #expect(request.url?.absoluteString == "https://api.github.com/repos/u/r/contents/datos/bread-data.json?ref=main")
+        #expect(request.url?.absoluteString == "https://api.github.com/repos/u/r/contents/datos/bread-data.json?ref=master")
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer token_falso")
         #expect(request.value(forHTTPHeaderField: "Accept") == "application/vnd.github.v3+json")
     }
@@ -73,7 +73,7 @@ struct GitHubBreadDataSourceTests {
         #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
         let httpBody = try #require(request.httpBody)
         let body = try #require(try JSONSerialization.jsonObject(with: httpBody) as? [String: Any])
-        #expect(body["branch"] as? String == "main")
+        #expect(body["branch"] as? String == "master")
         #expect(body["message"] as? String == "Copia de la app del pan, 2026-10-25")
         #expect(body["sha"] == nil)
 
@@ -95,7 +95,7 @@ struct GitHubBreadDataSourceTests {
         #expect(snapshot.data == RemoteBreadDataSourceContract.large)
         let requests = await server.requests.dropFirst(before)
         #expect(requests.map { $0.url?.absoluteString } == [
-            "https://api.github.com/repos/u/r/contents/datos/bread-data.json?ref=main",
+            "https://api.github.com/repos/u/r/contents/datos/bread-data.json?ref=master",
             "https://api.github.com/repos/u/r/git/blobs/\(snapshot.version.rawValue)",
         ])
         #expect(requests.last?.value(forHTTPHeaderField: "Accept") == "application/vnd.github.raw+json")

@@ -723,7 +723,7 @@ struct BreadRepositoryConfigureTests {
         try await repository.update(F.yeast(1.3))
         await repository.flush()
         await harness.remote.replace(with: F.adding(starter: "otro"), version: "sha_otro_repo")
-        let other = SyncLocation(repository: "u/otro", branch: "main", path: "bread-data.json")
+        let other = SyncLocation(repository: "u/otro", branch: "master", path: "bread-data.json")
         #expect(try await repository.configure(other, token: F.token) == .conflict)
         #expect(await harness.remote.data == F.adding(starter: "otro"))
         #expect(await harness.settings.settings.version == RemoteVersion("sha_otro_repo"))

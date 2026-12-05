@@ -11,7 +11,7 @@ public enum SyncText {
     public static let path = "Fichero"
     public static let token = "Token de acceso"
     /// Lo que se ve en los campos vacíos: la rama y el fichero por defecto (`SyncLocation`).
-    public static let branchPrompt = "main"
+    public static let branchPrompt = "master"
     public static let pathPrompt = "bread-data.json"
     public static let tokenPrompt = "Pégalo aquí"
     public static let save = "Guardar y conectar"

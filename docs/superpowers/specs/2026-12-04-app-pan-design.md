@@ -93,7 +93,7 @@ El usuario eligió la gemela **(decidido)**: el patrón ya funciona de punta a p
 | Horneadas (plan, eventos, controles, nota final) | JSON local + repo privado de datos | Sí |
 | Ajustes (huecos, temperaturas de los sitios) | JSON local + repo privado de datos | Sí |
 
-- Sincronización **(decidido: como gym)**: lo local manda; cada cambio se guarda y se sube; al arrancar baja lo remoto si es distinto; un conflicto lo elige el usuario. Repo privado `carcaret/bread-data` **(decidido)**, rama `main`, fichero `bread-data.json` con el mismo formato que el local. El token va al Llavero. En la app, la sección «Copia en GitHub» de Ajustes.
+- Sincronización **(decidido: como gym)**: lo local manda; cada cambio se guarda y se sube; al arrancar baja lo remoto si es distinto; un conflicto lo elige el usuario. Repo privado `carcaret/bread-data` **(decidido)**, rama `master`, fichero `bread-data.json` con el mismo formato que el local. El token va al Llavero. En la app, la sección «Copia en GitHub» de Ajustes.
 - Formato local versionado (`version`), escrito de forma atómica, en `Application Support`.
 
 ### 7.3 Modelo

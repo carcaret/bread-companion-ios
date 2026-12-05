@@ -8,7 +8,7 @@ public struct SyncLocation: Hashable, Sendable {
     /// Lo que proponen los ajustes: el repositorio privado de los datos del pan, su rama y el
     /// fichero, en la raíz.
     public static let defaultRepository = "carcaret/bread-data"
-    public static let defaultBranch = "main"
+    public static let defaultBranch = "master"
     public static let defaultPath = "bread-data.json"
 
     public init(repository: String = defaultRepository, branch: String = defaultBranch, path: String = defaultPath) {

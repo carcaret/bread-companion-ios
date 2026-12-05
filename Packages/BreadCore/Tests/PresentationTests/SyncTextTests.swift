@@ -63,7 +63,7 @@ struct SyncTextTests {
 
     @Test("los valores por defecto se dicen en los campos vacíos: rama main y fichero bread-data.json")
     func prompts() {
-        #expect(SyncText.branchPrompt == "main")
+        #expect(SyncText.branchPrompt == "master")
         #expect(SyncText.pathPrompt == "bread-data.json")
     }
 }

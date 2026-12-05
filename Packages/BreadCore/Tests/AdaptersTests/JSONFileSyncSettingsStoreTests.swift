@@ -33,12 +33,12 @@ struct JSONFileSyncSettingsStoreTests {
     func existingFormat() async throws {
         let file = temporaryFile()
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(#"{"hasPendingUpload":true,"location":{"branch":"main","path":"datos/bread-data.json","repository":"u/r"}}"#.utf8).write(to: file)
+        try Data(#"{"hasPendingUpload":true,"location":{"branch":"master","path":"datos/bread-data.json","repository":"u/r"}}"#.utf8).write(to: file)
         let settings = try await JSONFileSyncSettingsStore(file: file).load()
-        #expect(settings == SyncSettings(location: SyncLocation(repository: "u/r", branch: "main", path: "datos/bread-data.json"),
+        #expect(settings == SyncSettings(location: SyncLocation(repository: "u/r", branch: "master", path: "datos/bread-data.json"),
                                          hasPendingUpload: true))
 
-        try Data(#"{"hasConflict":true,"hasPendingUpload":true,"location":{"branch":"main","path":"bread-data.json","repository":"u/r"},"version":"abc"}"#.utf8)
+        try Data(#"{"hasConflict":true,"hasPendingUpload":true,"location":{"branch":"master","path":"bread-data.json","repository":"u/r"},"version":"abc"}"#.utf8)
             .write(to: file)
         #expect(try await JSONFileSyncSettingsStore(file: file).load()
             == SyncSettings(location: SyncLocation(repository: "u/r"), hasPendingUpload: true, version: RemoteVersion("abc"), hasConflict: true))

@@ -13,7 +13,7 @@ public enum SyncSettingsStoreContract: String, CaseIterable, Sendable, CustomTes
 
     public func verify(makeStores: () throws -> () -> any SyncSettingsStore) async throws {
         let open = try makeStores()
-        let configured = SyncSettings(location: SyncLocation(repository: "u/r", branch: "main", path: "datos/bread-data.json"),
+        let configured = SyncSettings(location: SyncLocation(repository: "u/r", branch: "master", path: "datos/bread-data.json"),
                                       hasPendingUpload: true)
         switch self {
         case .emptyLoadsDefaults:

@@ -15,14 +15,14 @@ private func object(_ data: Data) throws -> [String: Any] {
 struct GitHubPutBodyTests {
     @Test("el contenido va en base64 y se decodifica igual")
     func base64() throws {
-        let payload = GitHubContents.payload(for: sample, sha: nil, branch: "main", message: "m")
+        let payload = GitHubContents.payload(for: sample, sha: nil, branch: "master", message: "m")
         #expect(Data(base64Encoded: payload.content) == sample)
     }
 
     @Test("con sha (sustituir), lo lleva; sin sha (crear), no lleva el campo")
     func sha() throws {
-        #expect(GitHubContents.payload(for: sample, sha: "abc123sha", branch: "main", message: "m").sha == "abc123sha")
-        let body = try object(JSONEncoder().encode(GitHubContents.payload(for: sample, sha: nil, branch: "main", message: "m")))
+        #expect(GitHubContents.payload(for: sample, sha: "abc123sha", branch: "master", message: "m").sha == "abc123sha")
+        let body = try object(JSONEncoder().encode(GitHubContents.payload(for: sample, sha: nil, branch: "master", message: "m")))
         #expect(body["sha"] == nil)
         #expect(body["content"] != nil)
     }
@@ -36,7 +36,7 @@ struct GitHubPutBodyTests {
 
     @Test("tildes y eñes se codifican bien (UTF-8)")
     func utf8() throws {
-        let payload = GitHubContents.payload(for: sample, sha: nil, branch: "main", message: "m")
+        let payload = GitHubContents.payload(for: sample, sha: nil, branch: "master", message: "m")
         let decoded = try #require(Data(base64Encoded: payload.content))
         #expect(String(decoding: decoded, as: UTF8.self).contains("Pan de centeno — España"))
     }
