@@ -201,6 +201,24 @@ struct AppModelTests {
 
     // MARK: - Actividad en directo
 
+    @Test("una horneada nueva no saca la actividad; al marcar el primer paso, sí")
+    func activityWaitsForFirstStep() async throws {
+        let activity = RecordingBakeActivity()
+        var data = BreadDataStoreContract.sample
+        let started = try #require(data.activeBake)
+        data.activeBake = Bake(id: started.id, request: started.request, plan: started.plan)
+        let app = try model(InMemoryBreadDataStore(storage: .init(data)), activity: activity)
+        await app.start()
+        #expect(activity.shown.count == 1 && activity.shown[0] == nil)
+
+        var bake = try #require(app.data.activeBake)
+        let first = try #require(bake.plan.steps.first)
+        bake = BakeEngine.markDone(bake, stepID: first.id, at: first.start).0
+        await app.update { $0.replaceActive(bake) }
+        let status = try #require(BakeStatusPlanner.status(for: bake))
+        #expect(activity.shown.last == status)
+    }
+
     @Test("al arrancar con una horneada en curso, la enseña; tras cada cambio la pone al día; al terminar, la quita")
     func activityFollowsTheBake() async throws {
         let activity = RecordingBakeActivity()
