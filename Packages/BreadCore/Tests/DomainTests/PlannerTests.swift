@@ -182,21 +182,24 @@ struct PlannerTests {
 
     @Test("con la casa a 19 °C y sin el horno con la luz, la fermentación final va a temperatura ambiente")
     func coolHouseProofsAtAmbient() throws {
-        // Para las 16:00: a las 14:00 no llega ningún plan sin dejar el bloque pasado de noche. Sin
-        // el horno con la luz (con él, la fermentación final va al horno: test siguiente).
+        // Para las 17:00: la masa recién amasada se enfría hacia los 19 °C y antes no llega ningún
+        // plan sin dejar el bloque pasado de noche. Sin el horno con la luz (con él: test siguiente).
         let plan = try chosen(Planner.plan(try weekend(home: Home(day: 19, night: 19, ovenLight: 27),
-                                                       anchor: .readyBy(try at("2026-10-03", 16)), ovenLightAllowed: false)))
+                                                       anchor: .readyBy(try at("2026-10-03", 17)), ovenLightAllowed: false)))
         #expect(plan.options.proofPlace == .ambient)
         #expect(try #require(plan.steps.first { $0.id == "proof" }).place == .ambient)
     }
 
-    @Test("con la casa a 19 °C y el horno con la luz, la fermentación final va al horno, no a la nevera")
-    func coolHouseProofsInOvenLight() throws {
+    @Test("con la casa a 19 °C y el horno con la luz, la masa se templa en el horno y la fermentación final no va a la nevera")
+    func coolHouseUsesOvenLight() throws {
+        // El bloque va al horno con la luz y la masa sale de él caliente: la fermentación final
+        // aprovecha ese calor en la encimera, en vez de ir a la nevera.
         let plan = try chosen(Planner.plan(try weekend(home: Home(day: 19, night: 19, ovenLight: 27),
                                                        anchor: .readyBy(try at("2026-10-03", 16)))))
-        #expect(plan.options.proofPlace == .ovenLight)
-        #expect(try #require(plan.steps.first { $0.id == "proof" }).place == .ovenLight)
-        #expect(plan.steps.contains { $0.action == .preheat })
+        #expect(plan.options.bulkPlace == .ovenLight || plan.options.proofPlace == .ovenLight)
+        #expect(plan.options.proofPlace != .fridge)
+        let proof = try #require(plan.steps.first { $0.id == "proof" })
+        #expect(try #require(proof.meanCelsius) > 19.5)
     }
 
     @Test("ningún paso con manos cae en dormir 23:30–7:30 ni en trabajo L–V 9–17")
@@ -489,17 +492,16 @@ struct PlannerTests {
 
     @Test("un «todavía no» con el refresco hecho y la mezcla pendiente: con levadura de apoyo permitida, la lleva para llegar")
     func yeastBoostAfterRefresh() throws {
-        // Con el refresco, el bloque y la fermentación final el doble de lentos de lo previsto, sin
-        // ayuda el pan llega a las 13:55 como pronto, tarde para las 13:30; con levadura de apoyo, a
-        // las 13:07.
+        // «Todavía no» a las 23:00 del viernes, con el refresco, el bloque y la fermentación final el
+        // doble de lentos de lo previsto: se amasa el sábado a las 7:30 y, sin ayuda, el pan llega a las
+        // 23:15 como pronto, tarde para las 21:00; con levadura de apoyo, a las 20:16.
         let start = try at("2026-10-02", 11, 30)
-        let request = try weekend(anchor: .readyBy(try at("2026-10-03", 13, 30)))
+        let request = try weekend(anchor: .readyBy(try at("2026-10-03", 21)))
         let options = PlanOptions(fermentRatio: 0.15, lastRefreshInoculum: 0.5, bulkPlace: .ambient, proofPlace: .ambient, yeastBoost: false)
         let original = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
         let refresh = try #require(original.steps.first { $0.id == "refresh-1" })
         let slow: [FermentationProcess: Double] = [.refresh(.wheatStarter): 2, .bulk(.wheatStarter): 2, .finalProof(.wheatStarter): 2]
-        let resume = ResumePoint(done: [refresh], at: refresh.start.adding(minutes: refresh.minutes), remainingFraction: 0.3,
-                                 factorOverride: slow)
+        let resume = ResumePoint(done: [refresh], at: try at("2026-10-02", 23), remainingFraction: 0.3, factorOverride: slow)
 
         _ = try noFit(Planner.plan(request, resume: resume, pinned: options, allowYeastBoost: false))
         let plan = try chosen(Planner.plan(request, resume: resume, pinned: options, allowYeastBoost: true))

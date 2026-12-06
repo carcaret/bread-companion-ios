@@ -28,10 +28,28 @@ struct NewPlanTextTests {
         #expect(NewPlanText.vesselDetail(.mold(cm: 20), capacity: 0) == "Ninguno en Ajustes")
     }
 
-    @Test("«¿Cuándo?»: el horno con la luz de este plan y si se puede usar")
+    @Test("«¿Cuándo?»: el horno con luz de este plan, si se usa y a cuánto")
     func ovenLightTexts() {
-        #expect(NewPlanText.ovenLight == "Horno con la luz")
-        #expect(NewPlanText.canUseOvenLight == "Puedo usar el horno con la luz")
+        #expect(NewPlanText.ovenLightSection == "Horno con luz")
+        #expect(NewPlanText.useOvenLight == "Usar")
+        #expect(NewPlanText.ovenLightTemperature == "Temperatura")
+    }
+
+    @Test("«Tu plan»: una fila por espera que va al horno con luz (encendida) y por cada una quitada (apagada)")
+    func ovenLightRows() {
+        let plan = makePlan([
+            makeStep("refresh-1", .refresh(1), place: .ambient), makeStep("refresh-2", .refresh(2), place: .ambient),
+            makeStep("mix", .mix), makeStep("bulk", .bulk, .wait, place: .ovenLight), makeStep("shape", .shape),
+            makeStep("proof", .proof, .wait, place: .ambient),
+        ])
+        #expect(NewPlanText.ovenLightRows(plan, refused: [.proof]) == [
+            NewPlanText.OvenLightRow(use: .bulk, title: "Primera fermentación", isOn: true),
+            NewPlanText.OvenLightRow(use: .proof, title: "Fermentación final", isOn: false),
+        ])
+        // El segundo refresco, quitado, con su nombre; el primero nunca va al horno.
+        #expect(NewPlanText.ovenLightRows(plan, refused: [.refresh]).map(\.title) == ["Segundo refresco", "Primera fermentación"])
+        // Sin nada en el horno ni quitado, no hay filas.
+        #expect(NewPlanText.ovenLightRows(makePlan([makeStep("bulk", .bulk, .wait, place: .ambient)]), refused: []).isEmpty)
     }
 
     @Test("el nombre de cada fermento")

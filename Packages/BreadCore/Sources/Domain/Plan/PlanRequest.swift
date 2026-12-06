@@ -178,6 +178,9 @@ public struct PlanRequest: Codable, Sendable, Equatable {
     /// Si se puede usar el horno apagado con la luz encendida en este plan («Puedo usar el horno con
     /// la luz»). Si no, ningún paso va ahí.
     public let ovenLightAllowed: Bool
+    /// Las esperas que no van al horno con la luz aunque se pueda usar: quitadas al hacer el plan o
+    /// con el pan en marcha («Sin horno»). Las ya empezadas se quedan donde estaban.
+    public internal(set) var ovenLightRefused: Set<OvenLightUse>
 
     public init(
         recipe: Recipe,
@@ -194,7 +197,8 @@ public struct PlanRequest: Codable, Sendable, Equatable {
         starters: [StarterState],
         yeastFactor: Double,
         utcOffsets: UTCOffsets,
-        ovenLightAllowed: Bool = true
+        ovenLightAllowed: Bool = true,
+        ovenLightRefused: Set<OvenLightUse> = []
     ) {
         self.recipe = recipe
         self.ferment = ferment
@@ -211,13 +215,14 @@ public struct PlanRequest: Codable, Sendable, Equatable {
         self.yeastFactor = yeastFactor
         self.utcOffsets = utcOffsets
         self.ovenLightAllowed = ovenLightAllowed
+        self.ovenLightRefused = ovenLightRefused
     }
 }
 
 extension PlanRequest {
     /// Una petición guardada antes de poder elegir el recipiente no lo trae: es el de su receta
     /// (la olla del trigo, el molde del centeno). Tampoco trae el interruptor del horno con la luz: se
-    /// podía usar.
+    /// podía usar; ni las esperas sin horno: ninguna.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let recipe = try c.decode(Recipe.self, forKey: .recipe)
@@ -236,6 +241,7 @@ extension PlanRequest {
             starters: try c.decode([StarterState].self, forKey: .starters),
             yeastFactor: try c.decode(Double.self, forKey: .yeastFactor),
             utcOffsets: try c.decode(UTCOffsets.self, forKey: .utcOffsets),
-            ovenLightAllowed: try c.decodeIfPresent(Bool.self, forKey: .ovenLightAllowed) ?? true)
+            ovenLightAllowed: try c.decodeIfPresent(Bool.self, forKey: .ovenLightAllowed) ?? true,
+            ovenLightRefused: try c.decodeIfPresent(Set<OvenLightUse>.self, forKey: .ovenLightRefused) ?? [])
     }
 }

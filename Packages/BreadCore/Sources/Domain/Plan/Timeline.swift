@@ -12,7 +12,6 @@ struct Timeline {
         /// Lo antes que puede acabar.
         var end: Instant
         var fermentation: Fermentation?
-        let mixedAt: Instant
         let isDone: Bool
     }
 
@@ -53,6 +52,9 @@ struct Timeline {
     /// Lo antes que acaba la espera abierta (el pico de un refresco, p. ej.).
     var openWaitEnd: Instant? { open?.end }
 
+    /// Dónde empezaría ahora una espera: al acabar lo anterior.
+    var waitStart: Instant { earliest(notBefore: nil) }
+
     /// Un paso hecho, si lo está.
     func doneStep(_ id: StepID) -> PlannedStep? { done[id] }
 
@@ -66,7 +68,7 @@ struct Timeline {
         _ id: StepID, attended: Int, inclusiveEnd: Bool = false, notBefore: Instant? = nil,
         make: (Instant) throws -> PlannedStep
     ) throws -> PlannedStep {
-        if let step = done[id] { return adoptDone(step, wait: nil, mixedAt: nil) }
+        if let step = done[id] { return adoptDone(step, wait: nil) }
         _ = try enterResume(startsFermentation: false)
         let start = attend(earliest(notBefore: notBefore), minutes: attended, inclusiveEnd: inclusiveEnd)
         settle(at: start)
@@ -86,44 +88,42 @@ struct Timeline {
     ) throws -> PlannedStep {
         if let step = done[id] {
             let (_, fermentation) = try make(step.start)
-            return adoptDone(step, wait: fermentation, mixedAt: step.start)
+            return adoptDone(step, wait: fermentation)
         }
         let fraction = try enterResume(startsFermentation: true)
         let start = attend(earliest(notBefore: notBefore), minutes: PlannedStep.mixingMinutes, inclusiveEnd: false)
         settle(at: start)
         let (made, fermentation) = try make(start)
         var step = made
-        let ideal = try fermentation.minutes(start: start, mixedAt: start, home: home, offsets: offsets, fraction: fraction,
+        let ideal = try fermentation.minutes(start: start, home: home, offsets: offsets, fraction: fraction,
                                              coldStart: fraction >= 1)
         step.start = start
         step.minutes = ideal
         step.idealMinutes = ideal
-        step.meanCelsius = fermentation.meanCelsius(start: start, minutes: ideal, mixedAt: start, home: home, offsets: offsets)
+        step.meanCelsius = fermentation.meanCelsius(start: start, minutes: ideal, home: home, offsets: offsets)
         step.process = fermentation.process
         step.factor = fermentation.factor
-        openWait(step, fermentation: fermentation, mixedAt: start)
+        openWait(step, fermentation: fermentation)
         cursor = start.adding(minutes: PlannedStep.mixingMinutes)
         return step
     }
 
-    /// Una espera que empieza en cuanto acaba lo anterior: de fermentación (con `fermentation`,
-    /// mezclada en `mixedAt`; si es `nil`, al empezar la espera) o de `minutes` minutos fijos
-    /// (reposo, enfriado).
+    /// Una espera que empieza en cuanto acaba lo anterior: de fermentación (con `fermentation`) o de
+    /// `minutes` minutos fijos (reposo, enfriado).
     @discardableResult
     mutating func wait(
-        _ id: StepID, action: StepAction, place: Place, fermentation: Fermentation?, mixedAt: Instant? = nil, minutes: Int = 0
+        _ id: StepID, action: StepAction, place: Place, fermentation: Fermentation?, minutes: Int = 0
     ) throws -> PlannedStep {
-        if let step = done[id] { return adoptDone(step, wait: fermentation, mixedAt: mixedAt ?? step.start) }
+        if let step = done[id] { return adoptDone(step, wait: fermentation) }
         let fraction = try enterResume(startsFermentation: fermentation != nil)
         var start = offsets.localize(earliest(notBefore: nil))
         // Un control pendiente se hace al acabar la espera que controla; esta empieza después.
         if pendingControl != nil { start = attend(start, minutes: 0, inclusiveEnd: true) }
         settle(at: start)
-        let mixedAt = mixedAt ?? start
         var step = PlannedStep(id: id, action: action, kind: .wait, start: start, minutes: minutes, place: place)
         var fermentation = fermentation
         if let waiting = fermentation {
-            let ideal = try waiting.minutes(start: start, mixedAt: mixedAt, home: home, offsets: offsets, fraction: fraction,
+            let ideal = try waiting.minutes(start: start, home: home, offsets: offsets, fraction: fraction,
                                             coldStart: fraction >= 1)
             if let tail = waiting.ambientTailMinutes, waiting.ambientFrom == nil {
                 fermentation = waiting.settled(start: start, minutes: ideal, tail: tail)
@@ -131,11 +131,11 @@ struct Timeline {
             guard let fermentation else { throw PlanFailure.invalidOptions }
             step.minutes = ideal
             step.idealMinutes = ideal
-            step.meanCelsius = fermentation.meanCelsius(start: start, minutes: ideal, mixedAt: mixedAt, home: home, offsets: offsets)
+            step.meanCelsius = fermentation.meanCelsius(start: start, minutes: ideal, home: home, offsets: offsets)
             step.process = fermentation.process
             step.factor = fermentation.factor
         }
-        openWait(step, fermentation: fermentation, mixedAt: mixedAt)
+        openWait(step, fermentation: fermentation)
         cursor = start
         return step
     }
@@ -188,7 +188,7 @@ struct Timeline {
     mutating func control(of controlledID: StepID, signals: [String]) throws {
         let id = StepID.control(of: controlledID)
         if let step = done[id] {
-            adoptDone(step, wait: nil, mixedAt: nil)
+            adoptDone(step, wait: nil)
             return
         }
         _ = try enterResume(startsFermentation: false)
@@ -273,27 +273,27 @@ struct Timeline {
         var step = steps[wait.index]
         step.minutes = instant - step.start
         if let fermentation = wait.fermentation {
-            step.meanCelsius = fermentation.meanCelsius(start: step.start, minutes: step.minutes, mixedAt: wait.mixedAt, home: home,
+            step.meanCelsius = fermentation.meanCelsius(start: step.start, minutes: step.minutes, home: home,
                                                         offsets: offsets)
         }
         steps[wait.index] = step
     }
 
-    private mutating func openWait(_ step: PlannedStep, fermentation: Fermentation?, mixedAt: Instant) {
+    private mutating func openWait(_ step: PlannedStep, fermentation: Fermentation?) {
         steps.append(step)
         open = OpenWait(index: steps.count - 1, end: step.start.adding(minutes: step.minutes),
-                        fermentation: fermentation, mixedAt: mixedAt, isDone: false)
+                        fermentation: fermentation, isDone: false)
     }
 
     /// Copia un paso hecho tal cual. Si es una espera, queda abierta para lo que queda.
     @discardableResult
-    private mutating func adoptDone(_ step: PlannedStep, wait fermentation: Fermentation?, mixedAt: Instant?) -> PlannedStep {
+    private mutating func adoptDone(_ step: PlannedStep, wait fermentation: Fermentation?) -> PlannedStep {
         settlePending()
         open = nil
         steps.append(step)
         if step.kind == .wait || isMixAndWait(step.action) {
             open = OpenWait(index: steps.count - 1, end: step.start.adding(minutes: step.minutes),
-                            fermentation: fermentation, mixedAt: mixedAt ?? step.start, isDone: true)
+                            fermentation: fermentation, isDone: true)
         }
         cursor = step.start.adding(minutes: step.attendedMinutes)
         return step
@@ -307,10 +307,12 @@ struct Timeline {
     }
 
     /// En el primer paso no hecho de una reanudación, el reloj salta a `at`. Si lo abierto es una
-    /// espera de fermentación ya hecha, lo que queda de ella dura el modelo desde `at` ×
-    /// `remainingFraction` (sin arranque en frío); si la espera empezó hace menos que su arranque en
-    /// frío (un refresco recién sacado de la nevera), lo que queda de él va antes. Devuelve la
-    /// fracción para el propio paso si es una espera de fermentación (1 en cualquier otro caso).
+    /// espera de fermentación ya hecha, acaba cuando diga el modelo con la espera entera desde su
+    /// inicio (y su historia: si salió del horno, desde entonces fuera), no antes de `at`; con
+    /// `remainingFraction`, lo que tarda desde `at` en hacer esa parte (sin arranque en frío, salvo lo
+    /// que quede de él si la espera empezó hace menos: un refresco recién sacado de la nevera).
+    /// Devuelve la fracción para el propio paso si es una espera de fermentación que empieza en `at`
+    /// (1 en cualquier otro caso).
     private mutating func enterResume(startsFermentation: Bool) throws -> Double {
         guard let resume, !resumed else { return 1 }
         resumed = true
@@ -318,20 +320,32 @@ struct Timeline {
         if startsFermentation {
             // Una espera nueva empieza en `at`: la hecha que estuviera abierta se da por acabada.
             open = nil
-            return resume.remainingFraction
+            return resume.remainingFraction ?? 1
         }
         guard var wait = open else { return 1 }
         wait.end = resume.at
         if let fermentation = wait.fermentation {
-            // Lo que quede del arranque en frío va primero; lo que avanza empieza al acabar.
-            var coldLeft = 0
-            if let days = fermentation.coldStartDays, fermentation.fixedMinutes == nil {
-                coldLeft = Swift.max(0, FermentationModel.coldStartMinutes(days: days) - (resume.at - wait.mixedAt))
+            var step = steps[wait.index]
+            if let fraction = resume.remainingFraction {
+                // Lo que quede del arranque en frío va primero; lo que avanza empieza al acabar.
+                var coldLeft = 0
+                if let days = fermentation.coldStartDays, fermentation.fixedMinutes == nil {
+                    coldLeft = Swift.max(0, FermentationModel.coldStartMinutes(days: days) - (resume.at - fermentation.initialAt))
+                }
+                let progressStart = resume.at.adding(minutes: coldLeft)
+                let remaining = try fermentation.minutes(start: progressStart, home: home, offsets: offsets, fraction: fraction,
+                                                         coldStart: false)
+                wait.end = progressStart.adding(minutes: remaining)
+            } else {
+                let whole = try fermentation.minutes(start: step.start, home: home, offsets: offsets, fraction: 1, coldStart: true)
+                wait.end = later(step.start.adding(minutes: whole), resume.at)
             }
-            let progressStart = resume.at.adding(minutes: coldLeft)
-            let remaining = try fermentation.minutes(start: progressStart, mixedAt: wait.mixedAt, home: home, offsets: offsets,
-                                                     fraction: resume.remainingFraction, coldStart: false)
-            wait.end = progressStart.adding(minutes: remaining)
+            // Si la masa sale ahora del horno con la luz, lo previsto para la espera pasa a ser lo que
+            // ya lleva más lo que le falta fuera (es con lo que se compara al responder su control).
+            if resume.ovenLightOut[step.id] == resume.at {
+                step.idealMinutes = wait.end - step.start
+                steps[wait.index] = step
+            }
         }
         open = wait
         return 1

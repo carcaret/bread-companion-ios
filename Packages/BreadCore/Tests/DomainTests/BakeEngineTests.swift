@@ -136,7 +136,8 @@ struct BakeEngineTests {
         }
         #expect(changes == following.map { PlanChange(stepID: $0.id, field: .start(old: $0.start, new: $0.start.adding(minutes: 40))) })
         #expect(changes.first?.stepID == "proof")
-        #expect(startChange(changes, "proof") == ["12:00", "12:40"])
+        let proof = try step(bake.plan, "proof").start
+        #expect(startChange(changes, "proof") == [clock(proof), clock(proof.adding(minutes: 40))])
     }
 
     @Test("'todavía no' en el refresco 1 a las 22:55: no se diluye; sin masa madre para un refresco 1:1 o 1:2, se espera a las 7:30")
@@ -162,10 +163,10 @@ struct BakeEngineTests {
         #expect(try step(after.plan, "control-refresh-1").start == next.start)
         #expect(isClose(try #require(after.factorOverride[.refresh(.wheatStarter)]), Double(answeredAt - refresh.start) / 0.7 / 450,
                         digits: 9))
-        #expect(startChange(changes, "control-refresh-1") == ["22:00", "07:30"])
+        #expect(startChange(changes, "control-refresh-1") == [clock(try step(bake.plan, "control-refresh-1").start), "07:30"])
     }
 
-    @Test("'todavía no' a las 23:15 tras un arranque 1:10:6: se sigue ya con un refresco 2 de inóculo 1 o 0,5, no diluido")
+    @Test("'todavía no' a las 23:00 tras un arranque 1:10:6: se sigue ya con un refresco 2 de inóculo 1 o 0,5, no diluido")
     func notYetGoesOnWithoutDiluting() throws {
         // El arranque 1:10:6 da 85 g: hay masa madre para un refresco 1:2 antes de dormir.
         let start = try at("2026-10-02", 11)
@@ -177,7 +178,8 @@ struct BakeEngineTests {
         let (bake, _) = BakeEngine.markDone(Bake(id: "horneada", request: request, plan: plan), stepID: "refresh-1",
                                             at: refresh.start.adding(minutes: 10))
         let control = try step(bake.plan, "control-refresh-1")
-        #expect(control.start == (try at("2026-10-02", 23, 15)))
+        // Antes de dormir (23:30): se puede seguir ya.
+        #expect(control.start == (try at("2026-10-02", 23)))
         let (after, _) = BakeEngine.answer(bake, stepID: "control-refresh-1", .notYet, at: control.start)
 
         #expect(after.done["control-refresh-1"] == control.start)
@@ -378,8 +380,8 @@ struct BakeEngineTests {
 
     @Test("'todavía no' sin ningún plan posible: el plan no cambia, sin cambios, y el control se apunta")
     func notYetWithoutAnyPlan() throws {
-        // Un solo refresco (no hay siguiente con el que seguir ya). 40 h después iría unas 10 veces
-        // más lento de lo previsto: el refresco pasa de 48 h.
+        // Un solo refresco (no hay siguiente con el que seguir ya). 200 h después iría unas 50 veces
+        // más lento de lo previsto: lo que le falta (el 30 %) pasa de 48 h.
         let start = try at("2026-10-02", 11, 30)
         let request = try weekend(readyBy: try at("2026-10-03", 13, 30))
         let options = PlanOptions(fermentRatio: 0.15, lastRefreshInoculum: 0.5, bulkPlace: .ambient, proofPlace: .ambient, yeastBoost: false)
@@ -387,7 +389,7 @@ struct BakeEngineTests {
         let refresh = try step(plan, "refresh-1")
         let (bake, _) = BakeEngine.markDone(Bake(id: "horneada", request: request, plan: plan), stepID: "refresh-1",
                                             at: refresh.start.adding(minutes: 10))
-        let (after, changes) = BakeEngine.answer(bake, stepID: "control-refresh-1", .notYet, at: refresh.start.adding(minutes: 40 * 60))
+        let (after, changes) = BakeEngine.answer(bake, stepID: "control-refresh-1", .notYet, at: refresh.start.adding(minutes: 200 * 60))
 
         #expect(changes.isEmpty)
         #expect(after.plan == bake.plan)
@@ -467,9 +469,9 @@ struct BakeEngineTests {
 
     @Test("un refresco marcado 40 min tarde mueve su control unos 40 min: la espera no vuelve a empezar ni suma sus 10 min de manos")
     func lateRefreshKeepsItsWait() throws {
-        // El refresco 2 del 3 de octubre (22:00, de noche a 20 °C hasta las 7:30): marcado 40 min
-        // tarde, su control va de las 7:30 a las 8:10.
-        let request = try october3()
+        // El refresco 2 del 3 de octubre sin huecos (con el sueño, el control se queda a las 7:30 y
+        // el retraso no se vería): marcado 40 min tarde, su control se mueve unos 40 min.
+        let request = try october3(gaps: [])
         let bake = try plannedBake(request)
         let refresh = try step(bake.plan, "refresh-2")
         let (late, _) = BakeEngine.markDone(bake, stepID: "refresh-2", at: refresh.start.adding(minutes: 50))
@@ -648,7 +650,8 @@ struct BakeEngineTests {
 
     @Test("la horneada guarda la hora de listo con que empezó y no cambia al replanificar")
     func firstReadyStaysFixed() throws {
-        let bake = try october3WithFirstRefresh()
+        // Por la tarde, lejos del sueño: «Todavía no» retrasa el pan.
+        let bake = try october3AfternoonWithFirstRefresh()
         #expect(bake.firstReady == bake.plan.ready)
         let first = bake.plan.ready
         let control = try step(bake.plan, "control-refresh-1")

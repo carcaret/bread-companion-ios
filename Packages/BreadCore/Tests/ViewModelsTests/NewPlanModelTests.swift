@@ -382,9 +382,10 @@ struct NewPlanModelTests {
     }
 
     // Antes, con levadura fresca salía un plan que amasaba a las 23:00 y dejaba la masa sola toda la
-    // noche (el bloque de 1 h 45 min alargado a casi 10 h); ahora eso es un conflicto y el más
-    // cercano amasa el sábado a las 7:30 y llega algo tarde.
-    @Test("el primer arranque (los tests de interfaz, «-sin-datos»): con levadura fresca no llega, y el más cercano amasa por la mañana; con fermento de víspera tampoco llega")
+    // noche (el bloque de 1 h 45 min alargado a casi 10 h); ahora eso es un conflicto. Desde que la
+    // masa guarda el calor (`DoughTemperature`), la fermentación final aprovecha el del bloque en el
+    // horno con la luz y amasando el sábado a las 7:30 llega a las 14:00.
+    @Test("el primer arranque (los tests de interfaz, «-sin-datos»): con levadura fresca amasa por la mañana y llega; con fermento de víspera, sin el horno con la luz y la casa a 20 °C, no llega")
     func firstRunAtNight() async throws {
         // Como la demo: vie 2 oct a las 22:55.
         let store = InMemoryBreadDataStore()
@@ -395,17 +396,51 @@ struct NewPlanModelTests {
         let model = NewPlanModel(app: app, clock: clock)
         model.draft.ferment = .freshYeast
         model.compute()
-        guard case .noFit(let message, .some(let closest)) = try #require(model.result) else {
+        guard case .plan(let plan) = try #require(model.result) else {
+            Issue.record("se esperaba un plan: \(String(describing: model.result))")
+            return
+        }
+        #expect(try #require(plan.steps.first { $0.id == "mix" }).start == (try at("2026-10-03", 7, 30)))
+        // Con fermento de víspera, sin el horno con la luz y la casa a 20 °C de día no llega (el test de
+        // interfaz de «no llega»); a 21 °C, sí.
+        model.draft.ferment = .yeastPreferment
+        model.draft.canUseOvenLight = false
+        model.compute()
+        guard case .plan = try #require(model.result) else {
+            Issue.record("se esperaba un plan a 21 °C: \(String(describing: model.result))")
+            return
+        }
+        model.draft.day = 20
+        model.compute()
+        guard case .noFit(let message, .some) = try #require(model.result) else {
             Issue.record("se esperaba noFit con el más cercano: \(String(describing: model.result))")
             return
         }
         #expect(message.hasPrefix("No llega a la hora"), "\(message)")
-        #expect(try #require(closest.steps.first { $0.id == "mix" }).start == (try at("2026-10-03", 7, 30)))
-        model.draft.ferment = .yeastPreferment
+    }
+
+    @Test("«Tu plan»: el horno con luz por espera; quitar una rehace el plan sin ella y deja su fila apagada para volver a ponerla")
+    func ovenLightPerWait() async throws {
+        var data = try october3()
+        data.settings.home = Home(day: 19, night: 17, ovenLight: 27)
+        let store = InMemoryBreadDataStore()
+        try await store.save(data)
+        let app = AppModel(store: store, clock: try clock(), reminders: nil, recipes: try RecipeCatalog.all(), guide: [])
+        await app.start()
+        let model = NewPlanModel(app: app, clock: try clock())
+        model.draft.anchor = .readyBy(try at("2026-10-03", 16))
         model.compute()
-        guard case .noFit(_, .some) = try #require(model.result) else {
-            Issue.record("se esperaba noFit con el más cercano: \(String(describing: model.result))")
-            return
-        }
+        let on = model.ovenLightRows
+        let first = try #require(on.first)
+        #expect(on.allSatisfy { $0.isOn })
+
+        model.setOvenLight(first.use, on: false)
+        #expect(model.draft.ovenLightRefused == [first.use])
+        #expect(model.planRequest?.ovenLightRefused == [first.use])
+        let row = try #require(model.ovenLightRows.first { $0.use == first.use })
+        #expect(!row.isOn)
+
+        model.setOvenLight(first.use, on: true)
+        #expect(model.draft.ovenLightRefused.isEmpty)
     }
 }

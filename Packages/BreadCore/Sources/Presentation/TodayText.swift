@@ -53,6 +53,11 @@ public enum TodayText {
     public static let signals = "Qué mirar"
     public static let ok = "Vale"
     public static let cancel = "Cancelar"
+    /// «Sin horno» en una espera en el horno con luz, y su pregunta: solo esa espera o todo lo que queda.
+    public static let withoutOvenLight = "Sin horno"
+    public static let withoutOvenLightTitle = "¿Sin horno?"
+    public static let withoutOvenLightThisStep = "Este paso"
+    public static let withoutOvenLightWholeBake = "Todo el pan"
     public static let finishTitle = "Terminar la horneada"
     public static let notePlaceholder = "Nota (opcional): cómo ha salido"
     public static let save = "Guardar"

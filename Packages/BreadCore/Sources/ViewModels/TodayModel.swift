@@ -52,6 +52,8 @@ public final class TodayModel {
         public let action: Action?
         /// En el paso con manos de ahora que aún no toca (sin «Hecho»), a qué hora toca: «Toca a las 07:30».
         public let due: String?
+        /// Una espera en el horno con luz que no ha acabado: lleva «Sin horno» (`BakeEngine.canGoWithoutOvenLight`).
+        public let canGoWithoutOvenLight: Bool
     }
 
     /// Cuántos minutos antes de su hora sale «Hecho» en el paso con manos de ahora.
@@ -133,6 +135,14 @@ public final class TodayModel {
         await apply(next, changes: changes, to: bake)
     }
 
+    /// «Sin horno» en una espera en el horno con luz: solo esa («Este paso») o todo lo que queda
+    /// («Todo el pan»). Si la masa está dentro, sale ahora. Si el plan cambia, deja `changes`.
+    public func withoutOvenLight(_ stepID: StepID, wholeBake: Bool) async {
+        guard let bake else { return }
+        let (next, changes) = BakeEngine.withoutOvenLight(bake, stepID: stepID, wholeBake: wholeBake, at: clock.now())
+        await apply(next, changes: changes, to: bake)
+    }
+
     /// «Vale» en «Qué ha cambiado».
     public func dismissChanges() {
         changes = nil
@@ -198,8 +208,9 @@ public final class TodayModel {
             }
         }
         return StepRow(id: step.id, time: TimeText.hourMinute(step.start), title: StepText.title(step, in: bake.plan),
-                       lines: step.kind == .control ? step.signals : StepText.lines(step), why: StepText.why(step),
-                       guideEntry: StepText.guideEntry(step), state: state, action: action, due: due)
+                       lines: step.kind == .control ? step.signals : StepText.lines(step, outOfOvenAt: bake.ovenLightOut[step.id]),
+                       why: StepText.why(step), guideEntry: StepText.guideEntry(step), state: state, action: action, due: due,
+                       canGoWithoutOvenLight: BakeEngine.canGoWithoutOvenLight(bake, stepID: step.id, at: now))
     }
 
     /// Un rato en que no se puede durante el plan, con su texto.

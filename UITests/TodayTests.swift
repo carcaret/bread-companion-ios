@@ -37,6 +37,30 @@ final class TodayTests: XCTestCase {
         XCTAssertTrue(app.buttons[AccessibilityID.todayStep("refresh-1")].appears(timeout: 5), app.debugDescription)
     }
 
+    /// El bloque de la demo va al horno con luz: «Sin horno» pregunta si solo ese paso o todo el pan,
+    /// y «Este paso» rehace el plan y enseña qué ha cambiado.
+    @MainActor
+    func testSinHornoEnElBloque() {
+        let app = XCUIApplication.launchDemo()
+        let withoutOven = app.buttons[AccessibilityID.todayWithoutOvenLight("bulk")]
+        XCTAssertTrue(app.buttons[AccessibilityID.todayStep("control-refresh-1")].appears(timeout: 20), app.debugDescription)
+        app.scrollTo(withoutOven, swipes: 12)
+        XCTAssertTrue(withoutOven.isHittable, app.debugDescription)
+        XCTAssertEqual(withoutOven.label, "Sin horno")
+        withoutOven.tap()
+        // En el cuadro de confirmación, iOS anida cada botón en otro con el mismo identificador: el de fuera.
+        let thisStep = app.buttons[AccessibilityID.withoutOvenLightThisStep].firstMatch
+        XCTAssertTrue(thisStep.appears(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons[AccessibilityID.withoutOvenLightWholeBake].firstMatch.exists)
+        capture(app, "13-sin-horno")
+
+        thisStep.tap()
+        let ok = app.buttons[AccessibilityID.changesOK]
+        XCTAssertTrue(ok.appears(timeout: 10), app.debugDescription)
+        ok.tap()
+        XCTAssertTrue(withoutOven.waitForNonExistence(timeout: 10), app.debugDescription)
+    }
+
     /// Tras «Sí» en el control, el paso de ahora es con manos: «Hecho» lo marca.
     @MainActor
     func testHechoMarcaElPasoConManos() {

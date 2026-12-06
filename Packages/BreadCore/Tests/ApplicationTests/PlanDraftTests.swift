@@ -225,15 +225,18 @@ struct PlanDraftTests {
         #expect(request.ovenLightAllowed)
     }
 
-    @Test("el horno con la luz de este plan: su temperatura y si se puede usar van en la petición")
+    @Test("el horno con la luz de este plan: su temperatura, si se puede usar y las esperas sin él van en la petición")
     func ovenLightInRequest() throws {
         let wheat = try recipe("wheat")
         var draft = PlanDraft(recipe: wheat, data: data(), now: try at("2026-10-02", 11), utcOffsets: UTCOffsets(fixed: offset))
+        #expect(draft.ovenLightRefused.isEmpty)
         draft.ovenLight = 29
         draft.canUseOvenLight = false
+        draft.ovenLightRefused = [.bulk]
         let request = try #require(draft.request(recipes: [wheat], data: data(), offsets: UTCOffsets(fixed: offset)))
         #expect(request.home == Home(day: 24, night: 20, ovenLight: 29))
         #expect(!request.ovenLightAllowed)
+        #expect(request.ovenLightRefused == [.bulk])
     }
 
     @Test("sin la receta del borrador no hay petición")

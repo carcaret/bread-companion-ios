@@ -67,6 +67,18 @@ struct DemoSeedTests {
         #expect(doneChanges.isEmpty)
     }
 
+    // El test de interfaz de «Sin horno» (UITests/TodayTests.swift) cuenta con esto.
+    @Test("en la demo, el bloque va al horno con luz y «Sin horno» en él cambia el plan")
+    func bulkInOvenLight() throws {
+        let bake = try #require(try data().activeBake)
+        let now = try now()
+        #expect(try #require(bake.plan.steps.first { $0.id == "bulk" }).place == .ovenLight)
+        #expect(BakeEngine.canGoWithoutOvenLight(bake, stepID: "bulk", at: now))
+        let (after, changes) = BakeEngine.withoutOvenLight(bake, stepID: "bulk", wholeBake: false, at: now)
+        #expect(!changes.isEmpty)
+        #expect(!BakeEngine.canGoWithoutOvenLight(after, stepID: "bulk", at: now))
+    }
+
     @Test("en el historial, una horneada con la nota «Se aplanó al sacarla»")
     func historyWithNote() throws {
         let history = try data().history

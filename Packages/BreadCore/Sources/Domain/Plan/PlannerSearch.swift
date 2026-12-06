@@ -144,6 +144,11 @@ struct Search {
             refreshPlaces.removeAll { $0 == .ovenLight }
             proofs.removeAll { $0.0 == .ovenLight }
         }
+        // Las esperas sin horno («Sin horno»); si ya empezaron, la opción queda fijada más abajo.
+        let refused = request.ovenLightRefused
+        if refused.contains(.bulk) { bulkPlaces.removeAll { $0 == .ovenLight } }
+        if refused.contains(.refresh) { refreshPlaces.removeAll { $0 == .ovenLight } }
+        if refused.contains(.proof) { proofs.removeAll { $0.0 == .ovenLight } }
         if let minimum = limits.minimumNextRefreshInoculum {
             // El siguiente refresco no hecho es el de arranque si no está hecho; si no, el último.
             let done = Set(resume?.done.map(\.id) ?? [])

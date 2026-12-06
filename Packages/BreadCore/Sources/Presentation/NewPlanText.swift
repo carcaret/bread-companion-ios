@@ -56,8 +56,11 @@ public enum NewPlanText {
     public static let homeSection = "Temperatura de casa"
     public static let day = "De día"
     public static let night = "De noche"
-    public static let ovenLight = "Horno con la luz"
-    public static let canUseOvenLight = "Puedo usar el horno con la luz"
+    /// El horno apagado con la luz encendida: la sección, si se usa y a cuánto está. En «Tu plan»,
+    /// la sección de las esperas que van a él.
+    public static let ovenLightSection = PlaceText.ovenLight
+    public static let useOvenLight = "Usar"
+    public static let ovenLightTemperature = "Temperatura"
     public static let gapsSection = "No puedo actuar"
     public static let fromSettings = "De ajustes"
     public static let addGap = "Añadir un hueco solo para este plan"
@@ -164,6 +167,38 @@ public enum NewPlanText {
             index = last + 1
         }
         return rows
+    }
+
+    /// Una espera que va al horno con luz en el plan (encendida) o que se ha quitado de él (apagada).
+    public struct OvenLightRow: Equatable, Sendable, Identifiable {
+        public let use: OvenLightUse
+        public let title: String
+        public let isOn: Bool
+
+        public var id: OvenLightUse { use }
+
+        public init(use: OvenLightUse, title: String, isOn: Bool) {
+            self.use = use
+            self.title = title
+            self.isOn = isOn
+        }
+    }
+
+    /// Las esperas del plan que van al horno con luz y las quitadas (`refused`), en el orden del pan,
+    /// con el nombre de su paso. El primer refresco, el de víspera, nunca va al horno.
+    public static func ovenLightRows(_ plan: Plan, refused: Set<OvenLightUse>) -> [OvenLightRow] {
+        OvenLightUse.allCases.compactMap { use in
+            let waits = plan.steps.filter { step in
+                guard OvenLightUse(step.action) == use else { return false }
+                if let number = step.id.refreshNumber { return number > 1 }
+                return step.kind == .wait
+            }
+            if let inOven = waits.first(where: { $0.place == .ovenLight }) {
+                return OvenLightRow(use: use, title: StepText.title(inOven, in: plan), isOn: true)
+            }
+            guard refused.contains(use), let first = waits.first else { return nil }
+            return OvenLightRow(use: use, title: StepText.title(first, in: plan), isOn: false)
+        }
     }
 
     /// «Sáb 08:00».

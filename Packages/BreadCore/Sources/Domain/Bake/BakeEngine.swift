@@ -1,6 +1,7 @@
-/// Lo que pasa cuando el usuario sigue el plan: marca pasos y responde controles. Si hace falta, la
-/// app rehace sola lo que queda con el planificador y devuelve lo que ha cambiado; el usuario nunca
-/// decide un cambio. Son las dos únicas operaciones que cambian el plan de una horneada.
+/// Lo que pasa cuando el usuario sigue el plan: marca pasos, responde controles y, si no puede usar
+/// el horno con la luz, lo dice («Sin horno»). Si hace falta, la app rehace sola lo que queda con el
+/// planificador y devuelve lo que ha cambiado. Son las únicas operaciones que cambian el plan de una
+/// horneada.
 ///
 /// Un paso se marca al acabar sus manos: empezó a la hora marcada menos sus `attendedMinutes`. Lo
 /// que hay en el plan hasta el último paso marcado (o hasta el control que se responde) cuenta como
@@ -33,10 +34,9 @@ public enum BakeEngine {
         var marked = bake
         marked.done[stepID] = at
         guard at.adding(minutes: -step.attendedMinutes) - step.start > lateMinutes else { return (marked, []) }
-        // Lo que estaba fermentando sigue: no vuelve a empezar desde `at`.
-        let done = doneSteps(marked, through: lastDoneIndex(marked), moving: stepID)
-        let fraction = remainingFraction(of: done, at: at, controls: marked.controls)
-        let resume = ResumePoint(done: done, at: at, remainingFraction: fraction, factorOverride: marked.factorOverride)
+        // Lo que estaba fermentando sigue: no vuelve a empezar desde `at`; le falta lo que diga el modelo.
+        let resume = resumePoint(marked, through: lastDoneIndex(marked), moving: stepID, at: at, remainingFraction: nil,
+                                 factorOverride: marked.factorOverride)
         return replan(marked, resume: resume, boost: [bake.plan.options.yeastBoost])
     }
 
@@ -121,6 +121,51 @@ public enum BakeEngine {
         }
     }
 
+    // MARK: - Sin horno
+
+    /// Si se puede decir «Sin horno» en `stepID` a la hora `at`: es una espera en el horno con la luz
+    /// (un refresco del día, el bloque o la fermentación final), su masa no ha salido ya y la espera no
+    /// ha acabado (nada hecho detrás salvo los pliegues, que van dentro del bloque).
+    public static func canGoWithoutOvenLight(_ bake: Bake, stepID: StepID, at: Instant) -> Bool {
+        guard bake.ovenLightOut[stepID] == nil, let index = bake.plan.steps.firstIndex(where: { $0.id == stepID }) else { return false }
+        let step = bake.plan.steps[index]
+        guard OvenLightUse(step.action) != nil, step.place == .ovenLight else { return false }
+        return !bake.plan.steps[(index + 1)...].contains { later in
+            if case .fold = later.action { return false }
+            return bake.done[later.id] != nil
+        }
+    }
+
+    /// «Sin horno» en `stepID`: esa espera (`wholeBake` falso: «Este paso») o todas las que quedan
+    /// («Todo el pan») dejan de ir al horno con la luz y se rehace lo que queda desde `at`. Si la masa
+    /// ya está dentro, sale en `at` (`Bake.ovenLightOut`): la espera no vuelve a empezar y lo que le
+    /// falta va enfriándose a temperatura ambiente. Si no se puede (`canGoWithoutOvenLight`), nada cambia.
+    public static func withoutOvenLight(_ bake: Bake, stepID: StepID, wholeBake: Bool, at: Instant) -> (Bake, [PlanChange]) {
+        guard canGoWithoutOvenLight(bake, stepID: stepID, at: at),
+              let index = bake.plan.steps.firstIndex(where: { $0.id == stepID }),
+              let use = OvenLightUse(bake.plan.steps[index].action)
+        else { return (bake, []) }
+        var next = bake
+        next.request.ovenLightRefused.formUnion(wholeBake ? Set(OvenLightUse.allCases) : [use])
+        var through = lastDoneIndex(bake)
+        if isInside(bake, at: index, now: at) {
+            next.ovenLightOut[stepID] = at
+            through = Swift.max(through, index)
+        }
+        let resume = resumePoint(next, through: through, moving: stepID, at: at, remainingFraction: nil,
+                                 factorOverride: next.factorOverride)
+        return replan(next, resume: resume, boost: [bake.plan.options.yeastBoost])
+    }
+
+    /// Si la masa de la espera `index` ya está dentro: un refresco, desde que se marca; el bloque y la
+    /// fermentación final, desde su hora si todo lo de antes con manos o control está hecho.
+    private static func isInside(_ bake: Bake, at index: Int, now: Instant) -> Bool {
+        let step = bake.plan.steps[index]
+        if step.kind == .hands { return bake.done[step.id] != nil }
+        guard now >= step.start else { return false }
+        return bake.plan.steps[..<index].allSatisfy { ($0.kind != .hands && $0.kind != .control) || bake.done[$0.id] != nil }
+    }
+
     // MARK: - Rehacer
 
     /// Un plan rehecho: si encaja y, si no, cuánto se retrasa.
@@ -191,11 +236,13 @@ public enum BakeEngine {
     /// constructor se la aplica a la primera fermentación que empieza en `at` (un refresco nuevo),
     /// que con 0 no duraría nada.
     private static func resumePoint(
-        _ bake: Bake, through last: Int, moving id: StepID, at: Instant, remainingFraction: Double,
+        _ bake: Bake, through last: Int, moving id: StepID, at: Instant, remainingFraction: Double?,
         factorOverride: [FermentationProcess: Double]
     ) -> ResumePoint {
-        ResumePoint(done: doneSteps(bake, through: last, moving: id), at: at, remainingFraction: remainingFraction,
-                    factorOverride: factorOverride)
+        var resume = ResumePoint(done: doneSteps(bake, through: last, moving: id), at: at, remainingFraction: remainingFraction,
+                                 factorOverride: factorOverride)
+        resume.ovenLightOut = bake.ovenLightOut
+        return resume
     }
 
     /// Los pasos del plan hasta `last`. El que se marca o se responde ahora (`id`) va con su hora
@@ -204,29 +251,6 @@ public enum BakeEngine {
     /// tardío que no rehace el plan no mueve el control en un replan posterior).
     private static func doneSteps(_ bake: Bake, through last: Int, moving id: StepID) -> [PlannedStep] {
         bake.plan.steps.prefix(last + 1).map { $0.id == id ? actual($0, markedAt: bake.done[$0.id]) : $0 }
-    }
-
-    /// Lo que falta de la espera de fermentación que sigue en marcha entre los pasos hechos (el
-    /// bloque mientras quedan pliegues, un refresco sin su control): 1 − lo transcurrido desde su
-    /// inicio / lo esperado, como mínimo 0. Lo esperado es `idealMinutes` o, tras un «Todavía no» en
-    /// su control, lo que este estimó (`ControlObservation.expectedMinutes`). Sin ninguna en marcha, 1.
-    ///
-    /// Sigue en marcha la última espera hecha si detrás solo hay pliegues u hornos (que no la cierran).
-    static func remainingFraction(of done: [PlannedStep], at: Instant, controls: [ControlRecord]) -> Double {
-        guard let index = done.lastIndex(where: { step in
-            switch step.action {
-            case .refresh, .preferment: true
-            default: step.kind == .wait
-            }
-        }) else { return 1 }
-        let stillRunning = done[(index + 1)...].allSatisfy { step in
-            if case .fold = step.action { return true }
-            return step.kind == .oven
-        }
-        let wait = done[index]
-        guard stillRunning, wait.process != nil, let ideal = wait.idealMinutes, ideal > 0 else { return 1 }
-        let expected = ControlObservation.expectedMinutes(predicted: ideal, earlier: controls, stepID: .control(of: wait.id))
-        return Swift.max(0, 1 - Double(at - wait.start) / expected)
     }
 
     /// El índice del último paso marcado (−1 si ninguno).

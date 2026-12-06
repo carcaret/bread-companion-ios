@@ -317,7 +317,7 @@ struct PlanBuilderTests {
 
     // MARK: - Decisiones del controlador
 
-    @Test("ResumePoint: la espera de fermentación que queda dura la del modelo × remainingFraction")
+    @Test("ResumePoint: la espera que queda dura lo que tarda el modelo en hacer esa parte desde `at`")
     func resumeRemainingFraction() throws {
         let full = try #require(try wheatPlan(home: steadyHome))
         let bulkIndex = try #require(full.steps.firstIndex { $0.id == "bulk" })
@@ -328,7 +328,11 @@ struct PlanBuilderTests {
 
         let resumedBulk = try step(resumed, "bulk")
         #expect(resumedBulk.start == bulk.start)
-        #expect(resumedBulk.idealMinutes == Int((Double(ideal) * 0.5).rounded(.up)))
+        // La masa empieza más templada que la casa y se va enfriando: la primera mitad va más deprisa
+        // que la segunda, así que tarda algo menos de la mitad (y bastante más de una cuarta parte).
+        let half = try #require(resumedBulk.idealMinutes)
+        #expect(half <= Int((Double(ideal) * 0.5).rounded(.up)))
+        #expect(half > ideal / 4)
     }
 
     @Test("ResumePoint: factorOverride sustituye al factor de ese proceso")
@@ -584,12 +588,15 @@ struct PlanBuilderTests {
         #expect(proof.minutes > (try #require(proof.idealMinutes)))
     }
 
-    @Test("la fermentación final no recibe otras 2 h a la temperatura de la masa")
-    func freshMixWindowFromMix() throws {
-        // Casa a 22 °C y masa a 25 °C: las 2 h desde la mezcla calientan el bloque, no la fermentación final.
+    @Test("la fermentación final parte de como acabó el bloque, no de la temperatura de la mezcla")
+    func proofStartsWhereBulkEnded() throws {
+        // Casa a 22 °C y masa a 25 °C: el bloque se va enfriando; la fermentación final sigue desde
+        // donde quedó (algo por encima de 22 °C), más fría que la media del bloque.
         let plan = try #require(try wheatPlan(home: steadyHome))
-        #expect(try #require(try step(plan, "bulk").meanCelsius) > 22)
-        #expect(try step(plan, "proof").meanCelsius == 22)
+        let bulk = try #require(try step(plan, "bulk").meanCelsius)
+        let proof = try #require(try step(plan, "proof").meanCelsius)
+        #expect(bulk > 22)
+        #expect(proof > 22 && proof < bulk)
     }
 
     @Test("un plan de más de 72 h tampoco pone manos en el sueño del tercer día")
@@ -701,9 +708,10 @@ struct PlanBuilderTests {
     @Test("la noche del cambio de hora la casa está a la temperatura de noche de 22:00 a 8:00 locales")
     func daylightSavingNightTemperature() throws {
         let fermentation = Fermentation(process: .bulk(.freshYeast), inoculum: 0.01, hydration: 0.65, place: .ambient,
-                                        mixCelsius: 25, factor: 1, coldStartDays: nil)
+                                        initialCelsius: 25, initialAt: try instant("2026-10-24", 12, offset: 7200), grams: 1000,
+                                        factor: 1, coldStartDays: nil)
         let home = Home(day: 22, night: 19, ovenLight: 27)
-        let temperature = fermentation.temperature(mixedAt: try instant("2026-10-24", 12, offset: 7200), home: home, offsets: spain2026)
+        let temperature = fermentation.surroundings(home: home, offsets: spain2026)
         // Instantes escritos con la diferencia de verano, como los da `adding(minutes:)` desde el sábado.
         #expect(temperature(try instant("2026-10-24", 21, 59, offset: 7200)) == 22)
         #expect(temperature(try instant("2026-10-24", 22, offset: 7200)) == 19)

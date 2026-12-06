@@ -99,7 +99,10 @@ struct StepTextTests {
         #expect(StepText.lines(refresh) == ["Agua a 30 °C", "A temperatura ambiente", "Espera: 3 h 15 min"])
         #expect(StepText.lines(makeStep("bulk", .bulk, .wait, minutes: 240, place: .fridge)) == ["En la nevera", "Espera: 4 h"])
         #expect(StepText.lines(makeStep("proof", .proof, .wait, place: .ovenLight, ideal: 90))
-                == ["En el horno con la luz encendida", "Espera: 1 h 30 min"])
+                == ["Horno con luz", "Espera: 1 h 30 min"])
+        // Si la masa salió del horno a mitad, hasta cuándo estuvo.
+        #expect(StepText.lines(makeStep("bulk", .bulk, .wait, place: .ovenLight, ideal: 240), outOfOvenAt: friday(9, 45))
+                == ["Horno con luz hasta las 09:45", "Espera: 4 h"])
         #expect(StepText.lines(makeStep("oven-1", .bake(piece: 1), .oven, minutes: 45, oven: [250, 230])) == ["250 °C → 230 °C"])
         #expect(StepText.lines(makeStep("oven-1", .bake(piece: 1), .oven, minutes: 45, oven: [240])) == ["240 °C"])
         #expect(StepText.lines(makeStep("bake-1", .bake(piece: 1), place: .fridge)) == ["Sale de la nevera"])

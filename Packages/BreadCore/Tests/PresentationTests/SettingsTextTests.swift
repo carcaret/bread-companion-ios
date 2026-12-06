@@ -19,7 +19,7 @@ struct SettingsTextTests {
     func labels() {
         #expect(SettingsText.gapsSection == "Cuándo no puedo actuar")
         #expect(SettingsText.addGap == "Añadir hueco")
-        #expect(SettingsText.ovenLight == "Horno apagado con la luz")
+        #expect(SettingsText.ovenLight == "Horno con luz")
         #expect(SettingsText.loose == "Panes sueltos a la vez")
         #expect(SettingsText.pots == "Ollas de hierro")
         #expect(SettingsText.molds == "Moldes")

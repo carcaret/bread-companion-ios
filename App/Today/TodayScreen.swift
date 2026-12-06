@@ -28,6 +28,8 @@ struct TodayScreen: View {
     @State private var closesAfterSaveError = false
     /// La confirmación de «Cancelar este pan».
     @State private var isConfirmingCancel = false
+    /// La espera en la que se ha tocado «Sin horno», mientras se pregunta si solo ella o todo el pan.
+    @State private var withoutOvenLightStep: StepID?
 
     var body: some View {
         // Las filas, la cabecera y «Terminar» dependen de la hora, que no avisa al cambiar: se
@@ -53,6 +55,17 @@ struct TodayScreen: View {
         }
         .overlay(alignment: .bottom) {
             if showsCopied { copiedNotice }
+        }
+        // Una sola pregunta para toda la pantalla: la de la espera en que se tocó «Sin horno».
+        .confirmationDialog(TodayText.withoutOvenLightTitle,
+                            isPresented: Binding(presentedWhile: { withoutOvenLightStep != nil },
+                                                 onDismiss: { withoutOvenLightStep = nil }),
+                            titleVisibility: .visible, presenting: withoutOvenLightStep) { id in
+            Button(TodayText.withoutOvenLightThisStep) { Task { await model.withoutOvenLight(id, wholeBake: false) } }
+                .accessibilityIdentifier(AccessibilityID.withoutOvenLightThisStep)
+            Button(TodayText.withoutOvenLightWholeBake) { Task { await model.withoutOvenLight(id, wholeBake: true) } }
+                .accessibilityIdentifier(AccessibilityID.withoutOvenLightWholeBake)
+            Button(TodayText.cancel, role: .cancel) {}
         }
         .onChange(of: currentSheet != nil, initial: true) { _, isOpen in
             isPresenting = isOpen
@@ -143,6 +156,7 @@ struct TodayScreen: View {
             },
             markDone: { Task { await model.markDone(step.id) } },
             look: { sheet = .control(step) },
+            withoutOvenLight: { withoutOvenLightStep = step.id },
             openGuide: openGuide
         )
     }

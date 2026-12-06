@@ -13,8 +13,11 @@ struct ClaudeTextTests {
             equipment: req.equipment,
             starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: 50, hydration: 1, lastRefreshed: "2026-10-01", factor: factor)],
             yeastFactor: 1, utcOffsets: req.utcOffsets)
-        guard case .plan(let plan) = Planner.plan(req) else { throw Failure() }
-        return Bake(id: "b", request: req, plan: plan)
+        // Lo que se prueba es el texto: vale el plan o, si no llega, el más cercano.
+        switch Planner.plan(req) {
+        case .plan(let plan), .noFit(.some(let plan), _): return Bake(id: "b", request: req, plan: plan)
+        case .noFit(nil, _): throw Failure()
+        }
     }
 
     /// Una horneada con dos pasos hechos (el refresco 1 y el control, con un «todavía no»).
@@ -39,6 +42,17 @@ struct ClaudeTextTests {
         let text = ClaudeText.plan(Bake(id: "b", request: off, plan: base.plan), now: req.earliestStart)
         #expect(text.contains("Casa 24 °C de día, 20 °C de noche; sin usar el horno con la luz."), "\(text)")
         #expect(ClaudeText.plan(base, now: req.earliestStart).contains("27 °C en el horno con la luz."))
+    }
+
+    @Test("una espera que salió del horno con luz dice hasta cuándo estuvo")
+    func outOfOvenLight() throws {
+        var bake = try startedBake()
+        let index = try #require(bake.plan.steps.firstIndex { $0.id == "bulk" })
+        bake.plan.steps[index].place = .ovenLight
+        let out = bake.plan.steps[index].start.adding(minutes: 60)
+        bake.ovenLightOut = ["bulk": out]
+        let text = ClaudeText.plan(bake, now: bake.plan.steps[0].start)
+        #expect(text.contains("Horno con luz hasta las \(TimeText.hourMinute(out))"), "\(text)")
     }
 
     @Test("la cabecera dice el recipiente elegido, y el horno sus fases")

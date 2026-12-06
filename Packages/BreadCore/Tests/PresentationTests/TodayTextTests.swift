@@ -10,6 +10,14 @@ struct TodayTextTests {
         #expect(TodayText.status(.late(minutes: 70)) == "+1 h 10 min")
     }
 
+    @Test("«Sin horno»: el botón y su pregunta, cortos")
+    func withoutOvenLight() {
+        #expect(TodayText.withoutOvenLight == "Sin horno")
+        #expect(TodayText.withoutOvenLightTitle == "¿Sin horno?")
+        #expect(TodayText.withoutOvenLightThisStep == "Este paso")
+        #expect(TodayText.withoutOvenLightWholeBake == "Todo el pan")
+    }
+
     @Test("un paso marcado dice a qué hora se hizo")
     func doneAt() {
         #expect(TodayText.doneAt("07:42") == "Hecho a las 07:42")

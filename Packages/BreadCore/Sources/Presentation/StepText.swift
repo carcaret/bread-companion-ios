@@ -35,14 +35,15 @@ public enum StepText {
     /// Las líneas de detalle, en este orden: ingredientes («300 g de masa madre»), agua («Agua a
     /// 30 °C»), sitio, cómo se mete al horno según el recipiente, horno (una línea por fase: «20 min
     /// a 250 °C con tapa»; en un plan de antes del recipiente, «250 °C → 230 °C») y duración de la espera.
-    public static func lines(_ step: PlannedStep) -> [String] {
+    /// `outOfOvenAt`: si la masa salió del horno con luz a mitad de la espera, cuándo.
+    public static func lines(_ step: PlannedStep, outOfOvenAt: Instant? = nil) -> [String] {
         var lines: [String] = []
         for ingredient in step.ingredients {
             let grams = Int(ingredient.grams.rounded())
             if grams > 0 { lines.append("\(grams) g de \(lowercasedFirst(IngredientText.name(ingredient.kind)))") }
         }
         if let water = step.waterCelsius { lines.append("Agua a \(Int(water.rounded())) °C") }
-        if let place = placeLine(step) { lines.append(place) }
+        if let place = placeLine(step, outOfOvenAt: outOfOvenAt) { lines.append(place) }
         if let load = loadLine(step) { lines.append(load) }
         if step.action == .preheat {
             if let celsius = step.ovenCelsius.first { lines.append("Enciende el horno a \(celsius) °C") }
@@ -133,12 +134,14 @@ public enum StepText {
         }
     }
 
-    private static func placeLine(_ step: PlannedStep) -> String? {
+    private static func placeLine(_ step: PlannedStep, outOfOvenAt: Instant?) -> String? {
         guard let place = step.place else { return nil }
         if case .bake = step.action { return place == .fridge ? "Sale de la nevera" : nil }
         switch place {
         case .ambient: return "A temperatura ambiente"
-        case .ovenLight: return "En el horno con la luz encendida"
+        case .ovenLight:
+            guard let outOfOvenAt else { return PlaceText.ovenLight }
+            return "\(PlaceText.ovenLight) hasta las \(TimeText.hourMinute(outOfOvenAt))"
         case .fridge: return "En la nevera"
         }
     }
