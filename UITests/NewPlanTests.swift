@@ -28,8 +28,10 @@ final class NewPlanTests: XCTestCase {
         capture(app, "21-fermento")
 
         next(app, from: "ferment", to: "¿Cuándo?")
-        XCTAssertTrue(app.buttons[AccessibilityID.newPlanAddGap].exists, app.debugDescription)
         capture(app, "22-cuando")
+        let addGap = app.buttons[AccessibilityID.newPlanAddGap]
+        app.scrollTo(addGap)
+        XCTAssertTrue(addGap.exists, app.debugDescription)
 
         next(app, from: "when", to: "Tu plan")
         XCTAssertTrue(app.descendants(matching: .any)[AccessibilityID.newPlanTimeline].appears(timeout: 5), app.debugDescription)
@@ -116,7 +118,7 @@ final class NewPlanTests: XCTestCase {
         XCTAssertTrue(preferment.appears(timeout: 5), app.debugDescription)
         preferment.tap()
         next(app, from: "ferment", to: "¿Cuándo?")
-        let day = app.steppers[AccessibilityID.newPlanDay]
+        let day = app.steppers.matching(NSPredicate(format: "label BEGINSWITH %@", "De día")).firstMatch
         XCTAssertTrue(day.appears(timeout: 5), app.debugDescription)
         day.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(text(of: day).contains("20 °C"), text(of: day))

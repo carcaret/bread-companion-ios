@@ -56,6 +56,17 @@ struct TodayScreen: View {
         .overlay(alignment: .bottom) {
             if showsCopied { copiedNotice }
         }
+        // Una sola pregunta para toda la pantalla: la de la espera en que se tocó «Sin horno».
+        .confirmationDialog(TodayText.withoutOvenLightTitle,
+                            isPresented: Binding(presentedWhile: { withoutOvenLightStep != nil },
+                                                 onDismiss: { withoutOvenLightStep = nil }),
+                            titleVisibility: .visible, presenting: withoutOvenLightStep) { id in
+            Button(TodayText.withoutOvenLightThisStep) { Task { await model.withoutOvenLight(id, wholeBake: false) } }
+                .accessibilityIdentifier(AccessibilityID.withoutOvenLightThisStep)
+            Button(TodayText.withoutOvenLightWholeBake) { Task { await model.withoutOvenLight(id, wholeBake: true) } }
+                .accessibilityIdentifier(AccessibilityID.withoutOvenLightWholeBake)
+            Button(TodayText.cancel, role: .cancel) {}
+        }
         .onChange(of: currentSheet != nil, initial: true) { _, isOpen in
             isPresenting = isOpen
         }
@@ -148,16 +159,6 @@ struct TodayScreen: View {
             withoutOvenLight: { withoutOvenLightStep = step.id },
             openGuide: openGuide
         )
-        .confirmationDialog(TodayText.withoutOvenLightTitle,
-                            isPresented: Binding(presentedWhile: { withoutOvenLightStep == step.id },
-                                                 onDismiss: { withoutOvenLightStep = nil }),
-                            titleVisibility: .visible) {
-            Button(TodayText.withoutOvenLightThisStep) { Task { await model.withoutOvenLight(step.id, wholeBake: false) } }
-                .accessibilityIdentifier(AccessibilityID.withoutOvenLightThisStep)
-            Button(TodayText.withoutOvenLightWholeBake) { Task { await model.withoutOvenLight(step.id, wholeBake: true) } }
-                .accessibilityIdentifier(AccessibilityID.withoutOvenLightWholeBake)
-            Button(TodayText.cancel, role: .cancel) {}
-        }
     }
 
     private var buttons: some View {

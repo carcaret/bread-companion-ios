@@ -34,7 +34,6 @@ struct WhenStep: View {
                 Stepper(value: $model.draft.day, in: Self.celsiusRange) {
                     LabeledContent(NewPlanText.day, value: NewPlanText.celsius(model.draft.day))
                 }
-                .accessibilityIdentifier(AccessibilityID.newPlanDay)
                 Stepper(value: $model.draft.night, in: Self.celsiusRange) {
                     LabeledContent(NewPlanText.night, value: NewPlanText.celsius(model.draft.night))
                 }
