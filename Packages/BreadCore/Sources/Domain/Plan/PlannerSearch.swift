@@ -120,10 +120,11 @@ struct Search {
         }
         var inoculums: [Double?] = request.ferment.isStarter ? Planner.lastRefreshInoculums : [nil]
         var firstInoculums: [Double?] = wakeUpStepID() != nil ? StarterRefreshes.wakeUpInoculums : [nil]
-        // El horno con la luz es para templar una casa fría, no para forzar con calor (§7.5): el
-        // bloque y la fermentación final solo van si la casa de día está por debajo de la
+        // La app usa el horno con la luz para templar una casa fría, no para forzar con calor (§7.5):
+        // el bloque y la fermentación final solo van si la casa de día está por debajo de la
         // temperatura de masa de la receta; los refrescos del mismo día (con dos o más: hay refresco
-        // de arranque), si está por debajo de la de sus refrescos.
+        // de arranque), si está por debajo de la de sus refrescos. El usuario puede encender
+        // cualquiera de ellas en «Tu plan» (`ovenLightForced`).
         let coldForDough = request.home.day < recipe.rules.doughCelsius.lowerBound
         let coldForRefresh = recipe.rules.refreshCelsius.map { request.home.day < $0.lowerBound } ?? false
         let hasBulk = recipe.steps.contains { if case .bulk = $0 { true } else { false } }
@@ -139,16 +140,25 @@ struct Search {
         }
         var boosts = allowYeastBoost ? [false, true] : [false]
 
-        if limits.noOvenLight || !request.ovenLightAllowed {
-            bulkPlaces.removeAll { $0 == .ovenLight }
-            refreshPlaces.removeAll { $0 == .ovenLight }
+        // Las que enciende el usuario («Tu plan»): solo al horno, si calienta y si existen.
+        let forced = request.ovenLightWarms ? request.ovenLightForced : []
+        if forced.contains(.bulk), hasBulk { bulkPlaces = [.ovenLight] }
+        if forced.contains(.refresh), wakeUpStepID() != nil { refreshPlaces = [.ovenLight] }
+        if forced.contains(.proof) { proofs = [(.ovenLight, nil)] }
+        if limits.noOvenLight || !request.ovenLightWarms {
+            bulkPlaces = [.ambient]
+            refreshPlaces = [.ambient]
             proofs.removeAll { $0.0 == .ovenLight }
+            if proofs.isEmpty { proofs = [(.ambient, nil)] }
         }
         // Las esperas sin horno («Sin horno»); si ya empezaron, la opción queda fijada más abajo.
         let refused = request.ovenLightRefused
-        if refused.contains(.bulk) { bulkPlaces.removeAll { $0 == .ovenLight } }
-        if refused.contains(.refresh) { refreshPlaces.removeAll { $0 == .ovenLight } }
-        if refused.contains(.proof) { proofs.removeAll { $0.0 == .ovenLight } }
+        if refused.contains(.bulk) { bulkPlaces = [.ambient] }
+        if refused.contains(.refresh) { refreshPlaces = [.ambient] }
+        if refused.contains(.proof) {
+            proofs.removeAll { $0.0 == .ovenLight }
+            if proofs.isEmpty { proofs = [(.ambient, nil)] }
+        }
         if let minimum = limits.minimumNextRefreshInoculum {
             // El siguiente refresco no hecho es el de arranque si no está hecho; si no, el último.
             let done = Set(resume?.done.map(\.id) ?? [])

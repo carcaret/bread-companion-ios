@@ -182,16 +182,23 @@ public final class NewPlanModel {
         }
     }
 
-    /// «Tu plan»: las esperas que van al horno con luz y las quitadas (`NewPlanText.ovenLightRows`).
-    /// Sin poder usar el horno, ninguna.
+    /// «Tu plan»: las fermentaciones que pueden ir al horno con luz, encendidas si van
+    /// (`NewPlanText.ovenLightRows`). Si el horno con luz no calienta o no se usa, ninguna.
     public var ovenLightRows: [NewPlanText.OvenLightRow] {
-        guard draft.canUseOvenLight, let plan = chosenPlan() else { return [] }
-        return NewPlanText.ovenLightRows(plan, refused: draft.ovenLightRefused)
+        guard let request = planRequest, let plan = chosenPlan() else { return [] }
+        return NewPlanText.ovenLightRows(plan, warms: request.ovenLightWarms)
     }
 
-    /// Pone o quita el horno con luz a una espera y vuelve a pedir el plan.
+    /// Enciende o apaga el horno con luz en una fermentación y vuelve a pedir el plan: encendida, va
+    /// al horno aunque la app no la elija; apagada, no va.
     public func setOvenLight(_ use: OvenLightUse, on: Bool) {
-        if on { draft.ovenLightRefused.remove(use) } else { draft.ovenLightRefused.insert(use) }
+        if on {
+            draft.ovenLightRefused.remove(use)
+            draft.ovenLightForced.insert(use)
+        } else {
+            draft.ovenLightForced.remove(use)
+            draft.ovenLightRefused.insert(use)
+        }
         compute()
     }
 

@@ -81,16 +81,19 @@ public enum NewPlanText {
     public static let legendOven = "horno"
     public static let legendBlocked = "no puedes"
 
-    /// Un paso con manos del plan, con su día y hora: «Sáb 08:00 · Amasar».
-    public struct HandRow: Equatable, Sendable, Identifiable {
+    /// Un paso del plan, con su día y hora y, si dura, cuánto y dónde: «Sáb 08:50 · Primera
+    /// fermentación · 3 h en el horno con luz».
+    public struct PlanRow: Equatable, Sendable, Identifiable {
         public let id: StepID
         public let time: String
         public let title: String
+        public let detail: String?
 
-        public init(id: StepID, time: String, title: String) {
+        public init(id: StepID, time: String, title: String, detail: String?) {
             self.id = id
             self.time = time
             self.title = title
+            self.detail = detail
         }
     }
 
@@ -142,27 +145,43 @@ public enum NewPlanText {
             + "\(TimeText.weekdayShort(ready.localDate)) \(TimeText.hourMinute(ready))"
     }
 
-    /// La lista corta del plan: los pasos con manos por orden de hora. Los pliegues seguidos van en
-    /// una fila («Sáb 08:30–09:30 · 3 pliegues»).
-    public static func handRows(_ plan: Plan) -> [HandRow] {
-        let hands = plan.steps.enumerated()
-            .filter { $0.element.kind == .hands }
+    /// La lista del plan por orden de hora: lo que haces y lo que fermenta o espera, con cuánto dura y
+    /// dónde. Los pliegues seguidos van en una fila («Sáb 08:30–09:30 · 3 pliegues») y los panes que
+    /// entran juntos al horno, también («Meter al horno los 2 panes»). Los controles no: son el final
+    /// de su fermentación.
+    public static func planRows(_ plan: Plan) -> [PlanRow] {
+        let steps = plan.steps.enumerated()
+            .filter { $0.element.kind == .hands || $0.element.kind == .wait }
             .sorted { ($0.element.start, $0.offset) < ($1.element.start, $1.offset) }
             .map(\.element)
-        var rows: [HandRow] = []
+        let ovens = plan.steps.filter { $0.kind == .oven }
+        func oven(_ step: PlannedStep) -> PlannedStep? {
+            guard case .bake(let piece) = step.action else { return nil }
+            return ovens.first { $0.id == .oven(piece: piece) }
+        }
+        var rows: [PlanRow] = []
         var index = 0
-        while index < hands.count {
-            let step = hands[index]
+        while index < steps.count {
+            let step = steps[index]
             var last = index
-            if case .fold = step.action {
-                while last + 1 < hands.count, case .fold = hands[last + 1].action { last += 1 }
-            }
-            if last > index {
-                let end = hands[last].start
-                rows.append(HandRow(id: step.id, time: "\(dayAndTime(step.start))–\(TimeText.hourMinute(end))",
-                                    title: "\(last - index + 1) pliegues"))
-            } else {
-                rows.append(HandRow(id: step.id, time: dayAndTime(step.start), title: StepText.title(step, in: plan)))
+            switch step.action {
+            case .fold:
+                while last + 1 < steps.count, case .fold = steps[last + 1].action { last += 1 }
+                let title = last > index ? "\(last - index + 1) pliegues" : StepText.title(step, in: plan)
+                let time = last > index ? "\(dayAndTime(step.start))–\(TimeText.hourMinute(steps[last].start))" : dayAndTime(step.start)
+                rows.append(PlanRow(id: step.id, time: time, title: title, detail: nil))
+            case .bake(let piece) where step.kind == .hands:
+                let inOven = oven(step)
+                var pieces = [piece]
+                while last + 1 < steps.count, case .bake(let next) = steps[last + 1].action, steps[last + 1].kind == .hands,
+                      oven(steps[last + 1])?.start == inOven?.start {
+                    pieces.append(next)
+                    last += 1
+                }
+                rows.append(PlanRow(id: step.id, time: dayAndTime(step.start), title: bakeTitle(pieces, of: ovens.count),
+                                    detail: inOven.map { "\(TimeText.duration(minutes: $0.minutes)) en el horno" }))
+            default:
+                rows.append(PlanRow(id: step.id, time: dayAndTime(step.start), title: StepText.title(step, in: plan), detail: detail(step, in: plan)))
             }
             index = last + 1
         }
@@ -184,20 +203,54 @@ public enum NewPlanText {
         }
     }
 
-    /// Las esperas del plan que van al horno con luz y las quitadas (`refused`), en el orden del pan,
-    /// con el nombre de su paso. El primer refresco, el de víspera, nunca va al horno.
-    public static func ovenLightRows(_ plan: Plan, refused: Set<OvenLightUse>) -> [OvenLightRow] {
-        OvenLightUse.allCases.compactMap { use in
+    /// Las fermentaciones del plan que pueden ir al horno con luz, en el orden del pan y con el nombre
+    /// de su paso, encendidas si van: los refrescos del mismo día (el primero, el de víspera, nunca va
+    /// al horno), la primera fermentación y la final. Ninguna si el horno con luz no calienta o no se
+    /// usa (`PlanRequest.ovenLightWarms`).
+    public static func ovenLightRows(_ plan: Plan, warms: Bool) -> [OvenLightRow] {
+        guard warms else { return [] }
+        return OvenLightUse.allCases.compactMap { use in
             let waits = plan.steps.filter { step in
                 guard OvenLightUse(step.action) == use else { return false }
                 if let number = step.id.refreshNumber { return number > 1 }
                 return step.kind == .wait
             }
-            if let inOven = waits.first(where: { $0.place == .ovenLight }) {
-                return OvenLightRow(use: use, title: StepText.title(inOven, in: plan), isOn: true)
-            }
-            guard refused.contains(use), let first = waits.first else { return nil }
-            return OvenLightRow(use: use, title: StepText.title(first, in: plan), isOn: false)
+            guard let first = waits.first else { return nil }
+            let inOven = waits.first { $0.place == .ovenLight }
+            return OvenLightRow(use: use, title: StepText.title(inOven ?? first, in: plan), isOn: inOven != nil)
+        }
+    }
+
+    /// «Meter al horno», «Meter al horno los 2 panes», «Meter al horno los panes 1 y 2», «Meter al horno el pan 3».
+    private static func bakeTitle(_ pieces: [Int], of total: Int) -> String {
+        if total <= 1 { return "Meter al horno" }
+        if pieces.count == total { return "Meter al horno los \(total) panes" }
+        if pieces.count == 1, let piece = pieces.first { return "Meter al horno el pan \(piece)" }
+        let numbers = pieces.map(String.init)
+        return "Meter al horno los panes \(numbers.dropLast().joined(separator: ", ")) y \(numbers.last ?? "")"
+    }
+
+    /// Lo que dura una espera o una fermentación (lo que pide el modelo, si lo dice) y, en una
+    /// fermentación, dónde: «3 h en el horno con luz», «30 min». La fermentación final en el horno con
+    /// luz sale los últimos 45 min, mientras se calienta: «30 min en el horno con luz y 45 min fuera».
+    private static func detail(_ step: PlannedStep, in plan: Plan) -> String? {
+        let fermentation: Bool = switch step.action {
+        case .refresh, .preferment, .bulk, .proof, .moldProof: true
+        default: false
+        }
+        guard fermentation || step.kind == .wait else { return nil }
+        let minutes = step.idealMinutes ?? step.minutes
+        let duration = TimeText.duration(minutes: minutes)
+        guard fermentation else { return duration }
+        switch step.place {
+        case .ambient: return "\(duration) a temperatura ambiente"
+        case .fridge: return "\(duration) en la nevera"
+        case .ovenLight:
+            let outside = PlannedStep.preheatMinutes
+            let preheats = (step.action == .proof || step.action == .moldProof) && plan.steps.contains { $0.action == .preheat }
+            guard preheats, minutes > outside else { return "\(duration) en el horno con luz" }
+            return "\(TimeText.duration(minutes: minutes - outside)) en el horno con luz y \(TimeText.duration(minutes: outside)) fuera"
+        case nil: return duration
         }
     }
 

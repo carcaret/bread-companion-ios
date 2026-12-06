@@ -3,9 +3,9 @@ import Presentation
 import SwiftUI
 import ViewModels
 
-/// «Tu plan»: la barra de tiempo, la lista corta de los pasos con manos y las esperas que van al horno
-/// con luz (cada una se puede quitar y volver a poner). Si no encaja, arriba por qué y, si hay un plan
-/// cercano, «Empezar con este plan». «Empezar» vuelve a «Hoy».
+/// «Tu plan»: la barra de tiempo, la lista de los pasos (con cuánto dura y dónde va cada fermentación)
+/// y las fermentaciones que pueden ir al horno con luz, cada una con su interruptor. Si no encaja,
+/// arriba por qué y, si hay un plan cercano, «Empezar con este plan». «Empezar» vuelve a «Hoy».
 struct PlanPreview: View {
     let model: NewPlanModel
     let close: () -> Void
@@ -28,17 +28,24 @@ struct PlanPreview: View {
                         .padding(.vertical, 6)
                 }
                 Section {
-                    ForEach(NewPlanText.handRows(plan)) { row in
+                    ForEach(NewPlanText.planRows(plan)) { row in
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
                             Text(row.time)
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
                             Spacer(minLength: 0)
-                            Text(row.title)
-                                .multilineTextAlignment(.trailing)
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text(row.title)
+                                if let detail = row.detail {
+                                    Text(detail)
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .multilineTextAlignment(.trailing)
                         }
                         .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier(AccessibilityID.newPlanHand(row.id.rawValue))
+                        .accessibilityIdentifier(AccessibilityID.newPlanStep(row.id.rawValue))
                     }
                 }
                 let ovenLight = model.ovenLightRows
