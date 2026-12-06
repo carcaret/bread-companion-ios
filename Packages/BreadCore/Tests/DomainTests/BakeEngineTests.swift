@@ -103,6 +103,14 @@ struct BakeEngineTests {
 
     // MARK: - Los del brief
 
+    @Test("una horneada recién planificada no ha empezado; con el primer paso marcado, sí")
+    func hasStarted() throws {
+        let bake = try plannedBake(try october3())
+        #expect(!bake.hasStarted)
+        let first = try #require(bake.plan.steps.first)
+        #expect(BakeEngine.markDone(bake, stepID: first.id, at: first.start).0.hasStarted)
+    }
+
     @Test("marcar un paso 5 min tarde no cambia nada; 40 min tarde mueve las horas siguientes 40 min")
     func markDoneLate() throws {
         let request = try october3()

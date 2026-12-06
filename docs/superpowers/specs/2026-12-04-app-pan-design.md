@@ -173,6 +173,7 @@ Entrada: receta, fermento elegido, cantidad final (gramos de masa, número de pi
 - Lista de pasos con estado: hecho, en curso, pendiente, control.
 - Cada paso se marca al hacerlo; la hora real queda guardada.
 - Notificaciones locales para el siguiente paso con manos y para cada control. Se reprograman al replanificar. Un paso que empieza en menos de 10 minutos no avisa: quien acaba de empezar el plan o de marcar un paso está delante de la app.
+- **Actividad en directo** (pantalla de bloqueo y Dynamic Island): solo con la horneada en marcha, desde que se marca el primer paso. Un pan planificado para dentro de días no pone una cuenta atrás en la pantalla de bloqueo hasta entonces: lo que avisa de que toca empezar es la alarma del primer paso (decisión del usuario, 2026-12-06).
 - Con varios refrescos, cada uno lleva su número («Primer refresco», «Segundo refresco») y su control pregunta por él («¿Está listo el primer refresco?»); con uno solo, «Refrescar la masa madre» y «¿Está lista la masa madre?».
 - **Cancelar un pan**: «Cancelar este pan», con confirmación, quita la horneada en curso sin guardarla en el historial ni aprender de ella; las masas madre no cambian. Con ella se van sus avisos y la actividad en directo.
 - **Puntos de control (decidido)**: la app pregunta «¿Está lista?», enseña dos o tres señales cortas y ofrece tres respuestas: «Sí», «Todavía no», «Se ha pasado». Cada receta define, por control, las señales y lo que hace la app con cada respuesta. Señales de partida:

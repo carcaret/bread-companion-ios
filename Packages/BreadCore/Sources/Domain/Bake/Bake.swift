@@ -61,6 +61,10 @@ public struct Bake: Codable, Sendable, Equatable {
         overdone = false
     }
 
+    /// Si el usuario ya ha hecho algo (el primer paso marcado): hasta entonces la horneada solo está
+    /// planificada.
+    public var hasStarted: Bool { !done.isEmpty }
+
     private enum CodingKeys: String, CodingKey {
         case id, request, plan, firstReady, done, controls, note, factorOverride, overdone
     }

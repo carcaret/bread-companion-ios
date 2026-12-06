@@ -16,6 +16,13 @@ struct BakeStatusPlannerTests {
         #expect(BakeStatusPlanner.status(for: nil) == nil)
     }
 
+    @Test("una horneada que aún no ha empezado no tiene actividad: hasta el primer paso, solo los avisos")
+    func notStartedYet() throws {
+        let started = try sampleBake()
+        let fresh = Bake(id: started.id, request: started.request, plan: started.plan)
+        #expect(BakeStatusPlanner.status(for: fresh) == nil)
+    }
+
     @Test("el pan, su hora de listo y el primer paso con manos o control sin hacer, con su hora")
     func nextAttendedStep() throws {
         let bake = try sampleBake()

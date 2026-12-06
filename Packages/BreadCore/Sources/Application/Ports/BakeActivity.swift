@@ -35,6 +35,6 @@ public struct BakeStatus: Sendable, Equatable {
 /// avisos. Solo la app la actualiza (sin notificaciones push: la cuenta gratuita de Apple no las da).
 @MainActor
 public protocol BakeActivity: AnyObject {
-    /// Enseña `status`, o quita la actividad si es `nil` (no hay horneada en curso).
+    /// Enseña `status`, o quita la actividad si es `nil` (no hay horneada en marcha).
     func show(_ status: BakeStatus?) async
 }
