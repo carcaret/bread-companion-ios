@@ -37,9 +37,9 @@ final class NewPlanTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)[AccessibilityID.newPlanTimeline].appears(timeout: 5), app.debugDescription)
         XCTAssertFalse(app.descendants(matching: .any)[AccessibilityID.newPlanNoFit].exists, app.debugDescription)
         let firstHand = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH %@", AccessibilityID.newPlanHandPrefix)).firstMatch
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", AccessibilityID.newPlanStepPrefix)).firstMatch
         XCTAssertTrue(firstHand.appears(timeout: 5), app.debugDescription)
-        let firstStepID = String(firstHand.identifier.dropFirst(AccessibilityID.newPlanHandPrefix.count))
+        let firstStepID = String(firstHand.identifier.dropFirst(AccessibilityID.newPlanStepPrefix.count))
         let begin = app.buttons[AccessibilityID.newPlanBegin]
         XCTAssertTrue(begin.exists, app.debugDescription)
         XCTAssertEqual(begin.label, "Empezar")
@@ -199,6 +199,36 @@ final class NewPlanTests: XCTestCase {
         toggle.switches.firstMatch.tap()
         XCTAssertTrue(ovenLight.waitForNonExistence(timeout: 5), app.debugDescription)
         XCTAssertEqual(toggle.value as? String, "0")
+    }
+
+    /// «Tu plan» enseña también las fermentaciones, con dónde van; el interruptor de una fermentación
+    /// la mete en el horno con luz o la saca, y la lista lo dice.
+    @MainActor
+    func testElHornoConLuzEnTuPlan() {
+        let app = openNewPlan()
+        next(app, from: "bread", to: "Pan de trigo")
+        app.buttons[AccessibilityID.newPlanFerment("freshYeast")].tap()
+        next(app, from: "ferment", to: "¿Cuándo?")
+        next(app, from: "when", to: "Tu plan")
+        let bulk = app.descendants(matching: .any)[AccessibilityID.newPlanStep("bulk")]
+        XCTAssertTrue(bulk.appears(timeout: 5), app.debugDescription)
+        XCTAssertTrue(bulk.label.contains("Primera fermentación"), bulk.label)
+
+        let toggle = app.switches[AccessibilityID.newPlanOvenLight("proof")]
+        app.scrollTo(toggle)
+        XCTAssertTrue(toggle.exists, app.debugDescription)
+        let wasOn = toggle.value as? String == "1"
+        toggle.switches.firstMatch.tap()
+        // El plan se rehace y la lista puede crecer («Saca la masa a la encimera»): el interruptor
+        // baja y hay que volver a buscarlo.
+        app.scrollTo(toggle)
+        let expected = wasOn ? "0" : "1"
+        XCTAssertTrue(toggle.hasValue(prefix: expected, timeout: 10), "\(String(describing: toggle.value)): \(app.debugDescription)")
+        capture(app, "23b-plan-horno-con-luz")
+        let proof = app.descendants(matching: .any)[AccessibilityID.newPlanStep("proof")]
+        for _ in 0..<8 where !proof.isHittable { app.swipeDown() }
+        XCTAssertTrue(proof.exists, app.debugDescription)
+        XCTAssertEqual(proof.label.contains("en el horno con luz"), !wasOn, proof.label)
     }
 
     // MARK: - Ayudas

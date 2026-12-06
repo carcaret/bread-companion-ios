@@ -56,7 +56,8 @@ public enum Planner {
     /// Por cada 0,05 de fermento fuera del rango preferido.
     static let fermentPenalty = 10.0
     static let fermentPenaltyUnit = 0.05
-    /// Por °C de masa fuera de `doughCelsius` y por °C de media de un refresco fuera de `refreshCelsius`.
+    /// Por °C de masa fuera de `doughCelsius` (al amasar y de media en el bloque y la fermentación
+    /// final) y por °C de media de un refresco fuera de `refreshCelsius`.
     static let doughPenalty = 5.0
     static let refreshPenalty = 5.0
     /// Cada espera en el horno con la luz (el bloque, los refrescos del mismo día, la fermentación
@@ -105,6 +106,7 @@ public enum Planner {
             if case .refresh = step.action, let range = rules.refreshCelsius, let mean = step.meanCelsius {
                 score += refreshPenalty * distance(mean, from: range)
             }
+            score += fermentationPenalty(step, request: request)
             // La espera alargada, también la masa madre pasada de pico: `minutes` e `idealMinutes`
             // de un refresco cuentan los dos desde la mezcla.
             if let ideal = step.idealMinutes, ideal > 0 {
@@ -116,6 +118,19 @@ public enum Planner {
             score += earlyPenaltyPerHour * Double(target - plan.ready) / 60
         }
         return score
+    }
+
+    /// La masa fuera de su temperatura mientras fermenta (el bloque y la fermentación final), por °C de
+    /// media: así el horno con la luz sale a cuenta cuando la casa está fría. La nevera no se mide (en
+    /// frío casi no fermenta, y es a propósito): cuenta como la casa de día, para que no gane a la
+    /// encimera por no tener grados. 0 en los demás pasos.
+    static func fermentationPenalty(_ step: PlannedStep, request: PlanRequest) -> Double {
+        switch step.action {
+        case .bulk, .proof, .moldProof: break
+        default: return 0
+        }
+        guard step.kind == .wait, let mean = step.place == .fridge ? request.home.day : step.meanCelsius else { return 0 }
+        return doughPenalty * distance(mean, from: request.recipe.rules.doughCelsius)
     }
 
     /// La parte de la puntuación que solo depende de las opciones: fermento fuera del rango

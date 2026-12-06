@@ -19,14 +19,15 @@ struct OvenLightTests {
     /// nevera, dos refrescos (el de arranque, de víspera, y el del mismo día); el 1 de octubre, uno.
     private func request(
         home: Home, lastRefreshed: LocalDate = "2026-09-23", grams: Double = 15, anchor: Anchor? = nil,
-        ovenLightAllowed: Bool = true, pots: Int = 1, gaps: [Gap]? = nil
+        ovenLightAllowed: Bool = true, pots: Int = 1, gaps: [Gap]? = nil, forced: Set<OvenLightUse> = []
     ) throws -> PlanRequest {
         PlanRequest(
             recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 960, vessel: .pot,
             anchor: try anchor ?? .readyBy(at("2026-10-03", 16)), earliestStart: try at("2026-10-02", 11, 30),
             home: home, gaps: gaps ?? [sleep], extraBlocked: [], equipment: Equipment(pots: pots, molds: []),
             starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: grams, hydration: 1, lastRefreshed: lastRefreshed, factor: 1)],
-            yeastFactor: 1, utcOffsets: UTCOffsets(fixed: offset), ovenLightAllowed: ovenLightAllowed)
+            yeastFactor: 1, utcOffsets: UTCOffsets(fixed: offset), ovenLightAllowed: ovenLightAllowed,
+            ovenLightForced: forced)
     }
 
     private func options(refreshPlace: Place = .ambient, proofPlace: Place = .ambient, bulkPlace: Place = .ambient) -> PlanOptions {
@@ -167,6 +168,73 @@ struct OvenLightTests {
                 #expect(span.to <= busyFrom || span.from >= busyTo, "«\(span.id)» en el horno con la luz mientras se precalienta o se hornea")
             }
         }
+    }
+
+    // MARK: - La temperatura de la masa mientras fermenta
+
+    @Test("con la casa fría, la app lleva la fermentación final al horno con la luz: cuenta a cuántos grados fermenta la masa, no solo al amasar")
+    func proofInOvenInColdHouse() throws {
+        let plan = try chosen(Planner.plan(try request(home: Home(day: 19, night: 17, ovenLight: 27))))
+        #expect(try step(plan, "proof").place == .ovenLight)
+        #expect(try step(plan, "bulk").place == .ovenLight)
+    }
+
+    @Test("la masa fría mientras fermenta cuenta en contra: 5 puntos por grado de media fuera de la temperatura de masa")
+    func coldFermentationScores() throws {
+        let start = try at("2026-10-02", 11, 30)
+        let request = try request(home: Home(day: 19, night: 17, ovenLight: 27), gaps: [])
+        let ambient = try #require(PlanBuilder.build(request, options: options(), start: start, resume: nil))
+        let warm = try #require(PlanBuilder.build(request, options: options(bulkPlace: .ovenLight), start: start, resume: nil))
+        let cold = try #require(try step(ambient, "bulk").meanCelsius)
+        #expect(cold < 24)
+        // Lo demás igual, el bloque en la encimera puntúa peor que en el horno con la luz.
+        #expect(Planner.score(ambient, request: request) > Planner.score(warm, request: request))
+    }
+
+    @Test("la fermentación final en la nevera cuenta como si fermentara a la temperatura de casa de día: la nevera no gana por no tener grados")
+    func fridgeProofCountsAsHome() throws {
+        let start = try at("2026-10-02", 11, 30)
+        let home = Home(day: 19, night: 17, ovenLight: 27)
+        let request = try request(home: home, gaps: [])
+        let fridge = try #require(PlanBuilder.build(
+            request, options: PlanOptions(fermentRatio: 0.2, lastRefreshInoculum: 0.2, bulkPlace: .ambient, proofPlace: .fridge,
+                                          yeastBoost: false, fridgeProofMinutes: 8 * 60, firstRefreshInoculum: 0.2),
+            start: start, resume: nil))
+        let proof = try step(fridge, "proof")
+        #expect(proof.place == .fridge)
+        // 24 °C (lo más bajo de la masa del trigo) − 19 °C de casa = 5 °C: 25 puntos.
+        #expect(Planner.fermentationPenalty(proof, request: request) == 25)
+    }
+
+    // MARK: - Lo que enciende el usuario
+
+    @Test("una fermentación encendida en «Tu plan» va al horno con la luz aunque la app no la elija", arguments: [OvenLightUse.bulk, .proof])
+    func forcedGoesToOven(use: OvenLightUse) throws {
+        // Casa a 25 °C: la app no usa el horno (la masa ya está a su temperatura), pero el horno calienta más.
+        let home = Home(day: 25, night: 22, ovenLight: 27)
+        let free = try chosen(Planner.plan(try request(home: home)))
+        #expect(!free.steps.contains { $0.place == .ovenLight })
+        let forced = try chosen(Planner.plan(try request(home: home, forced: [use])))
+        let id: StepID = use == .bulk ? "bulk" : "proof"
+        #expect(try step(forced, id).place == .ovenLight)
+    }
+
+    @Test("el segundo refresco encendido va al horno con la luz si cuadra con las horas")
+    func forcedRefresh() throws {
+        let home = Home(day: 25, night: 22, ovenLight: 27)
+        let plan = try chosen(Planner.plan(try request(home: home, gaps: [], forced: [.refresh])))
+        #expect(try step(plan, "refresh-1").place == .ambient)
+        #expect(try step(plan, "refresh-2").place == .ovenLight)
+    }
+
+    @Test("el horno con la luz solo se ofrece si calienta: con la casa de día por debajo de su temperatura y pudiendo usarlo")
+    func ovenLightWarms() throws {
+        #expect(try request(home: Home(day: 25, night: 22, ovenLight: 27)).ovenLightWarms)
+        #expect(!(try request(home: Home(day: 27, night: 22, ovenLight: 27)).ovenLightWarms))
+        #expect(!(try request(home: Home(day: 19, night: 17, ovenLight: 27), ovenLightAllowed: false).ovenLightWarms))
+        // Si no calienta, encenderla no cambia nada.
+        let warm = try chosen(Planner.plan(try request(home: Home(day: 27, night: 25, ovenLight: 27), forced: [.bulk, .proof])))
+        #expect(!warm.steps.contains { $0.place == .ovenLight })
     }
 
     // MARK: - Sin horno con la luz

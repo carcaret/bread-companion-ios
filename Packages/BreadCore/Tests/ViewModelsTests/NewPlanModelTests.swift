@@ -430,9 +430,7 @@ struct NewPlanModelTests {
         let model = NewPlanModel(app: app, clock: try clock())
         model.draft.anchor = .readyBy(try at("2026-10-03", 16))
         model.compute()
-        let on = model.ovenLightRows
-        let first = try #require(on.first)
-        #expect(on.allSatisfy { $0.isOn })
+        let first = try #require(model.ovenLightRows.first { $0.isOn })
 
         model.setOvenLight(first.use, on: false)
         #expect(model.draft.ovenLightRefused == [first.use])
@@ -442,5 +440,32 @@ struct NewPlanModelTests {
 
         model.setOvenLight(first.use, on: true)
         #expect(model.draft.ovenLightRefused.isEmpty)
+    }
+
+    @Test("«Tu plan»: encender una fermentación que la app no lleva al horno con luz la mete en él; apagarla la saca")
+    func ovenLightForced() async throws {
+        var data = try october3()
+        // A 25 °C la masa ya está a su temperatura: la app no usa el horno, pero calienta más (27 °C).
+        data.settings.home = Home(day: 25, night: 22, ovenLight: 27)
+        let store = InMemoryBreadDataStore()
+        try await store.save(data)
+        let app = AppModel(store: store, clock: try clock(), reminders: nil, recipes: try RecipeCatalog.all(), guide: [])
+        await app.start()
+        let model = NewPlanModel(app: app, clock: try clock())
+        model.draft.anchor = .readyBy(try at("2026-10-03", 16))
+        model.compute()
+        #expect(model.ovenLightRows.map(\.use).contains(.proof))
+        #expect(model.ovenLightRows.allSatisfy { !$0.isOn })
+
+        model.setOvenLight(.proof, on: true)
+        #expect(model.draft.ovenLightForced == [.proof])
+        #expect(model.draft.ovenLightRefused.isEmpty)
+        #expect(model.planRequest?.ovenLightForced == [.proof])
+        #expect(try #require(model.ovenLightRows.first { $0.use == .proof }).isOn)
+
+        model.setOvenLight(.proof, on: false)
+        #expect(model.draft.ovenLightForced.isEmpty)
+        #expect(model.draft.ovenLightRefused == [.proof])
+        #expect(!(try #require(model.ovenLightRows.first { $0.use == .proof }).isOn))
     }
 }

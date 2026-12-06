@@ -146,7 +146,9 @@ public enum BakeEngine {
               let use = OvenLightUse(bake.plan.steps[index].action)
         else { return (bake, []) }
         var next = bake
-        next.request.ovenLightRefused.formUnion(wholeBake ? Set(OvenLightUse.allCases) : [use])
+        let refused: Set<OvenLightUse> = wholeBake ? Set(OvenLightUse.allCases) : [use]
+        next.request.ovenLightRefused.formUnion(refused)
+        next.request.ovenLightForced.subtract(refused)
         var through = lastDoneIndex(bake)
         if isInside(bake, at: index, now: at) {
             next.ovenLightOut[stepID] = at

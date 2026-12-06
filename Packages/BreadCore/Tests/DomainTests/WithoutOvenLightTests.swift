@@ -18,13 +18,13 @@ struct WithoutOvenLightTests {
 
     /// Trigo con masa madre en olla, 2 × 960 g, en una casa fría (19 °C de día, 17 °C de noche):
     /// dos refrescos (9 días en la nevera), listo el sábado a las 16:00.
-    private func request(refused: Set<OvenLightUse> = []) throws -> PlanRequest {
+    private func request(refused: Set<OvenLightUse> = [], forced: Set<OvenLightUse> = []) throws -> PlanRequest {
         PlanRequest(
             recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 960, vessel: .pot,
             anchor: .readyBy(try at("2026-10-03", 16)), earliestStart: try at("2026-10-02", 11, 30),
             home: Home(day: 19, night: 17, ovenLight: 27), gaps: [sleep], extraBlocked: [], equipment: Equipment(pots: 1, molds: []),
             starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: 15, hydration: 1, lastRefreshed: "2026-09-23", factor: 1)],
-            yeastFactor: 1, utcOffsets: UTCOffsets(fixed: offset), ovenLightRefused: refused)
+            yeastFactor: 1, utcOffsets: UTCOffsets(fixed: offset), ovenLightRefused: refused, ovenLightForced: forced)
     }
 
     /// El bloque y la fermentación final en el horno con la luz.
@@ -152,6 +152,18 @@ struct WithoutOvenLightTests {
         #expect(!after.request.ovenLightRefused.contains(.proof))
         #expect(try #require(newBulk.idealMinutes) > (try #require(bulk.idealMinutes)))
         #expect(!changes.isEmpty)
+    }
+
+    @Test("«Sin horno» en una fermentación que encendió el usuario: deja de estar encendida")
+    func withoutOvenLightUnforces() throws {
+        var bake = try bakeUpToMix()
+        bake.request.ovenLightForced = [.bulk, .proof]
+        let mix = try step(bake.plan, "mix")
+        let (one, _) = BakeEngine.withoutOvenLight(bake, stepID: "bulk", wholeBake: false, at: mix.start.adding(minutes: 15))
+        #expect(one.request.ovenLightForced == [.proof])
+        #expect(try step(one.plan, "bulk").place == .ambient)
+        let (all, _) = BakeEngine.withoutOvenLight(bake, stepID: "bulk", wholeBake: true, at: mix.start.adding(minutes: 15))
+        #expect(all.request.ovenLightForced.isEmpty)
     }
 
     @Test("«Todo el pan»: lo que queda tampoco va al horno")
