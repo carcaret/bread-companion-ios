@@ -317,7 +317,7 @@ struct PlanBuilderTests {
 
     // MARK: - Decisiones del controlador
 
-    @Test("ResumePoint: la espera de fermentación que queda dura la del modelo × remainingFraction")
+    @Test("ResumePoint: la espera que queda dura lo que tarda el modelo en hacer esa parte desde `at`")
     func resumeRemainingFraction() throws {
         let full = try #require(try wheatPlan(home: steadyHome))
         let bulkIndex = try #require(full.steps.firstIndex { $0.id == "bulk" })
@@ -328,7 +328,11 @@ struct PlanBuilderTests {
 
         let resumedBulk = try step(resumed, "bulk")
         #expect(resumedBulk.start == bulk.start)
-        #expect(resumedBulk.idealMinutes == Int((Double(ideal) * 0.5).rounded(.up)))
+        // La masa empieza más templada que la casa y se va enfriando: la primera mitad va más deprisa
+        // que la segunda, así que tarda algo menos de la mitad (y bastante más de una cuarta parte).
+        let half = try #require(resumedBulk.idealMinutes)
+        #expect(half <= Int((Double(ideal) * 0.5).rounded(.up)))
+        #expect(half > ideal / 4)
     }
 
     @Test("ResumePoint: factorOverride sustituye al factor de ese proceso")

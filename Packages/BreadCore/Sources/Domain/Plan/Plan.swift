@@ -51,6 +51,23 @@ public enum StepAction: Hashable, Sendable, Codable {
     case refresh(Int), scald, preferment, mix, rest, bulk, fold(Int), shape, proof, moldProof, preheat, bake(piece: Int), cool, control(StepID)
 }
 
+/// Las esperas que pueden ir al horno con la luz: los refrescos del mismo día, el bloque y la
+/// fermentación final (o en el molde). Con ellas se quita el horno a una espera
+/// (`PlanRequest.ovenLightRefused`).
+public enum OvenLightUse: String, Codable, Hashable, Sendable, CaseIterable {
+    case refresh, bulk, proof
+
+    /// La espera de ese paso; `nil` si el paso no es una de ellas.
+    public init?(_ action: StepAction) {
+        switch action {
+        case .refresh: self = .refresh
+        case .bulk: self = .bulk
+        case .proof, .moldProof: self = .proof
+        default: return nil
+        }
+    }
+}
+
 /// Cómo ocupa un paso al panadero: con las manos, esperando, mirando la masa o con el horno.
 public enum StepKind: Sendable, Codable {
     case hands, wait, control, oven
@@ -161,15 +178,19 @@ struct ResumePoint: Sendable {
     let done: [PlannedStep]
     /// Ahora: lo que queda empieza aquí.
     let at: Instant
-    /// Parte de la espera de fermentación en curso que falta (1 = entera).
-    let remainingFraction: Double
+    /// Parte de la espera de fermentación en curso que falta (1 = entera), contada desde `at`; `nil`:
+    /// la que diga el modelo con la espera entera desde su inicio (sin nada observado, su final no
+    /// cambia). Una espera nueva que empieza en `at` la hace entera.
+    let remainingFraction: Double?
     /// Factor de velocidad que sustituye al de ese proceso.
     let factorOverride: [FermentationProcess: Double]
     /// °C que se suman al objetivo de temperatura del primer paso no hecho que calcula agua (un
     /// refresco, el fermento de víspera o la mezcla): −2 tras un «se ha pasado».
     var nextWaterTargetOffset: Double = 0
+    /// Las esperas cuya masa salió del horno con la luz, y cuándo (`Bake.ovenLightOut`).
+    var ovenLightOut: [StepID: Instant] = [:]
 
-    init(done: [PlannedStep], at: Instant, remainingFraction: Double, factorOverride: [FermentationProcess: Double]) {
+    init(done: [PlannedStep], at: Instant, remainingFraction: Double?, factorOverride: [FermentationProcess: Double]) {
         self.done = done
         self.at = at
         self.remainingFraction = remainingFraction

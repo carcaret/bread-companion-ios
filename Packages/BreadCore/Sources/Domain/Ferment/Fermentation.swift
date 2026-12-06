@@ -74,7 +74,8 @@ struct Fermentation {
         return DoughTemperature.after(minutes: Double(rest) / 60, from: celsius, surroundings: surroundings(at), inertia: inertiaMinutes)
     }
 
-    /// Minutos desde `start`: `fraction` de lo que pide el modelo (o de la duración elegida).
+    /// Minutos desde `start` en hacer `fraction` del avance según el modelo (o esa parte de la
+    /// duración elegida).
     /// `coldStart` dice si cuenta el arranque en frío (no, si la espera ya estaba en marcha). Con
     /// `ambientTailMinutes` y sin `ambientFrom`, los últimos minutos van a temperatura ambiente: la
     /// duración sale de ajustar a la vez cuánto dura y cuándo sale la masa (unas pocas vueltas; si
@@ -103,21 +104,17 @@ struct Fermentation {
 
     private func plainMinutes(start: Instant, home: Home, offsets: UTCOffsets, fraction: Double, coldStart: Bool) throws -> Int {
         guard fraction.isFinite, fraction >= 0 else { throw PlanFailure.invalidOptions }
-        let full: Double
-        if let fixedMinutes {
-            full = Double(fixedMinutes)
-        } else {
-            // Lo que el modelo rechaza por entrada inválida no es una fermentación larga.
-            guard inoculum.isFinite, inoculum > 0, hydration.isFinite, factor.isFinite, factor > 0, scale.isFinite, scale > 0
-            else { throw PlanFailure.invalidInput }
-            guard let model = FermentationModel.duration(
-                process, inoculum: inoculum, hydration: hydration, start: start,
-                celsius: celsius(at: start, home: home, offsets: offsets), surroundings: surroundings(home: home, offsets: offsets),
-                inertiaMinutes: inertiaMinutes, factor: factor, coldStartDays: coldStart ? coldStartDays : nil
-            ) else { throw PlanFailure.fermentationTooLong }
-            full = Double(model) * scale
-        }
-        return Int((full * fraction).rounded(.up))
+        if let fixedMinutes { return Int((Double(fixedMinutes) * fraction).rounded(.up)) }
+        // Lo que el modelo rechaza por entrada inválida no es una fermentación larga.
+        guard inoculum.isFinite, inoculum > 0, hydration.isFinite, factor.isFinite, factor > 0, scale.isFinite, scale > 0
+        else { throw PlanFailure.invalidInput }
+        guard fraction > 0 else { return 0 }
+        guard let minutes = FermentationModel.duration(
+            process, inoculum: inoculum, hydration: hydration, start: start,
+            celsius: celsius(at: start, home: home, offsets: offsets), surroundings: surroundings(home: home, offsets: offsets),
+            inertiaMinutes: inertiaMinutes, factor: factor, coldStartDays: coldStart ? coldStartDays : nil, target: fraction
+        ) else { throw PlanFailure.fermentationTooLong }
+        return Int((Double(minutes) * scale).rounded(.up))
     }
 
     /// Media de la temperatura de la masa en pasos de 15 min sobre `minutes` minutos desde `start`.

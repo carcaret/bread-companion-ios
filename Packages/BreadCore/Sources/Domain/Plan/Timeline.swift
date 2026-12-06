@@ -307,10 +307,12 @@ struct Timeline {
     }
 
     /// En el primer paso no hecho de una reanudación, el reloj salta a `at`. Si lo abierto es una
-    /// espera de fermentación ya hecha, lo que queda de ella dura el modelo desde `at` ×
-    /// `remainingFraction` (sin arranque en frío); si la espera empezó hace menos que su arranque en
-    /// frío (un refresco recién sacado de la nevera), lo que queda de él va antes. Devuelve la
-    /// fracción para el propio paso si es una espera de fermentación (1 en cualquier otro caso).
+    /// espera de fermentación ya hecha, acaba cuando diga el modelo con la espera entera desde su
+    /// inicio (y su historia: si salió del horno, desde entonces fuera), no antes de `at`; con
+    /// `remainingFraction`, lo que tarda desde `at` en hacer esa parte (sin arranque en frío, salvo lo
+    /// que quede de él si la espera empezó hace menos: un refresco recién sacado de la nevera).
+    /// Devuelve la fracción para el propio paso si es una espera de fermentación que empieza en `at`
+    /// (1 en cualquier otro caso).
     private mutating func enterResume(startsFermentation: Bool) throws -> Double {
         guard let resume, !resumed else { return 1 }
         resumed = true
@@ -318,20 +320,32 @@ struct Timeline {
         if startsFermentation {
             // Una espera nueva empieza en `at`: la hecha que estuviera abierta se da por acabada.
             open = nil
-            return resume.remainingFraction
+            return resume.remainingFraction ?? 1
         }
         guard var wait = open else { return 1 }
         wait.end = resume.at
         if let fermentation = wait.fermentation {
-            // Lo que quede del arranque en frío va primero; lo que avanza empieza al acabar.
-            var coldLeft = 0
-            if let days = fermentation.coldStartDays, fermentation.fixedMinutes == nil {
-                coldLeft = Swift.max(0, FermentationModel.coldStartMinutes(days: days) - (resume.at - fermentation.initialAt))
+            var step = steps[wait.index]
+            if let fraction = resume.remainingFraction {
+                // Lo que quede del arranque en frío va primero; lo que avanza empieza al acabar.
+                var coldLeft = 0
+                if let days = fermentation.coldStartDays, fermentation.fixedMinutes == nil {
+                    coldLeft = Swift.max(0, FermentationModel.coldStartMinutes(days: days) - (resume.at - fermentation.initialAt))
+                }
+                let progressStart = resume.at.adding(minutes: coldLeft)
+                let remaining = try fermentation.minutes(start: progressStart, home: home, offsets: offsets, fraction: fraction,
+                                                         coldStart: false)
+                wait.end = progressStart.adding(minutes: remaining)
+            } else {
+                let whole = try fermentation.minutes(start: step.start, home: home, offsets: offsets, fraction: 1, coldStart: true)
+                wait.end = later(step.start.adding(minutes: whole), resume.at)
             }
-            let progressStart = resume.at.adding(minutes: coldLeft)
-            let remaining = try fermentation.minutes(start: progressStart, home: home, offsets: offsets,
-                                                     fraction: resume.remainingFraction, coldStart: false)
-            wait.end = progressStart.adding(minutes: remaining)
+            // Si la masa sale ahora del horno con la luz, lo previsto para la espera pasa a ser lo que
+            // ya lleva más lo que le falta fuera (es con lo que se compara al responder su control).
+            if resume.ovenLightOut[step.id] == resume.at {
+                step.idealMinutes = wait.end - step.start
+                steps[wait.index] = step
+            }
         }
         open = wait
         return 1

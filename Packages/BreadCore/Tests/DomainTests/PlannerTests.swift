@@ -492,17 +492,16 @@ struct PlannerTests {
 
     @Test("un «todavía no» con el refresco hecho y la mezcla pendiente: con levadura de apoyo permitida, la lleva para llegar")
     func yeastBoostAfterRefresh() throws {
-        // Con el refresco, el bloque y la fermentación final el doble de lentos de lo previsto, sin
-        // ayuda el pan llega a las 13:55 como pronto, tarde para las 13:30; con levadura de apoyo, a
-        // las 13:07.
+        // «Todavía no» a las 23:00 del viernes, con el refresco, el bloque y la fermentación final el
+        // doble de lentos de lo previsto: se amasa el sábado a las 7:30 y, sin ayuda, el pan llega a las
+        // 23:15 como pronto, tarde para las 21:00; con levadura de apoyo, a las 20:16.
         let start = try at("2026-10-02", 11, 30)
-        let request = try weekend(anchor: .readyBy(try at("2026-10-03", 13, 30)))
+        let request = try weekend(anchor: .readyBy(try at("2026-10-03", 21)))
         let options = PlanOptions(fermentRatio: 0.15, lastRefreshInoculum: 0.5, bulkPlace: .ambient, proofPlace: .ambient, yeastBoost: false)
         let original = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
         let refresh = try #require(original.steps.first { $0.id == "refresh-1" })
         let slow: [FermentationProcess: Double] = [.refresh(.wheatStarter): 2, .bulk(.wheatStarter): 2, .finalProof(.wheatStarter): 2]
-        let resume = ResumePoint(done: [refresh], at: refresh.start.adding(minutes: refresh.minutes), remainingFraction: 0.3,
-                                 factorOverride: slow)
+        let resume = ResumePoint(done: [refresh], at: try at("2026-10-02", 23), remainingFraction: 0.3, factorOverride: slow)
 
         _ = try noFit(Planner.plan(request, resume: resume, pinned: options, allowYeastBoost: false))
         let plan = try chosen(Planner.plan(request, resume: resume, pinned: options, allowYeastBoost: true))

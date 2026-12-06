@@ -47,6 +47,9 @@ public struct Bake: Codable, Sendable, Equatable {
     /// Si se respondió «Se ha pasado» en algún control: desde entonces, los replanes no ponen el
     /// bloque ni la fermentación final en el horno con luz.
     public internal(set) var overdone: Bool
+    /// Cuándo salió del horno con la luz la masa de una espera que estaba dentro («Sin horno»): desde
+    /// entonces, lo que le falta va a temperatura ambiente.
+    public internal(set) var ovenLightOut: [StepID: Instant]
 
     /// Una horneada recién empezada con el plan que dio el planificador para esa petición.
     public init(id: String, request: PlanRequest, plan: Plan) {
@@ -59,6 +62,7 @@ public struct Bake: Codable, Sendable, Equatable {
         note = nil
         factorOverride = [:]
         overdone = false
+        ovenLightOut = [:]
     }
 
     /// Si el usuario ya ha hecho algo (el primer paso marcado): hasta entonces la horneada solo está
@@ -66,10 +70,11 @@ public struct Bake: Codable, Sendable, Equatable {
     public var hasStarted: Bool { !done.isEmpty }
 
     private enum CodingKeys: String, CodingKey {
-        case id, request, plan, firstReady, done, controls, note, factorOverride, overdone
+        case id, request, plan, firstReady, done, controls, note, factorOverride, overdone, ovenLightOut
     }
 
-    /// Una horneada guardada sin `firstReady` (de antes de añadirlo) usa la hora de listo de su plan.
+    /// Una horneada guardada sin `firstReady` (de antes de añadirlo) usa la hora de listo de su plan;
+    /// sin `ovenLightOut`, ninguna masa ha salido del horno.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
@@ -81,6 +86,7 @@ public struct Bake: Codable, Sendable, Equatable {
         note = try container.decodeIfPresent(String.self, forKey: .note)
         factorOverride = try container.decode([FermentationProcess: Double].self, forKey: .factorOverride)
         overdone = try container.decode(Bool.self, forKey: .overdone)
+        ovenLightOut = try container.decodeIfPresent([StepID: Instant].self, forKey: .ovenLightOut) ?? [:]
     }
 }
 

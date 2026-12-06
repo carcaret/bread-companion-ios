@@ -380,8 +380,8 @@ struct BakeEngineTests {
 
     @Test("'todavía no' sin ningún plan posible: el plan no cambia, sin cambios, y el control se apunta")
     func notYetWithoutAnyPlan() throws {
-        // Un solo refresco (no hay siguiente con el que seguir ya). 40 h después iría unas 10 veces
-        // más lento de lo previsto: el refresco pasa de 48 h.
+        // Un solo refresco (no hay siguiente con el que seguir ya). 200 h después iría unas 50 veces
+        // más lento de lo previsto: lo que le falta (el 30 %) pasa de 48 h.
         let start = try at("2026-10-02", 11, 30)
         let request = try weekend(readyBy: try at("2026-10-03", 13, 30))
         let options = PlanOptions(fermentRatio: 0.15, lastRefreshInoculum: 0.5, bulkPlace: .ambient, proofPlace: .ambient, yeastBoost: false)
@@ -389,7 +389,7 @@ struct BakeEngineTests {
         let refresh = try step(plan, "refresh-1")
         let (bake, _) = BakeEngine.markDone(Bake(id: "horneada", request: request, plan: plan), stepID: "refresh-1",
                                             at: refresh.start.adding(minutes: 10))
-        let (after, changes) = BakeEngine.answer(bake, stepID: "control-refresh-1", .notYet, at: refresh.start.adding(minutes: 40 * 60))
+        let (after, changes) = BakeEngine.answer(bake, stepID: "control-refresh-1", .notYet, at: refresh.start.adding(minutes: 200 * 60))
 
         #expect(changes.isEmpty)
         #expect(after.plan == bake.plan)

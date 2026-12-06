@@ -12,8 +12,8 @@ struct FermentationModel: Sendable {
         return (cold + stepMinutes - 1) / stepMinutes * stepMinutes
     }
 
-    /// Minutos que tarda el proceso empezando en `start`, o `nil` si pasa de 48 h o si el inóculo
-    /// no es finito o es ≤ 0.
+    /// Minutos que tarda el proceso empezando en `start` en hacer `target` de su avance (1, entero),
+    /// o `nil` si pasa de 48 h o si el inóculo no es finito o es ≤ 0.
     ///
     /// - `celsius`: la temperatura de la masa en `start`.
     /// - `surroundings`: la del sitio donde está la masa en cada instante; la masa se acerca a ella
@@ -33,14 +33,10 @@ struct FermentationModel: Sendable {
         surroundings: (Instant) -> Double,
         inertiaMinutes: Double,
         factor: Double,
-        coldStartDays: Int?
+        coldStartDays: Int?,
+        target: Double = 1
     ) -> Int? {
-        guard inoculum.isFinite, inoculum > 0 else { return nil }
-        // La firmeza (hidratación < 0,8) solo ralentiza el refresco de la masa madre.
-        var firmness = 1.0
-        if case .refresh = process, hydration < 0.8 { firmness = 1.2 }
-        let hours = ReferenceCurves.hoursAt21(process, inoculum: inoculum) * factor * firmness
-        guard hours > 0 else { return nil }
+        guard let hours = hours(process, inoculum: inoculum, hydration: hydration, factor: factor) else { return nil }
 
         var celsius = startCelsius
         var elapsed = 0
@@ -53,12 +49,22 @@ struct FermentationModel: Sendable {
         }
 
         var progress = 0.0
-        while progress < 1 {
+        while progress < target {
             if elapsed > maximumMinutes { return nil }
             progress += step / 60 * relativeRate(at: celsius) / hours
             celsius = DoughTemperature.after(from: celsius, surroundings: surroundings(start.adding(minutes: elapsed)), keeping: kept)
             elapsed += stepMinutes
         }
         return elapsed > maximumMinutes ? nil : elapsed
+    }
+
+    /// Las horas que dura el proceso a 21 °C con ese factor; la firmeza (hidratación < 0,8) solo
+    /// ralentiza el refresco de la masa madre. `nil` con un inóculo no finito o ≤ 0.
+    private static func hours(_ process: FermentationProcess, inoculum: Double, hydration: Double, factor: Double) -> Double? {
+        guard inoculum.isFinite, inoculum > 0 else { return nil }
+        var firmness = 1.0
+        if case .refresh = process, hydration < 0.8 { firmness = 1.2 }
+        let hours = ReferenceCurves.hoursAt21(process, inoculum: inoculum) * factor * firmness
+        return hours > 0 ? hours : nil
     }
 }

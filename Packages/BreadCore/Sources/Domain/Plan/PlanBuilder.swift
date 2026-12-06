@@ -57,6 +57,8 @@ private final class Builder {
     var doughCelsius: Double?
     /// El bloque, si lo hay: la fermentación final empieza a la temperatura con que acaba.
     var bulkFermentation: Fermentation?
+    /// Dónde fermenta de verdad la masa final (`place(_:chosen:id:)`); las piezas salen de ahí.
+    var proofPlace: Place?
     var scalded = false
     /// Cuándo está caliente el horno, si hubo que sacar la masa del horno con la luz para encenderlo.
     var ovenHotAt: Instant?
@@ -168,7 +170,7 @@ private final class Builder {
             for (index, refresh) in refreshes.enumerated() {
                 let number = index + 1
                 let id = StepID.refresh(number)
-                let place: Place = index == 0 ? .ambient : options.refreshPlace
+                let place: Place = index == 0 ? .ambient : self.place(.refresh, chosen: options.refreshPlace, id: id)
                 let target = target + waterOffset(id)
                 try timeline.mixAndWait(id, notBefore: index == 0 ? notBefore : nil) { start in
                     let ambient = request.home.celsius(at: start, place: .ambient)
@@ -184,10 +186,11 @@ private final class Builder {
                             Ingredient(.water, grams: refresh.water),
                         ],
                         waterCelsius: water.celsius)
-                    let fermentation = Fermentation(
+                    var fermentation = Fermentation(
                         process: process, inoculum: refresh.inoculum, hydration: refresh.result.hydration, place: place,
                         initialCelsius: water.reachedDough, initialAt: start, grams: refresh.result.weight, factor: factor(process),
                         coldStartDays: refresh.coldStartDays)
+                    fermentation.ambientFrom = resume?.ovenLightOut[id]
                     return (step, fermentation)
                 }
                 try controlIfDefined(after: .refresh, controlled: id, into: &timeline)
@@ -232,11 +235,13 @@ private final class Builder {
     private func bulk(folds: Int, every: Int) throws {
         let process = FermentationProcess.bulk(request.ferment)
         guard let doughCelsius, let mixedAt else { throw PlanFailure.invalidOptions }
-        var fermentation = try doughFermentation(process, place: options.bulkPlace, grams: Double(request.pieces) * request.pieceWeight,
+        let place = place(.bulk, chosen: options.bulkPlace, id: .bulk)
+        var fermentation = try doughFermentation(process, place: place, grams: Double(request.pieces) * request.pieceWeight,
                                                  from: (doughCelsius, mixedAt))
         fermentation.placeFrom = timeline.doneStep(.bulk)?.start ?? timeline.waitStart
+        fermentation.ambientFrom = resume?.ovenLightOut[.bulk]
         bulkFermentation = fermentation
-        let bulk = try timeline.wait(.bulk, action: .bulk, place: options.bulkPlace, fermentation: fermentation)
+        let bulk = try timeline.wait(.bulk, action: .bulk, place: place, fermentation: fermentation)
         var previous = bulk.start
         for number in stride(from: 1, through: folds, by: 1) {
             let id = StepID.fold(number)
@@ -254,17 +259,23 @@ private final class Builder {
     /// temperatura ambiente y el horno no se usa hasta que está caliente.
     private func proof(id: StepID, action: StepAction) throws {
         let process: FermentationProcess = action == .moldProof ? .moldProof(request.ferment) : .finalProof(request.ferment)
-        var fermentation = try doughFermentation(process, place: options.proofPlace, grams: request.pieceWeight, from: try proofStartsFrom())
+        let place = place(.proof, chosen: options.proofPlace, id: id)
+        proofPlace = place
+        var fermentation = try doughFermentation(process, place: place, grams: request.pieceWeight, from: try proofStartsFrom())
         fermentation.placeFrom = timeline.doneStep(id)?.start ?? timeline.waitStart
-        if options.proofPlace == .fridge {
+        let takenOut = resume?.ovenLightOut[id]
+        fermentation.ambientFrom = takenOut
+        // En el horno hasta que sale para precalentarlo, salvo que ya haya salido («Sin horno»).
+        let preheats = place == .ovenLight && takenOut == nil
+        if place == .fridge {
             guard let hours = recipe.rules.fridgeProofHours else { throw PlanFailure.invalidOptions }
             let minutes = options.fridgeProofMinutes ?? Int((hours.lowerBound * 60).rounded(.up))
             guard (hours.lowerBound * 60...hours.upperBound * 60).contains(Double(minutes)) else { throw PlanFailure.invalidOptions }
             fermentation.fixedMinutes = minutes
         }
-        if options.proofPlace == .ovenLight { fermentation.ambientTailMinutes = Self.preheatMinutes }
-        let proof = try timeline.wait(id, action: action, place: options.proofPlace, fermentation: fermentation)
-        if options.proofPlace == .ovenLight {
+        if preheats { fermentation.ambientTailMinutes = Self.preheatMinutes }
+        let proof = try timeline.wait(id, action: action, place: place, fermentation: fermentation)
+        if preheats {
             guard let ideal = proof.idealMinutes, ideal - Self.preheatMinutes >= Self.minimumOvenLightMinutes else {
                 throw PlanFailure.invalidOptions
             }
@@ -298,7 +309,8 @@ private final class Builder {
                 let id = StepID.bake(piece: piece)
                 // Las que esperan tanda, en la nevera; las de la primera, de donde fermentaron (de la
                 // encimera si fue en el horno con la luz: salió para precalentarlo).
-                let proofPlace: Place = options.proofPlace == .ovenLight ? .ambient : options.proofPlace
+                let fermented = self.proofPlace ?? options.proofPlace
+                let proofPlace: Place = fermented == .ovenLight ? .ambient : fermented
                 let origin: Place = piece <= capacity ? proofPlace : .fridge
                 let bake = try timeline.hands(
                     id, attended: piece == first ? attended : Self.loadOvenMinutes, inclusiveEnd: piece == first,
@@ -338,6 +350,13 @@ private final class Builder {
     private func controlIfDefined(after key: ControlPoint.After, controlled id: StepID, into timeline: inout Timeline) throws {
         guard let point = recipe.controls.first(where: { $0.after == key }) else { return }
         try timeline.control(of: id, signals: point.signals)
+    }
+
+    /// El sitio de una espera: el elegido en las opciones, salvo el horno con la luz en una espera
+    /// quitada (`PlanRequest.ovenLightRefused`) que aún no ha empezado, que va a temperatura ambiente.
+    /// Una ya empezada se queda donde estaba: si salió del horno, lo dice `ResumePoint.ovenLightOut`.
+    private func place(_ use: OvenLightUse, chosen: Place, id: StepID) -> Place {
+        chosen == .ovenLight && request.ovenLightRefused.contains(use) && timeline.doneStep(id) == nil ? .ambient : chosen
     }
 
     /// Una fermentación de la masa final (bloque, fermentación final o en molde) de `grams` gramos, con
