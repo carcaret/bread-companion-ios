@@ -13,7 +13,7 @@ final class AccessibilityTests: XCTestCase {
         let refresh = app.buttons[AccessibilityID.todayStep("refresh-1")]
         XCTAssertTrue(refresh.appears(timeout: 20), app.debugDescription)
         // La cabecera de un paso dice la hora y qué es; su valor, en qué punto está.
-        XCTAssertTrue(refresh.label.hasPrefix("11:00"), refresh.label)
+        XCTAssertTrue(refresh.label.hasPrefix("12:00"), refresh.label)
         XCTAssertTrue(refresh.label.contains("Primer refresco"), refresh.label)
         app.assertButtonLabels("Hoy")
 

@@ -182,21 +182,24 @@ struct PlannerTests {
 
     @Test("con la casa a 19 °C y sin el horno con la luz, la fermentación final va a temperatura ambiente")
     func coolHouseProofsAtAmbient() throws {
-        // Para las 16:00: a las 14:00 no llega ningún plan sin dejar el bloque pasado de noche. Sin
-        // el horno con la luz (con él, la fermentación final va al horno: test siguiente).
+        // Para las 17:00: la masa recién amasada se enfría hacia los 19 °C y antes no llega ningún
+        // plan sin dejar el bloque pasado de noche. Sin el horno con la luz (con él: test siguiente).
         let plan = try chosen(Planner.plan(try weekend(home: Home(day: 19, night: 19, ovenLight: 27),
-                                                       anchor: .readyBy(try at("2026-10-03", 16)), ovenLightAllowed: false)))
+                                                       anchor: .readyBy(try at("2026-10-03", 17)), ovenLightAllowed: false)))
         #expect(plan.options.proofPlace == .ambient)
         #expect(try #require(plan.steps.first { $0.id == "proof" }).place == .ambient)
     }
 
-    @Test("con la casa a 19 °C y el horno con la luz, la fermentación final va al horno, no a la nevera")
-    func coolHouseProofsInOvenLight() throws {
+    @Test("con la casa a 19 °C y el horno con la luz, la masa se templa en el horno y la fermentación final no va a la nevera")
+    func coolHouseUsesOvenLight() throws {
+        // El bloque va al horno con la luz y la masa sale de él caliente: la fermentación final
+        // aprovecha ese calor en la encimera, en vez de ir a la nevera.
         let plan = try chosen(Planner.plan(try weekend(home: Home(day: 19, night: 19, ovenLight: 27),
                                                        anchor: .readyBy(try at("2026-10-03", 16)))))
-        #expect(plan.options.proofPlace == .ovenLight)
-        #expect(try #require(plan.steps.first { $0.id == "proof" }).place == .ovenLight)
-        #expect(plan.steps.contains { $0.action == .preheat })
+        #expect(plan.options.bulkPlace == .ovenLight || plan.options.proofPlace == .ovenLight)
+        #expect(plan.options.proofPlace != .fridge)
+        let proof = try #require(plan.steps.first { $0.id == "proof" })
+        #expect(try #require(proof.meanCelsius) > 19.5)
     }
 
     @Test("ningún paso con manos cae en dormir 23:30–7:30 ni en trabajo L–V 9–17")

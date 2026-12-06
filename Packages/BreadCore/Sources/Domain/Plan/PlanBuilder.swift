@@ -55,6 +55,8 @@ private final class Builder {
     /// Cuándo se mezcló la masa final y a qué temperatura quedó.
     var mixedAt: Instant?
     var doughCelsius: Double?
+    /// El bloque, si lo hay: la fermentación final empieza a la temperatura con que acaba.
+    var bulkFermentation: Fermentation?
     var scalded = false
     /// Cuándo está caliente el horno, si hubo que sacar la masa del horno con la luz para encenderlo.
     var ovenHotAt: Instant?
@@ -184,7 +186,8 @@ private final class Builder {
                         waterCelsius: water.celsius)
                     let fermentation = Fermentation(
                         process: process, inoculum: refresh.inoculum, hydration: refresh.result.hydration, place: place,
-                        mixCelsius: water.reachedDough, factor: factor(process), coldStartDays: refresh.coldStartDays)
+                        initialCelsius: water.reachedDough, initialAt: start, grams: refresh.result.weight, factor: factor(process),
+                        coldStartDays: refresh.coldStartDays)
                     return (step, fermentation)
                 }
                 try controlIfDefined(after: .refresh, controlled: id, into: &timeline)
@@ -206,7 +209,8 @@ private final class Builder {
                     waterCelsius: temperature.celsius)
                 let fermentation = Fermentation(
                     process: process, inoculum: DoughFormula.prefermentInoculum, hydration: water / flour, place: .ambient,
-                    mixCelsius: temperature.reachedDough, factor: factor(process), coldStartDays: nil)
+                    initialCelsius: temperature.reachedDough, initialAt: start, grams: flour + water + yeast, factor: factor(process),
+                    coldStartDays: nil)
                 return (step, fermentation)
             }
             try controlIfDefined(after: .preferment, controlled: .preferment, into: &timeline)
@@ -227,8 +231,12 @@ private final class Builder {
 
     private func bulk(folds: Int, every: Int) throws {
         let process = FermentationProcess.bulk(request.ferment)
-        let bulk = try timeline.wait(.bulk, action: .bulk, place: options.bulkPlace,
-                                     fermentation: try doughFermentation(process, place: options.bulkPlace), mixedAt: mixedAt)
+        guard let doughCelsius, let mixedAt else { throw PlanFailure.invalidOptions }
+        var fermentation = try doughFermentation(process, place: options.bulkPlace, grams: Double(request.pieces) * request.pieceWeight,
+                                                 from: (doughCelsius, mixedAt))
+        fermentation.placeFrom = timeline.doneStep(.bulk)?.start ?? timeline.waitStart
+        bulkFermentation = fermentation
+        let bulk = try timeline.wait(.bulk, action: .bulk, place: options.bulkPlace, fermentation: fermentation)
         var previous = bulk.start
         for number in stride(from: 1, through: folds, by: 1) {
             let id = StepID.fold(number)
@@ -246,7 +254,8 @@ private final class Builder {
     /// temperatura ambiente y el horno no se usa hasta que está caliente.
     private func proof(id: StepID, action: StepAction) throws {
         let process: FermentationProcess = action == .moldProof ? .moldProof(request.ferment) : .finalProof(request.ferment)
-        var fermentation = try doughFermentation(process, place: options.proofPlace)
+        var fermentation = try doughFermentation(process, place: options.proofPlace, grams: request.pieceWeight, from: try proofStartsFrom())
+        fermentation.placeFrom = timeline.doneStep(id)?.start ?? timeline.waitStart
         if options.proofPlace == .fridge {
             guard let hours = recipe.rules.fridgeProofHours else { throw PlanFailure.invalidOptions }
             let minutes = options.fridgeProofMinutes ?? Int((hours.lowerBound * 60).rounded(.up))
@@ -254,7 +263,7 @@ private final class Builder {
             fermentation.fixedMinutes = minutes
         }
         if options.proofPlace == .ovenLight { fermentation.ambientTailMinutes = Self.preheatMinutes }
-        let proof = try timeline.wait(id, action: action, place: options.proofPlace, fermentation: fermentation, mixedAt: mixedAt)
+        let proof = try timeline.wait(id, action: action, place: options.proofPlace, fermentation: fermentation)
         if options.proofPlace == .ovenLight {
             guard let ideal = proof.idealMinutes, ideal - Self.preheatMinutes >= Self.minimumOvenLightMinutes else {
                 throw PlanFailure.invalidOptions
@@ -331,13 +340,26 @@ private final class Builder {
         try timeline.control(of: id, signals: point.signals)
     }
 
-    /// Una fermentación de la masa final (bloque, fermentación final o en molde).
-    private func doughFermentation(_ process: FermentationProcess, place: Place) throws -> Fermentation {
-        guard let doughCelsius else { throw PlanFailure.invalidOptions }
-        return Fermentation(
+    /// Una fermentación de la masa final (bloque, fermentación final o en molde) de `grams` gramos, con
+    /// la masa a `from.celsius` en `from.at`.
+    private func doughFermentation(_ process: FermentationProcess, place: Place, grams: Double,
+                                   from: (celsius: Double, at: Instant)) throws -> Fermentation {
+        var fermentation = Fermentation(
             process: process, inoculum: options.fermentRatio, hydration: recipe.hydration, place: place,
-            mixCelsius: doughCelsius, factor: factor(process), coldStartDays: nil,
-            scale: options.yeastBoost ? Self.boostScale : 1)
+            initialCelsius: from.celsius, initialAt: from.at, grams: grams, factor: factor(process), coldStartDays: nil)
+        fermentation.scale = options.yeastBoost ? Self.boostScale : 1
+        return fermentation
+    }
+
+    /// De dónde parte la masa de la fermentación final: de como acabó el bloque o, sin bloque (el
+    /// centeno), de la mezcla.
+    private func proofStartsFrom() throws -> (celsius: Double, at: Instant) {
+        if let bulkFermentation, let bulk = timeline.steps.first(where: { $0.id == .bulk }) {
+            let end = bulk.start.adding(minutes: bulk.minutes)
+            return (bulkFermentation.celsius(at: end, home: request.home, offsets: request.utcOffsets), end)
+        }
+        guard let doughCelsius, let mixedAt else { throw PlanFailure.invalidOptions }
+        return (doughCelsius, mixedAt)
     }
 
     /// El agua de la masa final para mezclar a esa hora: harina y partes a temperatura ambiente.

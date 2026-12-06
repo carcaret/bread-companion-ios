@@ -11,8 +11,8 @@ struct FermentationModelTests {
         coldStartDays: Int? = nil
     ) -> Double? {
         FermentationModel.duration(
-            process, inoculum: inoculum, hydration: hydration, start: start,
-            temperature: { _ in celsius }, factor: 1, coldStartDays: coldStartDays
+            process, inoculum: inoculum, hydration: hydration, start: start, celsius: celsius,
+            surroundings: { _ in celsius }, inertiaMinutes: 120, factor: 1, coldStartDays: coldStartDays
         ).map { Double($0) / 60 }
     }
 
@@ -59,16 +59,15 @@ struct FermentationModelTests {
         #expect((2.5...3.2).contains(h))
     }
 
-    @Test("en la nevera a 4 °C, 12 h avanzan menos que 1 h a 21 °C")
-    func neveraAvanzaPoco() {
-        // finalProof(freshYeast) con 0,01: 0,54 × 3,1 = 1,67 h a 21 °C. Un paso a 21 °C avanza
-        // 0,149; 2 h de enfriado a 12,5 °C (velocidad 0,331) otro 0,396; faltan 0,455 × 1,67 h
-        // a velocidad 0,05 = 15,2 h. En total ≈ 17,5 h: más de 2 h de enfriado + 12 h a 4 °C.
-        let inicio = start
-        let minutos = FermentationModel.duration(
-            .finalProof(.freshYeast), inoculum: 0.01, hydration: 0.65, start: inicio,
-            temperature: { ($0 - inicio) < 15 ? 21 : 4 }, factor: 1, coldStartDays: nil)
-        #expect(minutos == nil || minutos! > 14 * 60)
+    @Test("en la nevera a 4 °C, una masa que entra a 21 °C tarda más del triple que a 21 °C")
+    func neveraAvanzaPoco() throws {
+        // finalProof(freshYeast) con 0,01: 0,54 × 3,1 = 1,67 h a 21 °C. En la nevera la masa se
+        // enfría poco a poco, así que el principio aún avanza, pero cada vez más despacio.
+        let fuera = try #require(hours(.finalProof(.freshYeast), inoculum: 0.01, hydration: 0.65, celsius: 21))
+        let minutos = try #require(FermentationModel.duration(
+            .finalProof(.freshYeast), inoculum: 0.01, hydration: 0.65, start: start, celsius: 21,
+            surroundings: { _ in 4 }, inertiaMinutes: 120, factor: 1, coldStartDays: nil))
+        #expect(Double(minutos) / 60 > 3 * fuera)
     }
 
     @Test("a 12 °C y a 31 °C la duración es finita; más de 48 h da nil")
@@ -79,33 +78,47 @@ struct FermentationModelTests {
         #expect(frio < 48)
     }
 
-    @Test("al entrar en la nevera, las 2 primeras horas van a la media entre la entrada y 4 °C")
-    func entradaEnLaNevera() throws {
-        // Un paso a 25 °C y después nevera. La entrada es 25 °C: 2 h a la media de 14,5 °C
-        // (velocidad 0,456) y el total sale en 1,75 h. Si la entrada se quedara en 21 °C (media
-        // 12,5 °C) serían 2,5 h.
-        let inicio = start
-        let minutos = try #require(FermentationModel.duration(
-            .finalProof(.freshYeast), inoculum: 0.02, hydration: 0.8, start: inicio,
-            temperature: { ($0 - inicio) < 15 ? 25 : 4 }, factor: 1, coldStartDays: nil))
-        #expect((1.5...2.0).contains(Double(minutos) / 60))
+    @Test("al cambiar de sitio la masa se templa poco a poco: entre quedarse donde estaba y saltar de golpe")
+    func cambioDeSitioGradual() throws {
+        // Masa a 27 °C (horno con la luz) que sale a la encimera a 21 °C.
+        func minutes(celsius: Double, surroundings: Double, inertia: Double) throws -> Int {
+            try #require(FermentationModel.duration(
+                .bulk(.wheatStarter), inoculum: 0.2, hydration: 0.65, start: start, celsius: celsius,
+                surroundings: { _ in surroundings }, inertiaMinutes: inertia, factor: 1, coldStartDays: nil))
+        }
+        let warm = try minutes(celsius: 27, surroundings: 27, inertia: 120)
+        let cold = try minutes(celsius: 21, surroundings: 21, inertia: 120)
+        let cooling = try minutes(celsius: 27, surroundings: 21, inertia: 120)
+        #expect(warm < cooling && cooling < cold)
+        // Con más masa (más inercia) guarda el calor más tiempo y acaba antes.
+        #expect(try minutes(celsius: 27, surroundings: 21, inertia: 240) < cooling)
+        // Y al revés: una masa a 21 °C que entra en el horno con la luz no va a 27 °C desde el principio.
+        let heating = try minutes(celsius: 21, surroundings: 27, inertia: 120)
+        #expect(warm < heating && heating < cold)
     }
 
-    @Test("si empieza ya en la nevera, la temperatura de entrada es 21 °C")
-    func empiezaEnLaNevera() throws {
-        // 2 h a 12,5 °C y el resto a 4 °C ≈ 9,8 h.
-        let h = try #require(hours(.finalProof(.freshYeast), inoculum: 0.02, hydration: 0.8, celsius: 4))
-        #expect((9.0...10.7).contains(h))
+    @Test("el arranque en frío no avanza, pero la masa se va templando mientras")
+    func arranqueEnFrioTempla() throws {
+        // Una masa madre a 10 °C en una cocina a 24 °C: con arranque en frío, cuando empieza a avanzar
+        // ya está templada, así que lo que avanza tarda menos que si empezara a 10 °C.
+        let con = try #require(FermentationModel.duration(
+            .refresh(.wheatStarter), inoculum: 0.1, hydration: 1, start: start, celsius: 10, surroundings: { _ in 24 },
+            inertiaMinutes: 60, factor: 1, coldStartDays: 9))
+        let sin = try #require(FermentationModel.duration(
+            .refresh(.wheatStarter), inoculum: 0.1, hydration: 1, start: start, celsius: 10, surroundings: { _ in 24 },
+            inertiaMinutes: 60, factor: 1, coldStartDays: nil))
+        let frio = FermentationModel.coldStartMinutes(days: 9)
+        #expect(con - frio < sin)
     }
 
     @Test("la duración es múltiplo de 15 min y el factor la escala")
     func pasosYFactor() throws {
         let base = try #require(FermentationModel.duration(
-            .bulk(.freshYeast), inoculum: 0.01, hydration: 0.8, start: start,
-            temperature: { _ in 24 }, factor: 1, coldStartDays: nil))
+            .bulk(.freshYeast), inoculum: 0.01, hydration: 0.8, start: start, celsius: 24,
+            surroundings: { _ in 24 }, inertiaMinutes: 120, factor: 1, coldStartDays: nil))
         let lento = try #require(FermentationModel.duration(
-            .bulk(.freshYeast), inoculum: 0.01, hydration: 0.8, start: start,
-            temperature: { _ in 24 }, factor: 1.5, coldStartDays: nil))
+            .bulk(.freshYeast), inoculum: 0.01, hydration: 0.8, start: start, celsius: 24,
+            surroundings: { _ in 24 }, inertiaMinutes: 120, factor: 1.5, coldStartDays: nil))
         #expect(base % 15 == 0 && lento % 15 == 0)
         #expect(lento > base)
     }
@@ -131,27 +144,12 @@ struct FermentationModelTests {
         #expect(firme > liquida)
     }
 
-    @Test("salir de la nevera y volver a entrar da otras 2 h de enfriado")
-    func reentradaEnLaNevera() throws {
-        // bulk(yeastPreferment) son 3 h a 21 °C. Temperatura: 21 °C el primer paso, nevera
-        // hasta el minuto 255, un paso a 21 °C y otra vez nevera. Con enfriado en las dos
-        // entradas acaba a las 28,25 h; si la segunda no enfriara, a las 39,5 h.
-        let inicio = start
-        let minutos = try #require(FermentationModel.duration(
-            .bulk(.yeastPreferment), inoculum: 0.64, hydration: 0.65, start: inicio,
-            temperature: { t in
-                let m = t - inicio
-                return m < 15 ? 21 : (m < 255 ? 4 : (m < 270 ? 21 : 4))
-            }, factor: 1, coldStartDays: nil))
-        #expect((28.0...28.5).contains(Double(minutos) / 60))
-    }
-
     @Test("un inóculo no finito o menor o igual que 0 da nil, y las curvas no abortan")
     func inoculoInvalido() {
         for malo in [0.0, -1, Double.nan, Double.infinity] {
             #expect(FermentationModel.duration(
-                .bulk(.wheatStarter), inoculum: malo, hydration: 0.65, start: start,
-                temperature: { _ in 21 }, factor: 1, coldStartDays: nil) == nil)
+                .bulk(.wheatStarter), inoculum: malo, hydration: 0.65, start: start, celsius: 21,
+                surroundings: { _ in 21 }, inertiaMinutes: 120, factor: 1, coldStartDays: nil) == nil)
             #expect(ReferenceCurves.hoursAt21(.bulk(.wheatStarter), inoculum: malo).isFinite)
         }
     }

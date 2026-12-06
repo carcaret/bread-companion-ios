@@ -59,3 +59,35 @@ func log2Value(_ value: Double) -> Double {
     }
     return exponent + 2 * sum / 0.6931471805599453
 }
+
+/// e^x sin Foundation: se divide x entre 2 hasta que |x| ≤ 0,5, se suma la serie de Taylor y se
+/// eleva al cuadrado tantas veces como se dividió.
+func expValue(_ x: Double) -> Double {
+    guard x.isFinite else { return x > 0 ? .infinity : 0 }
+    var reduced = x
+    var halvings = 0
+    while abs(reduced) > 0.5 {
+        reduced /= 2
+        halvings += 1
+    }
+    var term = 1.0
+    var sum = 1.0
+    for n in 1...20 {
+        term *= reduced / Double(n)
+        sum += term
+    }
+    for _ in 0..<halvings { sum *= sum }
+    return sum
+}
+
+/// Raíz cúbica de un valor positivo sin Foundation (Newton); 0 si no es finito o es ≤ 0.
+func cubeRootValue(_ value: Double) -> Double {
+    guard value.isFinite, value > 0 else { return 0 }
+    var root = value > 1 ? value / 3 : 1
+    for _ in 0..<100 {
+        let next = (2 * root + value / (root * root)) / 3
+        if abs(next - root) <= 1e-15 * next { return next }
+        root = next
+    }
+    return root
+}

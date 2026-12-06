@@ -42,6 +42,8 @@ enum AccessibilityID {
     /// paso, porque los de debajo en la pila siguen ahí.
     static func newPlanNext(_ stage: String) -> String { "new-plan-next-\(stage)" }
     static let newPlanAddGap = "new-plan-add-gap"
+    /// La temperatura de casa de día en «¿Cuándo?».
+    static let newPlanDay = "new-plan-day"
     /// El interruptor «Puedo usar el horno con la luz».
     static let newPlanCanUseOvenLight = "new-plan-can-use-oven-light"
     /// «Quitar» de un hueco solo para este plan.

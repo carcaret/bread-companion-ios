@@ -13,8 +13,11 @@ struct ClaudeTextTests {
             equipment: req.equipment,
             starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: 50, hydration: 1, lastRefreshed: "2026-10-01", factor: factor)],
             yeastFactor: 1, utcOffsets: req.utcOffsets)
-        guard case .plan(let plan) = Planner.plan(req) else { throw Failure() }
-        return Bake(id: "b", request: req, plan: plan)
+        // Lo que se prueba es el texto: vale el plan o, si no llega, el más cercano.
+        switch Planner.plan(req) {
+        case .plan(let plan), .noFit(.some(let plan), _): return Bake(id: "b", request: req, plan: plan)
+        case .noFit(nil, _): throw Failure()
+        }
     }
 
     /// Una horneada con dos pasos hechos (el refresco 1 y el control, con un «todavía no»).

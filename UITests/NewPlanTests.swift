@@ -1,17 +1,16 @@
 import XCTest
 
 /// «Nuevo plan» desde el primer arranque (`-demo -sin-datos`: vie 2 oct a las 22:55, sin masas
-/// madre, la casa a 21 °C de día y 19 °C de noche, dormir de 23:30 a 7:30). Que ni con levadura
-/// fresca ni con fermento de víspera llega a las 14:00 (amasar a las 23:00 dejaría la masa sola toda
-/// la noche) lo fija un test de `NewPlanModel` en Linux.
+/// madre, la casa a 21 °C de día y 19 °C de noche, dormir de 23:30 a 7:30). Que con levadura fresca
+/// amasa el sábado por la mañana y llega a las 14:00, y que con fermento de víspera, sin el horno con
+/// la luz y la casa a 20 °C de día no llega, lo fija un test de `NewPlanModel` en Linux.
 final class NewPlanTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
     }
 
-    /// El pan, el fermento (sin masa madre, el aviso; con levadura, nada), cuándo y el plan, que no
-    /// llega a las 14:00 sin dejar la masa sola de noche: el más cercano amasa por la mañana.
-    /// «Empezar con este plan» vuelve a «Hoy», que enseña el primer paso con manos del plan.
+    /// El pan, el fermento (sin masa madre, el aviso; con levadura, nada), cuándo y el plan, que llega
+    /// a las 14:00. «Empezar» vuelve a «Hoy», que enseña el primer paso con manos del plan.
     @MainActor
     func testRecorridoCompletoHastaEmpezar() {
         let app = openNewPlan()
@@ -34,16 +33,14 @@ final class NewPlanTests: XCTestCase {
 
         next(app, from: "when", to: "Tu plan")
         XCTAssertTrue(app.descendants(matching: .any)[AccessibilityID.newPlanTimeline].appears(timeout: 5), app.debugDescription)
-        let noFit = app.descendants(matching: .any)[AccessibilityID.newPlanNoFit]
-        XCTAssertTrue(noFit.exists, app.debugDescription)
-        XCTAssertTrue(noFit.label.hasPrefix("No llega a la hora"), noFit.label)
+        XCTAssertFalse(app.descendants(matching: .any)[AccessibilityID.newPlanNoFit].exists, app.debugDescription)
         let firstHand = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH %@", AccessibilityID.newPlanHandPrefix)).firstMatch
         XCTAssertTrue(firstHand.appears(timeout: 5), app.debugDescription)
         let firstStepID = String(firstHand.identifier.dropFirst(AccessibilityID.newPlanHandPrefix.count))
         let begin = app.buttons[AccessibilityID.newPlanBegin]
         XCTAssertTrue(begin.exists, app.debugDescription)
-        XCTAssertEqual(begin.label, "Empezar con este plan")
+        XCTAssertEqual(begin.label, "Empezar")
         capture(app, "23-plan")
 
         begin.tap()
@@ -109,8 +106,8 @@ final class NewPlanTests: XCTestCase {
         XCTAssertFalse(app.buttons[AccessibilityID.todayStartBake].exists, app.debugDescription)
     }
 
-    /// Con fermento de víspera no llega a las 14:00: el mensaje arriba, el plan más cercano y
-    /// «Empezar con este plan».
+    /// Con fermento de víspera, sin el horno con la luz y la casa a 20 °C de día no llega a las 14:00:
+    /// el mensaje arriba, el plan más cercano y «Empezar con este plan».
     @MainActor
     func testNoLlegaYEmpiezaConElMasCercano() {
         let app = openNewPlan()
@@ -119,6 +116,14 @@ final class NewPlanTests: XCTestCase {
         XCTAssertTrue(preferment.appears(timeout: 5), app.debugDescription)
         preferment.tap()
         next(app, from: "ferment", to: "¿Cuándo?")
+        let day = app.steppers[AccessibilityID.newPlanDay]
+        XCTAssertTrue(day.appears(timeout: 5), app.debugDescription)
+        day.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(text(of: day).contains("20 °C"), text(of: day))
+        let toggle = app.switches[AccessibilityID.newPlanCanUseOvenLight]
+        app.scrollTo(toggle)
+        toggle.switches.firstMatch.tap()
+        XCTAssertEqual(toggle.value as? String, "0")
         next(app, from: "when", to: "Tu plan")
         let noFit = app.descendants(matching: .any)[AccessibilityID.newPlanNoFit]
         XCTAssertTrue(noFit.appears(timeout: 5), app.debugDescription)

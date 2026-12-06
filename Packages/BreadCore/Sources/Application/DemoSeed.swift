@@ -3,7 +3,7 @@ import Domain
 /// Los datos de ejemplo de las capturas y los tests de interfaz (`-demo`), contados desde `now`
 /// (en la demo, el vie 2 oct 2026 a las 22:55): una masa madre de trigo de 15 g refrescada hace
 /// 9 días y una de centeno de 10 g de hace 3; en curso, el pan de trigo con masa madre para mañana
-/// a las 16:00 empezado hoy a las 10:00, hecho con el planificador y con el primer refresco marcado
+/// a las 16:00 empezado hoy a las 12:00, hecho con el planificador y con el primer refresco marcado
 /// (el paso de ahora es su control); y en el historial, el de hace una semana con su nota. Nunca se
 /// usan en el iPhone.
 ///
@@ -31,7 +31,7 @@ public enum DemoSeed {
         past.note = "Se aplanó al sacarla"
         data.history = [past]
 
-        let active = bake(wheat, data: data, earliest: at(today, 10), readyBy: at(today.adding(days: 1), 16), offsets: utcOffsets)
+        let active = bake(wheat, data: data, earliest: at(today, 12), readyBy: at(today.adding(days: 1), 16), offsets: utcOffsets)
         guard let refresh = active.plan.steps.first(where: { $0.id == .refresh(1) }) else {
             preconditionFailure("La demo no encaja: el plan en curso no tiene «refresh-1»")
         }
