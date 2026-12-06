@@ -39,7 +39,7 @@ public final class TodayModel {
     }
 
     public struct StepRow: Equatable, Sendable, Identifiable {
-        public let id: String
+        public let id: StepID
         /// La hora prevista, «07:30».
         public let time: String
         public let title: String
@@ -120,14 +120,14 @@ public final class TodayModel {
     }
 
     /// «Hecho» en un paso con manos. Si se marca tarde y el plan cambia, deja `changes`.
-    public func markDone(_ stepID: String) async {
+    public func markDone(_ stepID: StepID) async {
         guard let bake else { return }
         let (next, changes) = BakeEngine.markDone(bake, stepID: stepID, at: clock.now())
         await apply(next, changes: changes, to: bake)
     }
 
     /// La respuesta a un control. Si el plan cambia, deja `changes`.
-    public func answer(_ stepID: String, _ answer: ControlAnswer) async {
+    public func answer(_ stepID: StepID, _ answer: ControlAnswer) async {
         guard let bake else { return }
         let (next, changes) = BakeEngine.answer(bake, stepID: stepID, answer, at: clock.now())
         await apply(next, changes: changes, to: bake)

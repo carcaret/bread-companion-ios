@@ -55,19 +55,19 @@ struct DoughFormula {
                 let last = refreshes.last
             else { throw PlanFailure.notEnoughStarter }
             parts.append(last.result.portion(levain))
-            head.append(Ingredient(name: "Masa madre", grams: levain))
+            head.append(Ingredient(.starter, grams: levain))
             preparation = .starter(jar: jar, refreshes: refreshes)
         case .yeastPreferment:
             let part = Composition(flour: Self.prefermentFlour * flour, water: Self.prefermentWater * flour)
             let yeast = Self.prefermentYeast * flour
             parts.append(part)
-            head.append(Ingredient(name: "Fermento", grams: part.weight + yeast))
+            head.append(Ingredient(.preferment, grams: part.weight + yeast))
             preparation = .preferment(flour: part.flour, water: part.water, yeast: yeast)
         case .freshYeast:
             freshYeast = ratio * flour
             preparation = .yeast
         case .dryYeast:
-            head.append(Ingredient(name: "Levadura seca", grams: ratio * flour))
+            head.append(Ingredient(.dryYeast, grams: ratio * flour))
             preparation = .yeast
         }
 
@@ -75,10 +75,10 @@ struct DoughFormula {
             let scaldFlour = scald.flourShare * flour
             let part = Composition(flour: scaldFlour, water: scaldFlour * scald.hydration)
             parts.append(part)
-            head.append(Ingredient(name: "Escaldado", grams: part.weight))
+            head.append(Ingredient(.scald, grams: part.weight))
         }
         if options.yeastBoost { freshYeast += Self.boostYeast * flour }
-        if freshYeast > 0 { head.append(Ingredient(name: "Levadura fresca", grams: freshYeast)) }
+        if freshYeast > 0 { head.append(Ingredient(.freshYeast, grams: freshYeast)) }
 
         // Las partes no pueden traer más harina ni más agua que la masa entera.
         let partsFlour = parts.reduce(0) { $0 + $1.flour }
@@ -89,9 +89,9 @@ struct DoughFormula {
         totalFlour = flour
         self.dough = dough
         mixIngredients = head + [
-            Ingredient(name: "Harina", grams: dough.addedFlour),
-            Ingredient(name: "Agua", grams: dough.addedWater),
-            Ingredient(name: "Sal", grams: dough.salt),
-        ] + recipe.extras.map { Ingredient(name: $0.name, grams: $0.ratio * flour) }
+            Ingredient(.flour, grams: dough.addedFlour),
+            Ingredient(.water, grams: dough.addedWater),
+            Ingredient(.salt, grams: dough.salt),
+        ] + recipe.extras.map { Ingredient(.extra($0.name), grams: $0.ratio * flour) }
     }
 }

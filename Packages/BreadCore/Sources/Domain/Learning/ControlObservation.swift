@@ -23,7 +23,7 @@ enum ControlObservation {
 
     /// Lo que se esperaba de la espera al responder: lo previsto (`idealMinutes`) o, si antes hubo
     /// un «Todavía no» en ese mismo control, lo que estimó el último si es más.
-    static func expectedMinutes(predicted: Int, earlier: [ControlRecord], stepID: String) -> Double {
+    static func expectedMinutes(predicted: Int, earlier: [ControlRecord], stepID: StepID) -> Double {
         guard let last = earlier.last(where: { $0.stepID == stepID && $0.answer == .notYet }) else { return Double(predicted) }
         return Swift.max(Double(predicted), minutes(.notYet, elapsed: last.elapsedMinutes, expected: Double(predicted)))
     }

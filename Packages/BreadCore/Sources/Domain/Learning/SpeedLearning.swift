@@ -64,7 +64,7 @@ public enum SpeedLearning {
             yeastFactor = update(factor: yeastFactor, observedOverPredicted: mean / yeastFactor)
         }
 
-        if let jarIndex, let lastRefresh = bake.done.filter({ $0.key.hasPrefix("refresh-") }).values.max() {
+        if let jarIndex, let lastRefresh = bake.done.filter({ $0.key.refreshNumber != nil }).values.max() {
             starters[jarIndex].grams = StarterRefreshes.reserveGrams
             starters[jarIndex].lastRefreshed = lastRefresh.localDate
         }

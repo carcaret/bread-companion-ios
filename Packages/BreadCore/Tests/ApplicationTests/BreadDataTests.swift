@@ -63,7 +63,7 @@ struct BreadDataTests {
     func finishUpdatesRefreshedStarter() throws {
         var data = BreadDataStoreContract.sample
         var bake = try #require(data.activeBake)
-        let refreshes = bake.plan.steps.filter { $0.id.hasPrefix("refresh-") }
+        let refreshes = bake.plan.steps.filter { $0.id.refreshNumber != nil }
         try #require(!refreshes.isEmpty)
         for step in refreshes { bake = BakeEngine.markDone(bake, stepID: step.id, at: step.start).0 }
         data.replaceActive(bake)

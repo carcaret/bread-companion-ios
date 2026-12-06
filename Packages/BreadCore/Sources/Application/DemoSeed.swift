@@ -32,7 +32,7 @@ public enum DemoSeed {
         data.history = [past]
 
         let active = bake(wheat, data: data, earliest: at(today, 10), readyBy: at(today.adding(days: 1), 16), offsets: utcOffsets)
-        guard let refresh = active.plan.steps.first(where: { $0.id == "refresh-1" }) else {
+        guard let refresh = active.plan.steps.first(where: { $0.id == .refresh(1) }) else {
             preconditionFailure("La demo no encaja: el plan en curso no tiene «refresh-1»")
         }
         data.activeBake = BakeEngine.markDone(active, stepID: refresh.id, at: refresh.start.adding(minutes: PlannedStep.mixingMinutes)).0

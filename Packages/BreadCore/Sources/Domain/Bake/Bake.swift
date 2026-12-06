@@ -5,7 +5,7 @@ public enum ControlAnswer: String, Codable, Sendable {
 
 /// Una respuesta a un control, con lo que se esperaba y lo que pasó.
 public struct ControlRecord: Codable, Sendable, Equatable {
-    public let stepID: String
+    public let stepID: StepID
     public let answer: ControlAnswer
     public let at: Instant
     /// La fermentación que se controla; `nil` en un control de horno.
@@ -15,7 +15,7 @@ public struct ControlRecord: Codable, Sendable, Equatable {
     /// Desde que empezó el paso controlado hasta la respuesta.
     public let elapsedMinutes: Int
 
-    init(stepID: String, answer: ControlAnswer, at: Instant, process: FermentationProcess?, predictedMinutes: Int,
+    init(stepID: StepID, answer: ControlAnswer, at: Instant, process: FermentationProcess?, predictedMinutes: Int,
                 elapsedMinutes: Int) {
         self.stepID = stepID
         self.answer = answer
@@ -37,7 +37,7 @@ public struct Bake: Codable, Sendable, Equatable {
     /// decir si el pan va a tiempo o tarde.
     public let firstReady: Instant
     /// Cuándo marcó el usuario cada paso (los controles, al responder «Sí» o «Se ha pasado»).
-    public internal(set) var done: [String: Instant]
+    public internal(set) var done: [StepID: Instant]
     public internal(set) var controls: [ControlRecord]
     /// La nota final libre: la escribe la app, no el motor.
     public var note: String?
@@ -72,7 +72,7 @@ public struct Bake: Codable, Sendable, Equatable {
         request = try container.decode(PlanRequest.self, forKey: .request)
         plan = try container.decode(Plan.self, forKey: .plan)
         firstReady = try container.decodeIfPresent(Instant.self, forKey: .firstReady) ?? plan.ready
-        done = try container.decode([String: Instant].self, forKey: .done)
+        done = try container.decode([StepID: Instant].self, forKey: .done)
         controls = try container.decode([ControlRecord].self, forKey: .controls)
         note = try container.decodeIfPresent(String.self, forKey: .note)
         factorOverride = try container.decode([FermentationProcess: Double].self, forKey: .factorOverride)
@@ -80,27 +80,23 @@ public struct Bake: Codable, Sendable, Equatable {
     }
 }
 
-/// Lo que ha cambiado en un paso no hecho al rehacer el plan, para enseñarlo (lo viejo tachado y lo
-/// nuevo al lado). `old` y `new` van ya en texto: horas "HH:MM" en hora local, gramos redondeados
-/// ("30 g") y temperaturas redondeadas ("27 °C"); en un paso añadido, `old` va vacío y `new` es su hora.
+/// Lo que ha cambiado en un paso no hecho al rehacer el plan, con lo de antes y lo de ahora sin
+/// redondear (`Presentation` lo escribe: lo viejo tachado y lo nuevo al lado).
 public struct PlanChange: Sendable, Equatable {
     public enum Field: Sendable, Equatable {
-        case start
-        /// Los gramos de ese ingrediente.
-        case grams(String)
-        case waterCelsius
-        case added
+        case start(old: Instant, new: Instant)
+        /// Los gramos de ese ingrediente (0 si no estaba o ya no está).
+        case grams(IngredientKind, old: Double, new: Double)
+        case waterCelsius(old: Double, new: Double)
+        /// Un paso que no estaba, a su hora.
+        case added(at: Instant)
     }
 
-    public let stepID: String
+    public let stepID: StepID
     public let field: Field
-    public let old: String
-    public let new: String
 
-    init(stepID: String, field: Field, old: String, new: String) {
+    init(stepID: StepID, field: Field) {
         self.stepID = stepID
         self.field = field
-        self.old = old
-        self.new = new
     }
 }

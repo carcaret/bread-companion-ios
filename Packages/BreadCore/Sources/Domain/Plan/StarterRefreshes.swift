@@ -1,7 +1,7 @@
 /// Un refresco de masa madre: cuánta se toma, de dónde, y cuánta harina y agua lleva.
 struct RefreshQuantities {
-    /// "Masa madre" (del tarro) o "Refresco N" (del anterior).
-    let sourceName: String
+    /// De dónde sale la masa madre: del tarro (`.starter`) o del refresco anterior (`.refresh(n)`).
+    let origin: IngredientKind
     /// Gramos de masa madre que se toman (exactos, para enseñarlos).
     let grams: Double
     let source: Composition
@@ -50,9 +50,9 @@ enum StarterRefreshes {
 
     /// El id del refresco de arranque ("refresh-1", o "refresh-2" si antes va el 1:5 de un tarro
     /// con menos de 5 g), o `nil` si no lo hay.
-    static func wakeUpStepID(jar: StarterState, daysInFridge: Int) -> String? {
+    static func wakeUpStepID(jar: StarterState, daysInFridge: Int) -> StepID? {
         guard needsWakeUp(daysInFridge: daysInFridge) else { return nil }
-        return jar.grams < wakeUpStarter ? "refresh-2" : "refresh-1"
+        return jar.grams < wakeUpStarter ? .refresh(2) : .refresh(1)
     }
 
     /// Los refrescos en orden, o `nil` si no hay masa madre bastante (también si el último pide más
@@ -70,7 +70,7 @@ enum StarterRefreshes {
             guard grams > 0, grams <= available.weight + 1e-9 else { return false }
             let first = refreshes.isEmpty
             let refresh = RefreshQuantities(
-                sourceName: first ? "Masa madre" : "Refresco \(refreshes.count)", grams: grams,
+                origin: first ? .starter : .refresh(refreshes.count), grams: grams,
                 source: available.portion(grams), flour: flour, water: water, inoculum: grams / flour,
                 fromFridge: first, coldStartDays: first ? days : nil)
             refreshes.append(refresh)

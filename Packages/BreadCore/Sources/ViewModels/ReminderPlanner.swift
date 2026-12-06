@@ -19,7 +19,7 @@ public enum ReminderPlanner {
             (step.kind == .hands || step.kind == .control) && bake.done[step.id] == nil && step.start >= from
         }
         return steps.prefix(limit).map { step in
-            Reminder(id: "pan-\(bake.id)-\(step.id)", at: step.start, title: StepText.title(step, in: bake.plan), body: body(step))
+            Reminder(id: "pan-\(bake.id)-\(step.id.rawValue)", at: step.start, title: StepText.title(step, in: bake.plan), body: body(step))
         }
     }
 

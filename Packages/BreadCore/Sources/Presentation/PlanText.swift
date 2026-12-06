@@ -60,8 +60,8 @@ public enum PlanText {
             return "Habría que empezar antes de las \(TimeText.hourMinute(start)) del \(dayAndWeekday(start))."
         case .handsInGap: return "Un paso cae en un momento en que no puedes."
         case .overfermentsInGap(let id):
-            if id.hasPrefix("refresh") { return "La masa madre se pasaría mientras no puedes atenderla." }
-            if id == "preferment" { return "El fermento se pasaría mientras no puedes atenderlo." }
+            if id.refreshNumber != nil { return "La masa madre se pasaría mientras no puedes atenderla." }
+            if id == .preferment { return "El fermento se pasaría mientras no puedes atenderlo." }
             return "La masa se pasaría mientras no puedes atenderla."
         case .fermentationTooLong: return "Con esa temperatura, una fermentación pasa de 48 h."
         case .notEnoughStarter: return "No tienes masa madre suficiente para este pan."

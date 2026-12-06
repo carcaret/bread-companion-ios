@@ -1,3 +1,4 @@
+import Domain
 import Presentation
 import SwiftUI
 import ViewModels
@@ -72,7 +73,7 @@ struct StepRowView: View {
         }
         .buttonStyle(.plain)
         .accessibilityValue(TodayText.stepValue(stateLabel, expanded: isExpanded))
-        .accessibilityIdentifier(AccessibilityID.todayStep(row.id))
+        .accessibilityIdentifier(AccessibilityID.todayStep(row.id.rawValue))
     }
 
     // MARK: - Desplegado
@@ -104,7 +105,7 @@ struct StepRowView: View {
                         .frame(maxWidth: .infinity, minHeight: TouchTarget.minimum, alignment: .leading)
                         .contentShape(.rect)
                 }
-                .accessibilityIdentifier(AccessibilityID.todayGuide(row.id))
+                .accessibilityIdentifier(AccessibilityID.todayGuide(row.id.rawValue))
             }
         }
         .padding(.leading, titleInset)
@@ -128,7 +129,7 @@ struct StepRowView: View {
             .contentShape(.rect)
         }
         .accessibilityValue(TodayText.expansion(showsWhy))
-        .accessibilityIdentifier(AccessibilityID.todayWhy(row.id))
+        .accessibilityIdentifier(AccessibilityID.todayWhy(row.id.rawValue))
     }
 
     // MARK: - Botón de ahora
