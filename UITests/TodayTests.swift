@@ -48,9 +48,10 @@ final class TodayTests: XCTestCase {
         XCTAssertTrue(withoutOven.isHittable, app.debugDescription)
         XCTAssertEqual(withoutOven.label, "Sin horno")
         withoutOven.tap()
-        let thisStep = app.buttons[AccessibilityID.withoutOvenLightThisStep]
+        // En el cuadro de confirmación, iOS anida cada botón en otro con el mismo identificador: el de fuera.
+        let thisStep = app.buttons[AccessibilityID.withoutOvenLightThisStep].firstMatch
         XCTAssertTrue(thisStep.appears(timeout: 10), app.debugDescription)
-        XCTAssertTrue(app.buttons[AccessibilityID.withoutOvenLightWholeBake].exists)
+        XCTAssertTrue(app.buttons[AccessibilityID.withoutOvenLightWholeBake].firstMatch.exists)
         capture(app, "13-sin-horno")
 
         thisStep.tap()
