@@ -3,8 +3,9 @@ import Presentation
 import SwiftUI
 import ViewModels
 
-/// «Tu plan»: la barra de tiempo y la lista corta de los pasos con manos. Si no encaja, arriba por
-/// qué y, si hay un plan cercano, «Empezar con este plan». «Empezar» vuelve a «Hoy».
+/// «Tu plan»: la barra de tiempo, la lista corta de los pasos con manos y las esperas que van al horno
+/// con luz (cada una se puede quitar y volver a poner). Si no encaja, arriba por qué y, si hay un plan
+/// cercano, «Empezar con este plan». «Empezar» vuelve a «Hoy».
 struct PlanPreview: View {
     let model: NewPlanModel
     let close: () -> Void
@@ -38,6 +39,16 @@ struct PlanPreview: View {
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier(AccessibilityID.newPlanHand(row.id.rawValue))
+                    }
+                }
+                let ovenLight = model.ovenLightRows
+                if !ovenLight.isEmpty {
+                    Section(NewPlanText.ovenLightSection) {
+                        ForEach(ovenLight) { row in
+                            Toggle(row.title, isOn: Binding(get: { row.isOn }, set: { model.setOvenLight(row.use, on: $0) }))
+                                .frame(minHeight: TouchTarget.minimum)
+                                .accessibilityIdentifier(AccessibilityID.newPlanOvenLight(row.use.rawValue))
+                        }
                     }
                 }
             }

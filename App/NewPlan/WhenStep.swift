@@ -4,7 +4,7 @@ import SwiftUI
 import ViewModels
 
 /// «¿Cuándo?»: listo a una hora o empezar a una hora, desde cuándo se puede empezar, la casa de día y
-/// de noche, el horno con la luz de este plan (y si se puede usar), los huecos de los ajustes (solo
+/// de noche, el horno con luz de este plan (si se usa y a cuánto), los huecos de los ajustes (solo
 /// se leen) y los huecos solo para este plan.
 struct WhenStep: View {
     @Bindable var model: NewPlanModel
@@ -38,12 +38,14 @@ struct WhenStep: View {
                 Stepper(value: $model.draft.night, in: Self.celsiusRange) {
                     LabeledContent(NewPlanText.night, value: NewPlanText.celsius(model.draft.night))
                 }
-                Toggle(NewPlanText.canUseOvenLight, isOn: $model.draft.canUseOvenLight)
+            }
+            Section(NewPlanText.ovenLightSection) {
+                Toggle(NewPlanText.useOvenLight, isOn: $model.draft.canUseOvenLight)
                     .frame(minHeight: TouchTarget.minimum)
                     .accessibilityIdentifier(AccessibilityID.newPlanCanUseOvenLight)
                 if model.draft.canUseOvenLight {
                     Stepper(value: $model.draft.ovenLight, in: Self.celsiusRange) {
-                        LabeledContent(NewPlanText.ovenLight, value: NewPlanText.celsius(model.draft.ovenLight))
+                        LabeledContent(NewPlanText.ovenLightTemperature, value: NewPlanText.celsius(model.draft.ovenLight))
                     }
                 }
             }

@@ -6,13 +6,15 @@ import ViewModels
 /// Un paso de «Hoy»: la hora, la marca (✔ hecho, ● ahora, ◐ en marcha, ○ pendiente, ◆ control) y
 /// el título. Tocar la cabecera lo despliega con sus líneas, «¿Por qué?» plegado y «Ver en la guía».
 /// El paso de ahora lleva su botón a la vista: «Hecho» si es con manos, «Mirar» si es un control.
-/// Si es con manos y aún no toca, en vez de «Hecho» dice a qué hora toca.
+/// Si es con manos y aún no toca, en vez de «Hecho» dice a qué hora toca. Una espera en el horno con
+/// luz que no ha acabado lleva además «Sin horno».
 struct StepRowView: View {
     let row: TodayModel.StepRow
     let isExpanded: Bool
     let toggle: () -> Void
     let markDone: () -> Void
     let look: () -> Void
+    let withoutOvenLight: () -> Void
     /// Abre la entrada de la guía del paso; `nil` si no tiene (o no está en la guía).
     let openGuide: (() -> Void)?
     @State private var showsWhy = false
@@ -32,6 +34,7 @@ struct StepRowView: View {
             if isExpanded { details.transition(.opacity) }
             if let action = row.action { actionButton(action) }
             if let due = row.due { dueLabel(due) }
+            if row.canGoWithoutOvenLight { withoutOvenLightButton }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
@@ -141,6 +144,16 @@ struct StepRowView: View {
             .controlSize(.large)
             .tint(isDone ? Color.accentColor : Theme.control)
             .accessibilityIdentifier(isDone ? AccessibilityID.todayMarkDone : AccessibilityID.todayLook)
+            .padding(.leading, titleInset)
+            .padding(.bottom, 8)
+    }
+
+    /// «Sin horno»: pregunta si solo esta espera o todo el pan (`TodayScreen`).
+    private var withoutOvenLightButton: some View {
+        Button(TodayText.withoutOvenLight, systemImage: "oven", action: withoutOvenLight)
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier(AccessibilityID.todayWithoutOvenLight(row.id.rawValue))
             .padding(.leading, titleInset)
             .padding(.bottom, 8)
     }

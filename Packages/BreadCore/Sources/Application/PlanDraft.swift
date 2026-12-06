@@ -18,8 +18,10 @@ public struct PlanDraft: Sendable, Equatable {
     public var night: Double
     /// El horno apagado con la luz encendida para esta horneada (por defecto, el de los ajustes).
     public var ovenLight: Double
-    /// «Puedo usar el horno con la luz»: si no, ningún paso va ahí.
+    /// «Horno con luz · Usar»: si no, ningún paso va ahí.
     public var canUseOvenLight: Bool
+    /// Las esperas quitadas del horno con luz en «Tu plan» (`PlanRequest.ovenLightRefused`).
+    public var ovenLightRefused: Set<OvenLightUse> = []
     /// Ratos sueltos en que no se puede (además de los huecos de los ajustes).
     public var extraBlocked: [Span]
 
@@ -115,6 +117,6 @@ public struct PlanDraft: Sendable, Equatable {
             anchor: anchor, earliestStart: earliestStart,
             home: Home(day: day, night: night, ovenLight: ovenLight), gaps: settings.gaps.map(\.gap),
             extraBlocked: extraBlocked, equipment: settings.equipment, starters: data.starters, yeastFactor: data.yeastFactor,
-            utcOffsets: offsets, ovenLightAllowed: canUseOvenLight)
+            utcOffsets: offsets, ovenLightAllowed: canUseOvenLight, ovenLightRefused: ovenLightRefused)
     }
 }

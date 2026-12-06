@@ -1,6 +1,6 @@
 import Application
 import BreadCoreTesting
-import Domain
+@testable import Domain
 import Presentation
 import RecipeCatalog
 import Testing
@@ -423,5 +423,54 @@ struct TodayModelTests {
         await f.today.finish(note: "  ")
         #expect(f.app.data.history.first?.id == bake.id)
         #expect(f.app.data.history.first?.note == nil)
+    }
+
+    // MARK: - Sin horno
+
+    /// El 3 de octubre en una casa fría (19 °C de día, 17 °C de noche) con el bloque y la fermentación
+    /// final en el horno con luz, seguido al pie de la letra hasta la mezcla.
+    private func coldHouseUpToMix() throws -> (BreadData, Bake) {
+        var data = try october3()
+        data.settings.home = Home(day: 19, night: 17, ovenLight: 27)
+        let recipes = try RecipeCatalog.all()
+        let wheat = try #require(recipes.first { $0.id == "wheat" })
+        let start = try at("2026-10-02", 11, 30)
+        var draft = PlanDraft(recipe: wheat, data: data, now: start, utcOffsets: UTCOffsets(fixed: offset))
+        draft.anchor = .readyBy(try at("2026-10-03", 16))
+        draft.earliestStart = start
+        draft.choose(vessel: .pot, in: wheat)
+        let request = try #require(draft.request(recipes: recipes, data: data, offsets: UTCOffsets(fixed: offset)))
+        let options = PlanOptions(fermentRatio: 0.2, lastRefreshInoculum: 0.2, bulkPlace: .ovenLight, proofPlace: .ovenLight,
+                                  yeastBoost: false, firstRefreshInoculum: 0.2)
+        let plan = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
+        var bake = Bake(id: "frio", request: request, plan: plan)
+        for id in plan.steps.map(\.id) {
+            let step = try step(bake, id)
+            switch step.kind {
+            case .hands: bake = BakeEngine.markDone(bake, stepID: id, at: step.start.adding(minutes: step.attendedMinutes)).0
+            case .control: bake = BakeEngine.answer(bake, stepID: id, .ready, at: step.start).0
+            case .wait, .oven: break
+            }
+            if id == .mix { break }
+        }
+        data.start(bake)
+        return (data, bake)
+    }
+
+    @Test("«Sin horno» sale en las esperas en el horno con luz que no han acabado; con la masa dentro, sale y lo dice")
+    func withoutOvenLight() async throws {
+        let (data, bake) = try coldHouseUpToMix()
+        let now = try step(bake, "bulk").start.adding(minutes: 60)
+        let f = try await fixture(data, now: now)
+        let rows = stepRows(f.today.rows)
+        #expect(rows.filter(\.canGoWithoutOvenLight).map(\.id) == ["bulk", "proof"])
+
+        await f.today.withoutOvenLight("bulk", wholeBake: false)
+        let after = try #require(f.app.data.activeBake)
+        #expect(after.ovenLightOut == ["bulk": now])
+        #expect(f.today.changes != nil)
+        let bulkRow = try #require(stepRows(f.today.rows).first { $0.id == "bulk" })
+        #expect(!bulkRow.canGoWithoutOvenLight)
+        #expect(bulkRow.lines.contains("Horno con luz hasta las \(TimeText.hourMinute(now))"))
     }
 }

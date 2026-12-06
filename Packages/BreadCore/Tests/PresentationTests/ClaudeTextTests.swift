@@ -44,6 +44,17 @@ struct ClaudeTextTests {
         #expect(ClaudeText.plan(base, now: req.earliestStart).contains("27 °C en el horno con la luz."))
     }
 
+    @Test("una espera que salió del horno con luz dice hasta cuándo estuvo")
+    func outOfOvenLight() throws {
+        var bake = try startedBake()
+        let index = try #require(bake.plan.steps.firstIndex { $0.id == "bulk" })
+        bake.plan.steps[index].place = .ovenLight
+        let out = bake.plan.steps[index].start.adding(minutes: 60)
+        bake.ovenLightOut = ["bulk": out]
+        let text = ClaudeText.plan(bake, now: bake.plan.steps[0].start)
+        #expect(text.contains("Horno con luz hasta las \(TimeText.hourMinute(out))"), "\(text)")
+    }
+
     @Test("la cabecera dice el recipiente elegido, y el horno sus fases")
     func vesselInText() throws {
         let base = try startedBake()

@@ -28,6 +28,8 @@ struct TodayScreen: View {
     @State private var closesAfterSaveError = false
     /// La confirmación de «Cancelar este pan».
     @State private var isConfirmingCancel = false
+    /// La espera en la que se ha tocado «Sin horno», mientras se pregunta si solo ella o todo el pan.
+    @State private var withoutOvenLightStep: StepID?
 
     var body: some View {
         // Las filas, la cabecera y «Terminar» dependen de la hora, que no avisa al cambiar: se
@@ -143,8 +145,19 @@ struct TodayScreen: View {
             },
             markDone: { Task { await model.markDone(step.id) } },
             look: { sheet = .control(step) },
+            withoutOvenLight: { withoutOvenLightStep = step.id },
             openGuide: openGuide
         )
+        .confirmationDialog(TodayText.withoutOvenLightTitle,
+                            isPresented: Binding(presentedWhile: { withoutOvenLightStep == step.id },
+                                                 onDismiss: { withoutOvenLightStep = nil }),
+                            titleVisibility: .visible) {
+            Button(TodayText.withoutOvenLightThisStep) { Task { await model.withoutOvenLight(step.id, wholeBake: false) } }
+                .accessibilityIdentifier(AccessibilityID.withoutOvenLightThisStep)
+            Button(TodayText.withoutOvenLightWholeBake) { Task { await model.withoutOvenLight(step.id, wholeBake: true) } }
+                .accessibilityIdentifier(AccessibilityID.withoutOvenLightWholeBake)
+            Button(TodayText.cancel, role: .cancel) {}
+        }
     }
 
     private var buttons: some View {

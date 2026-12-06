@@ -6,7 +6,7 @@ public enum SettingsText {
     public static let homeSection = "Sitios"
     public static let homeDay = "Casa de día"
     public static let homeNight = "Casa de noche"
-    public static let ovenLight = "Horno apagado con la luz"
+    public static let ovenLight = PlaceText.ovenLight
     /// Debajo de los sitios: la casa es solo la propuesta de cada plan.
     public static let homeFooter = "Cada plan empieza con estas temperaturas de casa, y en él puedes cambiarlas."
     public static let equipmentSection = "Equipo"

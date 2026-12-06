@@ -418,4 +418,29 @@ struct NewPlanModelTests {
         }
         #expect(message.hasPrefix("No llega a la hora"), "\(message)")
     }
+
+    @Test("«Tu plan»: el horno con luz por espera; quitar una rehace el plan sin ella y deja su fila apagada para volver a ponerla")
+    func ovenLightPerWait() async throws {
+        var data = try october3()
+        data.settings.home = Home(day: 19, night: 17, ovenLight: 27)
+        let store = InMemoryBreadDataStore()
+        try await store.save(data)
+        let app = AppModel(store: store, clock: try clock(), reminders: nil, recipes: try RecipeCatalog.all(), guide: [])
+        await app.start()
+        let model = NewPlanModel(app: app, clock: try clock())
+        model.draft.anchor = .readyBy(try at("2026-10-03", 16))
+        model.compute()
+        let on = model.ovenLightRows
+        let first = try #require(on.first)
+        #expect(on.allSatisfy { $0.isOn })
+
+        model.setOvenLight(first.use, on: false)
+        #expect(model.draft.ovenLightRefused == [first.use])
+        #expect(model.planRequest?.ovenLightRefused == [first.use])
+        let row = try #require(model.ovenLightRows.first { $0.use == first.use })
+        #expect(!row.isOn)
+
+        model.setOvenLight(first.use, on: true)
+        #expect(model.draft.ovenLightRefused.isEmpty)
+    }
 }

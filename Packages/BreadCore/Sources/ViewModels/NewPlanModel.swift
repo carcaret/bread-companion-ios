@@ -182,6 +182,19 @@ public final class NewPlanModel {
         }
     }
 
+    /// «Tu plan»: las esperas que van al horno con luz y las quitadas (`NewPlanText.ovenLightRows`).
+    /// Sin poder usar el horno, ninguna.
+    public var ovenLightRows: [NewPlanText.OvenLightRow] {
+        guard draft.canUseOvenLight, let plan = chosenPlan() else { return [] }
+        return NewPlanText.ovenLightRows(plan, refused: draft.ovenLightRefused)
+    }
+
+    /// Pone o quita el horno con luz a una espera y vuelve a pedir el plan.
+    public func setOvenLight(_ use: OvenLightUse, on: Bool) {
+        if on { draft.ovenLightRefused.remove(use) } else { draft.ovenLightRefused.insert(use) }
+        compute()
+    }
+
     /// Pide el plan para el borrador. Sin la masa madre, dice qué falta.
     public func compute() {
         let data = app.data

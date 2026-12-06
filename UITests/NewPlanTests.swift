@@ -178,8 +178,8 @@ final class NewPlanTests: XCTestCase {
         XCTAssertFalse(app.buttons[AccessibilityID.newPlanVessel("pot")].exists, app.debugDescription)
     }
 
-    /// «¿Cuándo?»: «Puedo usar el horno con la luz», encendido por defecto, con la temperatura del
-    /// horno con la luz de los ajustes (27 °C); apagado, la temperatura no sale.
+    /// «¿Cuándo?»: «Horno con luz · Usar», encendido por defecto, con la temperatura del horno con
+    /// luz de los ajustes (27 °C); apagado, la temperatura no sale.
     @MainActor
     func testElHornoConLaLuzEnCuando() {
         let app = openNewPlan()
@@ -189,7 +189,7 @@ final class NewPlanTests: XCTestCase {
         XCTAssertTrue(toggle.appears(timeout: 5), app.debugDescription)
         app.scrollTo(toggle)
         XCTAssertEqual(toggle.value as? String, "1")
-        let ovenLight = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Horno con la luz")).firstMatch
+        let ovenLight = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Temperatura")).firstMatch
         XCTAssertTrue(ovenLight.appears(timeout: 5), app.debugDescription)
         XCTAssertTrue(ovenLight.label.contains("27 °C"), ovenLight.label)
         capture(app, "22b-cuando-horno-con-la-luz")

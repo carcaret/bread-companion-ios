@@ -22,7 +22,7 @@ public enum ClaudeText {
         let states = steps.map { StepState.of($0, in: bake, now: now) }
         let done = zip(steps, states).compactMap { step, state -> String? in
             guard step.kind != .control, case .done(let time?) = state else { return nil }
-            return stepLine(step, in: bake.plan, at: time)
+            return stepLine(step, in: bake, at: time)
         }
         if !done.isEmpty {
             lines.append("")
@@ -35,7 +35,7 @@ public enum ClaudeText {
         let pending = zip(steps, states).filter { $0.1 == .pending }.map(\.0)
         if let current = StepState.current(in: bake, now: now) {
             lines.append("Ahora (\(day(now)) \(TimeText.hourMinute(now))):")
-            lines.append(stepLine(current, in: bake.plan, at: current.start))
+            lines.append(stepLine(current, in: bake, at: current.start))
         } else if running.isEmpty, pending.isEmpty {
             lines.append("Ahora: no queda nada por hacer.")
         } else {
@@ -48,7 +48,7 @@ public enum ClaudeText {
         if !pending.isEmpty {
             lines.append("")
             lines.append("Pendiente:")
-            lines.append(contentsOf: pending.map { stepLine($0, in: bake.plan, at: $0.start) })
+            lines.append(contentsOf: pending.map { stepLine($0, in: bake, at: $0.start) })
         }
 
         if !bake.controls.isEmpty {
@@ -113,9 +113,9 @@ public enum ClaudeText {
     // MARK: - Pasos y controles
 
     /// «- vie 11:45 Refrescar la masa madre: 5 g de masa madre · 60 g de harina · Agua a 27 °C».
-    private static func stepLine(_ step: PlannedStep, in plan: Plan, at time: Instant) -> String {
-        var line = "- \(day(time)) \(TimeText.hourMinute(time)) \(StepText.title(step, in: plan))"
-        let details = StepText.lines(step)
+    private static func stepLine(_ step: PlannedStep, in bake: Bake, at time: Instant) -> String {
+        var line = "- \(day(time)) \(TimeText.hourMinute(time)) \(StepText.title(step, in: bake.plan))"
+        let details = StepText.lines(step, outOfOvenAt: bake.ovenLightOut[step.id])
         if !details.isEmpty { line += ": " + details.joined(separator: " · ") }
         return line
     }
