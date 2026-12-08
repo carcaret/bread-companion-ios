@@ -7,7 +7,7 @@ enum SettingsRoute: Hashable {
     case gaps, temperatures, equipment, sync, homeAssistant
 }
 
-/// «Ajustes»: una fila por pantalla con su resumen, como los Ajustes del iPhone. La casa (cuándo no
+/// «Ajustes»: una fila por pantalla con su resumen debajo, como los Ajustes del iPhone. La casa (cuándo no
 /// se puede actuar, las temperaturas y el equipo) y las conexiones (la copia en GitHub y Home
 /// Assistant, en naranja si hay algo que mirar). Cada cambio dentro se guarda al momento.
 struct SettingsScreen: View {
@@ -45,18 +45,23 @@ struct SettingsScreen: View {
         }
     }
 
-    /// Una fila: su icono y su nombre, y a la derecha el resumen (en naranja si hay algo que mirar).
+    /// Una fila: su icono, su nombre y, debajo, el resumen (en naranja si hay algo que mirar). Debajo y
+    /// no a la derecha: los resúmenes largos («2 sueltos · 1 olla · 2 moldes de 20 cm») no caben al lado
+    /// del nombre y se partían.
     private func row(_ route: SettingsRoute, _ title: String, systemImage: String, value: String, warns: Bool = false,
                      id: String) -> some View {
         NavigationLink(value: route) {
-            LabeledContent {
-                Text(value)
-                    .foregroundStyle(warns ? .orange : .secondary)
-                    .multilineTextAlignment(.trailing)
-            } label: {
-                Label(title, systemImage: systemImage)
+            Label {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                    Text(value)
+                        .font(.subheadline)
+                        .foregroundStyle(warns ? .orange : .secondary)
+                }
+            } icon: {
+                Image(systemName: systemImage)
             }
-            .frame(minHeight: TouchTarget.minimum)
+            .frame(minHeight: TouchTarget.minimum, alignment: .leading)
         }
         .accessibilityIdentifier(id)
     }
