@@ -22,6 +22,11 @@ public enum HomeAssistantText {
     public static let notConfigured = "Sin configurar"
     public static let checking = "Comprobando…"
     public static let saveFailed = "No se pudo guardar la configuración."
+    /// En la fila de Ajustes, si no se puede leer el termómetro: sin conexión o algo que revisar dentro.
+    public static let offlineShort = "Sin conexión"
+    public static let checkInside = "Revisar"
+    /// El plegable con los campos, una vez configurado.
+    public static let connection = "Conexión"
 
     // Por qué no se pudo leer el termómetro: qué pasa y qué revisar, con los nombres de los campos.
     public static let offline = "Sin conexión con Home Assistant. Revisa la dirección; fuera de casa, enciende la VPN."

@@ -13,7 +13,7 @@ final class SyncSettingsTests: XCTestCase {
     @MainActor
     func testConfigurarLaCopiaEnGitHub() {
         let app = XCUIApplication.launchDemo()
-        app.openTab("Ajustes", timeout: 20)
+        app.openSettings(AccessibilityID.settingsSync)
         let save = app.buttons[AccessibilityID.syncSave]
         app.scrollTo(save)
         XCTAssertTrue(save.exists, app.debugDescription)
@@ -37,14 +37,20 @@ final class SyncSettingsTests: XCTestCase {
         capture(app, "38-copia-sin-red")
     }
 
-    /// Al arrancar, lo pendiente choca con otros datos en GitHub: la sección lo dice y ofrece
-    /// resolverlo. «Usar los de GitHub» los trae y deja la copia al día.
+    /// Al arrancar, lo pendiente choca con otros datos en GitHub: la fila de Ajustes y la pantalla lo
+    /// dicen, y esta ofrece resolverlo. «Usar los de GitHub» los trae y deja la copia al día.
     @MainActor
     func testResolverUnConflictoConGitHub() {
         let app = XCUIApplication.launchDemo(.githubConflict)
         app.openTab("Ajustes", timeout: 20)
-        app.scrollTo(app.buttons[AccessibilityID.syncSave])
         // La subida que choca sale al arrancar, sin esperar a nadie.
+        let row = app.buttons[AccessibilityID.settingsSync]
+        let conflicted = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Conflicto con GitHub", "Conflicto con GitHub")
+        XCTAssertTrue(row.appears(timeout: 5), app.debugDescription)
+        expectation(for: conflicted, evaluatedWith: row)
+        waitForExpectations(timeout: 10)
+        row.tap()
+        // Configurada, los campos van plegados en «Conexión»: arriba, el estado y lo que se puede pedir.
         let resolve = app.buttons[AccessibilityID.syncResolve]
         XCTAssertTrue(resolve.appears(timeout: 10), app.debugDescription)
         app.scrollTo(resolve)

@@ -19,6 +19,15 @@ extension XCUIApplication {
         XCTAssertTrue(navigationBars[title].appears(timeout: timeout), "No se abrió \(title)")
     }
 
+    /// Abre Ajustes y, en su pantalla principal, la fila `row` (`AccessibilityID.settings…`).
+    @MainActor
+    func openSettings(_ row: String, timeout: TimeInterval = 20) {
+        openTab("Ajustes", timeout: timeout)
+        let link = buttons[row]
+        XCTAssertTrue(link.appears(timeout: 5), debugDescription)
+        link.tap()
+    }
+
     /// Desplaza la pantalla hacia arriba hasta que se pueda tocar el elemento (como mucho, `swipes`
     /// veces): que se pueda tocar y que no lo tape el botón que flota abajo en cada paso de «Nuevo
     /// plan» (`isHittable` no lo ve tapado, y el toque iría a ese botón).

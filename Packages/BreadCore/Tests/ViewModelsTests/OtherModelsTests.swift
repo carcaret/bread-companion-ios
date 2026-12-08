@@ -120,6 +120,20 @@ struct SettingsModelTests {
         #expect(model.gaps == [SettingsModel.GapRow(id: "sleep", name: "Dormir", detail: "Todos los días · 23:30 → 07:30")])
     }
 
+    @Test("la pantalla principal resume cada pantalla en su fila, y cambia con lo que se guarda")
+    func summaries() async throws {
+        let (app, _) = try await app(.initial)
+        let model = SettingsModel(app: app)
+        #expect(model.gapsSummary == "Dormir")
+        #expect(model.temperaturesSummary == "21 / 19 °C · horno 27 °C")
+        #expect(model.equipmentSummary == "2 sueltos · 1 olla · 2 moldes de 20 cm")
+        await model.addGap(name: "Trabajo", gap: Gap(weekdays: [1, 2, 3, 4, 5], start: TimeOfDay(hour: 9, minute: 0),
+                                                     end: TimeOfDay(hour: 17, minute: 0)))
+        await model.setPots(0)
+        #expect(model.gapsSummary == "2 huecos")
+        #expect(model.equipmentSummary == "2 sueltos · 2 moldes de 20 cm")
+    }
+
     @Test("un hueco nuevo se guarda; se puede editar y borrar")
     func addEditDeleteGap() async throws {
         let (app, store) = try await app(.initial)

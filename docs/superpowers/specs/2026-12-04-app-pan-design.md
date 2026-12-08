@@ -234,7 +234,7 @@ Entrada: receta, fermento elegido, cantidad final (gramos de masa, número de pi
 - **Masas madre**: lista con gramos y fecha del último refresco. Sin botones.
 - **Historial**: horneadas pasadas con su nota, lo previsto frente a lo real y qué cambiar la próxima vez.
 - **Guía**: términos e ideas.
-- **Ajustes**: huecos, sitios, equipo (panes sueltos a la vez, ollas y moldes), amasado y sincronización.
+- **Ajustes**: huecos, sitios, equipo (panes sueltos a la vez, ollas y moldes), amasado y sincronización. **Por pantallas (decidido, 8 dic 2026)**, como los Ajustes del iPhone, para no bajar por una lista larga: la principal tiene una fila por pantalla con su resumen a la derecha. «Casa»: «Cuándo no puedo» («Dormir», «2 huecos»), «Temperaturas» (casa de día y de noche y el horno con luz: «21 / 19 °C · horno 27 °C») y «Equipo» («2 sueltos · 1 olla · 2 moldes de 20 cm»). «Conexiones»: «Copia en GitHub» y «Home Assistant», con su estado (en naranja si hay algo que mirar; el conflicto, con globo). Dentro de cada conexión, arriba el estado y lo que se puede pedir; una vez configurada, los campos van plegados en «Conexión».
 
 El aspecto final se decide más adelante; la maqueta solo fija qué hay en cada pantalla.
 

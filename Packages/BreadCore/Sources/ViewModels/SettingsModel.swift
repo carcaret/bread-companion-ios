@@ -3,7 +3,8 @@ import Domain
 import Observation
 import Presentation
 
-/// «Ajustes»: cuándo no se puede (los huecos), la casa por defecto, el horno con la luz y el equipo.
+/// «Ajustes»: cuándo no se puede (los huecos), la casa por defecto, el horno con la luz y el equipo,
+/// cada uno con el resumen de su fila en la pantalla principal.
 @MainActor
 @Observable
 public final class SettingsModel {
@@ -30,6 +31,19 @@ public final class SettingsModel {
     }
 
     private var settings: Settings { app.data.settings }
+
+    // MARK: - La pantalla principal
+
+    /// «Dormir», «2 huecos» o «Ninguno».
+    public var gapsSummary: String { SettingsText.gapsSummary(settings.gaps.map(\.name)) }
+    /// «21 / 19 °C · horno 27 °C».
+    public var temperaturesSummary: String {
+        SettingsText.temperaturesSummary(day: home.day, night: home.night, ovenLight: home.ovenLight)
+    }
+    /// «2 sueltos · 1 olla · 2 moldes de 20 cm».
+    public var equipmentSummary: String {
+        SettingsText.equipmentSummary(loose: loose, pots: pots, molds: moldCount, centimeters: moldCentimeters)
+    }
 
     // MARK: - Huecos
 
