@@ -28,6 +28,12 @@ public final class AppModel {
     /// Los avisos del iPhone; sin ellos (la demo, los tests), no se programan.
     private let reminders: (any Reminders)?
     private let activity: (any BakeActivity)?
+    /// El horno con la luz con Home Assistant; sin él (la demo, los tests), nada.
+    private let thermostat: OvenThermostat?
+    /// Lo último encargado a Home Assistant (el aviso y las medias). Va aparte de los guardados:
+    /// la red puede tardar, y un guardado no espera por ella; cada encargo espera al anterior, así
+    /// que el aviso queda como pide el último cambio.
+    private var lastOvenWork: Task<Void, Never>?
     /// El último guardado (con su reprogramación de avisos) encargado. Cada uno espera al anterior:
     /// así hay un solo escritor, en orden, y en el fichero y en los avisos queda el último cambio
     /// aunque lleguen muchos seguidos (los Stepper de Ajustes lanzan uno por toque). Lo que hace la
@@ -38,11 +44,12 @@ public final class AppModel {
     private var revision = 0
 
     public init(repository: BreadRepository, clock: any Clock, reminders: (any Reminders)?, activity: (any BakeActivity)? = nil,
-                recipes: [Recipe], guide: [GuideEntry]) {
+                thermostat: OvenThermostat? = nil, recipes: [Recipe], guide: [GuideEntry]) {
         self.repository = repository
         self.clock = clock
         self.reminders = reminders
         self.activity = activity
+        self.thermostat = thermostat
         self.recipes = recipes
         self.guide = guide
     }
@@ -79,6 +86,23 @@ public final class AppModel {
                 saveError = String(describing: error)
             }
             await reschedule(for: newData)
+        }
+    }
+
+    /// Al volver a la app: el aviso del horno con la luz y las medias que falten, por si antes no
+    /// había conexión con Home Assistant. Espera a que acabe.
+    public func refreshOven() async {
+        guard isLoaded, loadError == nil else { return }
+        followOven(data)
+        await ovenSettled()
+    }
+
+    /// Espera a que acabe lo encargado a Home Assistant, también lo que encarguen las medias que se
+    /// guardan por el camino.
+    func ovenSettled() async {
+        while let work = lastOvenWork {
+            await work.value
+            if lastOvenWork == work { return }
         }
     }
 
@@ -129,5 +153,24 @@ public final class AppModel {
             await reminders.replace(with: planned)
         }
         await activity?.show(BakeStatusPlanner.status(for: data.activeBake))
+        followOven(data)
+    }
+
+    /// Encarga a Home Assistant poner o quitar el aviso del horno con la luz según la horneada de
+    /// esos datos (`OvenThermostat.follow`) y medir las esperas que han salido del horno; las medias
+    /// se guardan como un cambio más (que vuelve a pasar por aquí y ya no encuentra nada que medir).
+    private func followOven(_ data: BreadData) {
+        guard let thermostat else { return }
+        let previous = lastOvenWork
+        let clock = clock
+        lastOvenWork = Task { @MainActor [weak self] in
+            await previous?.value
+            await thermostat.follow(data.activeBake)
+            let measured = await thermostat.measure(data, now: clock.now())
+            guard !measured.isEmpty, let self else { return }
+            await update { data in
+                for measurement in measured { data.recordOvenLight(measurement) }
+            }
+        }
     }
 }

@@ -3,11 +3,12 @@ import SwiftUI
 import ViewModels
 
 /// «Ajustes»: los huecos en que no se puede actuar (añadir, tocar para editar, deslizar para borrar),
-/// la casa por defecto de cada plan, el horno con la luz, el equipo y la copia en GitHub. Cada cambio
-/// se guarda al momento.
+/// la casa por defecto de cada plan, el horno con la luz, el equipo, la copia en GitHub y Home
+/// Assistant (el termómetro del horno con la luz). Cada cambio se guarda al momento.
 struct SettingsScreen: View {
     let model: SettingsModel
     let sync: SyncModel
+    let homeAssistant: HomeAssistantModel
     @State private var isAddingGap = false
     @State private var isConfirmingDownload = false
 
@@ -76,6 +77,7 @@ struct SettingsScreen: View {
                 }
             }
             SyncSection(sync: sync, isConfirmingDownload: $isConfirmingDownload)
+            HomeAssistantSection(model: homeAssistant)
         }
         .syncAlerts(sync, isConfirmingDownload: $isConfirmingDownload)
         .navigationTitle(TabText.settings)

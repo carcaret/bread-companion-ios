@@ -50,6 +50,9 @@ public struct Bake: Codable, Sendable, Equatable {
     /// Cuándo salió del horno con la luz la masa de una espera que estaba dentro («Sin horno»): desde
     /// entonces, lo que le falta va a temperatura ambiente.
     public internal(set) var ovenLightOut: [StepID: Instant]
+    /// La temperatura media que midió el termómetro del horno con la luz en cada espera que estuvo
+    /// en él (`OvenLightStay`), cuando se ha podido medir.
+    public internal(set) var ovenLightCelsius: [StepID: Double]
 
     /// Una horneada recién empezada con el plan que dio el planificador para esa petición.
     public init(id: String, request: PlanRequest, plan: Plan) {
@@ -63,6 +66,12 @@ public struct Bake: Codable, Sendable, Equatable {
         factorOverride = [:]
         overdone = false
         ovenLightOut = [:]
+        ovenLightCelsius = [:]
+    }
+
+    /// Apunta la temperatura media que midió el termómetro en una espera en el horno con la luz.
+    public mutating func recordOvenLight(_ celsius: Double, for stepID: StepID) {
+        ovenLightCelsius[stepID] = celsius
     }
 
     /// Si el usuario ya ha hecho algo (el primer paso marcado): hasta entonces la horneada solo está
@@ -70,11 +79,11 @@ public struct Bake: Codable, Sendable, Equatable {
     public var hasStarted: Bool { !done.isEmpty }
 
     private enum CodingKeys: String, CodingKey {
-        case id, request, plan, firstReady, done, controls, note, factorOverride, overdone, ovenLightOut
+        case id, request, plan, firstReady, done, controls, note, factorOverride, overdone, ovenLightOut, ovenLightCelsius
     }
 
     /// Una horneada guardada sin `firstReady` (de antes de añadirlo) usa la hora de listo de su plan;
-    /// sin `ovenLightOut`, ninguna masa ha salido del horno.
+    /// sin `ovenLightOut`, ninguna masa ha salido del horno; sin `ovenLightCelsius`, no se midió nada.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
@@ -87,6 +96,7 @@ public struct Bake: Codable, Sendable, Equatable {
         factorOverride = try container.decode([FermentationProcess: Double].self, forKey: .factorOverride)
         overdone = try container.decode(Bool.self, forKey: .overdone)
         ovenLightOut = try container.decodeIfPresent([StepID: Instant].self, forKey: .ovenLightOut) ?? [:]
+        ovenLightCelsius = try container.decodeIfPresent([StepID: Double].self, forKey: .ovenLightCelsius) ?? [:]
     }
 }
 

@@ -99,4 +99,12 @@ enum AccessibilityID {
     static let syncNow = "sync-now"
     static let syncResolve = "sync-resolve"
     static let syncDownload = "sync-download"
+
+    // Ajustes: Home Assistant (el termómetro del horno con la luz)
+    static let homeAssistantStatus = "home-assistant-status"
+    static let homeAssistantURL = "home-assistant-url"
+    static let homeAssistantThermometer = "home-assistant-thermometer"
+    static let homeAssistantAlert = "home-assistant-alert"
+    static let homeAssistantToken = "home-assistant-token"
+    static let homeAssistantSave = "home-assistant-save"
 }
