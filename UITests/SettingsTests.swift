@@ -6,14 +6,37 @@ final class SettingsTests: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// La pantalla principal: una fila por pantalla con su resumen, sin tener que bajar.
+    @MainActor
+    func testLaPantallaPrincipalResumeCadaPantalla() {
+        let app = XCUIApplication.launchDemo()
+        app.openTab("Ajustes", timeout: 20)
+        let rows = [(AccessibilityID.settingsGaps, "Dormir"), (AccessibilityID.settingsTemperatures, "21 / 19 °C · horno 27 °C"),
+                    (AccessibilityID.settingsEquipment, "2 sueltos · 1 olla · 2 moldes de 20 cm"),
+                    (AccessibilityID.settingsSync, "Sin configurar"), (AccessibilityID.settingsHomeAssistant, "Sin configurar")]
+        for (id, summary) in rows {
+            let row = app.buttons[id]
+            XCTAssertTrue(row.appears(timeout: 5), app.debugDescription)
+            XCTAssertTrue(row.isHittable, "\(id) se ve sin bajar")
+            XCTAssertTrue("\(row.label) \(row.value as? String ?? "")".contains(summary), row.label)
+            XCTAssertGreaterThanOrEqual(row.frame.height, 44)
+        }
+        capture(app, "35-ajustes")
+
+        app.buttons[AccessibilityID.settingsTemperatures].tap()
+        let oven = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Horno con luz")).firstMatch
+        XCTAssertTrue(oven.appears(timeout: 5), app.debugDescription)
+        capture(app, "35b-temperaturas")
+    }
+
     /// «Añadir hueco», «Trabajo», de lunes a viernes de 9:00 a 17:00 (lo que propone uno nuevo) y
     /// «Guardar»: sale en la lista, debajo de «Dormir».
     @MainActor
     func testAnadirUnHuecoTrabajo() {
         let app = XCUIApplication.launchDemo()
-        app.openTab("Ajustes", timeout: 20)
+        app.openSettings(AccessibilityID.settingsGaps)
         XCTAssertTrue(app.buttons[AccessibilityID.gapRow("sleep")].appears(timeout: 5), app.debugDescription)
-        capture(app, "35-ajustes")
+        capture(app, "35c-huecos")
 
         let add = app.buttons[AccessibilityID.settingsAddGap]
         XCTAssertTrue(add.exists, app.debugDescription)
@@ -45,7 +68,7 @@ final class SettingsTests: XCTestCase {
     @MainActor
     func testPanesSueltosALaVez() {
         let app = XCUIApplication.launchDemo()
-        app.openTab("Ajustes", timeout: 20)
+        app.openSettings(AccessibilityID.settingsEquipment)
         // Un botón del `Stepper`: su etiqueta lleva el texto y el número («Panes sueltos a la vez, 2, Aumento»).
         let loose = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Panes sueltos a la vez")).firstMatch
         app.scrollTo(loose)

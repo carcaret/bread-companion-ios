@@ -77,6 +77,12 @@ enum AccessibilityID {
     static func guideEntry(_ id: String) -> String { "guide-entry-\(id)" }
 
     // Ajustes
+    /// Las filas de la pantalla principal de Ajustes, cada una a su pantalla.
+    static let settingsGaps = "settings-gaps"
+    static let settingsTemperatures = "settings-temperatures"
+    static let settingsEquipment = "settings-equipment"
+    static let settingsSync = "settings-sync"
+    static let settingsHomeAssistant = "settings-home-assistant"
     static let settingsAddGap = "settings-add-gap"
     /// Un hueco de la lista (su id).
     static func gapRow(_ id: String) -> String { "gap-row-\(id)" }

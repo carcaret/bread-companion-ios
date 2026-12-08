@@ -110,6 +110,7 @@ struct OvenLightModelsTests {
         let model = HomeAssistantModel(thermostat: thermostat)
         await model.load()
         #expect(model.status == HomeAssistantText.notConfigured && !model.hasProblem)
+        #expect(model.summary == HomeAssistantText.notConfigured && !model.isConfigured)
         #expect(!model.canSave)
         model.url = " http://casa:8123 "
         model.token = "nuevo\n"
@@ -117,6 +118,7 @@ struct OvenLightModelsTests {
         #expect(model.canSave)
         await model.configure()
         #expect(model.status == "26,4 °C" && !model.hasProblem)
+        #expect(model.summary == "26,4 °C" && model.isConfigured)
         #expect(model.url == "http://casa:8123" && model.thermometer == HomeAssistantConnection.defaultThermometer)
         #expect(await thermostat.configuration.token == "nuevo")
 
@@ -124,6 +126,7 @@ struct OvenLightModelsTests {
         let reopened = HomeAssistantModel(thermostat: thermostat)
         await reopened.load()
         #expect(reopened.url == "http://casa:8123" && reopened.token == "nuevo" && reopened.status == "26,4 °C")
+        #expect(reopened.isConfigured)
     }
 
     @Test("los campos vacíos enseñan el termómetro y el aviso que se usan si se dejan así")
@@ -139,6 +142,11 @@ struct OvenLightModelsTests {
         await home.set(failure: .unauthorized)
         await model.load()
         #expect(model.status == HomeAssistantText.tokenRejected && model.hasProblem)
+        // En la fila de Ajustes, en corto: sin conexión, o que hay que revisar dentro.
+        #expect(model.summary == HomeAssistantText.checkInside)
+        await home.set(failure: .unreachable)
+        await model.load()
+        #expect(model.summary == HomeAssistantText.offlineShort)
         #expect(HomeAssistantModel.reason(.unreachable) == HomeAssistantText.offline)
         #expect(HomeAssistantModel.reason(.notFound) == HomeAssistantText.notFound)
         #expect(HomeAssistantModel.reason(.invalidContent) == HomeAssistantText.noReading)

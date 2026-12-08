@@ -12,7 +12,7 @@ final class HomeAssistantSettingsTests: XCTestCase {
     @MainActor
     func testConfigurarHomeAssistant() {
         let app = XCUIApplication.launchDemo()
-        app.openTab("Ajustes", timeout: 20)
+        app.openSettings(AccessibilityID.settingsHomeAssistant)
         let save = app.buttons[AccessibilityID.homeAssistantSave]
         app.scrollTo(save)
         XCTAssertTrue(save.exists, app.debugDescription)

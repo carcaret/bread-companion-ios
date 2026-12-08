@@ -18,6 +18,8 @@ public enum SyncText {
     public static let syncNow = "Sincronizar ahora"
     public static let resolveConflict = "Resolver conflicto…"
     public static let download = "Sustituir por los datos de GitHub…"
+    /// El plegable con los campos, una vez configurada.
+    public static let connection = "Conexión"
 
     // El estado, en palabras llanas
     public static let notConfigured = "Sin configurar"

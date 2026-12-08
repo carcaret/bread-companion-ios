@@ -2,12 +2,28 @@ import Presentation
 import SwiftUI
 import ViewModels
 
-/// «Copia en GitHub», en Ajustes: el estado en palabras llanas, dónde está la copia y el token (que
-/// va al Llavero), y lo que se puede pedir: sincronizar ahora, resolver un conflicto o sustituir lo
-/// del iPhone por lo de GitHub. El resultado sale debajo.
+/// La pantalla «Copia en GitHub» de Ajustes, con su conflicto y su confirmación.
+struct SyncScreen: View {
+    let sync: SyncModel
+    @State private var isConfirmingDownload = false
+
+    var body: some View {
+        List {
+            SyncSection(sync: sync, isConfirmingDownload: $isConfirmingDownload)
+        }
+        .syncAlerts(sync, isConfirmingDownload: $isConfirmingDownload)
+        .navigationTitle(SyncText.section)
+    }
+}
+
+/// «Copia en GitHub»: el estado en palabras llanas, lo que se puede pedir (sincronizar ahora,
+/// resolver un conflicto o sustituir lo del iPhone por lo de GitHub) y dónde está la copia con el
+/// token (que va al Llavero); una vez configurada, eso va plegado en «Conexión», porque se toca una
+/// vez. El resultado sale debajo.
 struct SyncSection: View {
     @Bindable var sync: SyncModel
     @Binding var isConfirmingDownload: Bool
+    @State private var showsConnection = false
 
     var body: some View {
         Section {
@@ -28,21 +44,9 @@ struct SyncSection: View {
                 }
             }
             .frame(minHeight: TouchTarget.minimum)
-            field(SyncText.repository, text: $sync.repository, prompt: SyncText.repository, id: AccessibilityID.syncRepository)
-            field(SyncText.branch, text: $sync.branch, prompt: SyncText.branchPrompt, id: AccessibilityID.syncBranch)
-            field(SyncText.path, text: $sync.path, prompt: SyncText.pathPrompt, id: AccessibilityID.syncPath)
-            LabeledContent(SyncText.token) {
-                SecureField(SyncText.token, text: $sync.token, prompt: Text(SyncText.tokenPrompt))
-                    .multilineTextAlignment(.trailing)
-                    .textContentType(.password)
-                    .accessibilityIdentifier(AccessibilityID.syncToken)
-            }
-            .frame(minHeight: TouchTarget.minimum)
-            button(SyncText.save, systemImage: "checkmark.icloud", id: AccessibilityID.syncSave) {
-                await sync.configure()
-            }
-            .disabled(!sync.canSave || sync.isWorking)
-            if sync.isConfigured {
+            if !sync.isConfigured {
+                connection
+            } else {
                 button(SyncText.syncNow, systemImage: "arrow.triangle.2.circlepath", id: AccessibilityID.syncNow) {
                     await sync.syncNow()
                 }
@@ -61,9 +65,11 @@ struct SyncSection: View {
                 }
                 .disabled(sync.isWorking)
                 .accessibilityIdentifier(AccessibilityID.syncDownload)
+                DisclosureGroup(SyncText.connection, isExpanded: $showsConnection) {
+                    connection
+                }
+                .frame(minHeight: TouchTarget.minimum)
             }
-        } header: {
-            Text(SyncText.section)
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 if let message = sync.message {
@@ -74,6 +80,24 @@ struct SyncSection: View {
                 Text(SyncText.footer)
             }
         }
+    }
+
+    /// Dónde está la copia, el token y «Guardar y conectar».
+    @ViewBuilder private var connection: some View {
+        field(SyncText.repository, text: $sync.repository, prompt: SyncText.repository, id: AccessibilityID.syncRepository)
+        field(SyncText.branch, text: $sync.branch, prompt: SyncText.branchPrompt, id: AccessibilityID.syncBranch)
+        field(SyncText.path, text: $sync.path, prompt: SyncText.pathPrompt, id: AccessibilityID.syncPath)
+        LabeledContent(SyncText.token) {
+            SecureField(SyncText.token, text: $sync.token, prompt: Text(SyncText.tokenPrompt))
+                .multilineTextAlignment(.trailing)
+                .textContentType(.password)
+                .accessibilityIdentifier(AccessibilityID.syncToken)
+        }
+        .frame(minHeight: TouchTarget.minimum)
+        button(SyncText.save, systemImage: "checkmark.icloud", id: AccessibilityID.syncSave) {
+            await sync.configure()
+        }
+        .disabled(!sync.canSave || sync.isWorking)
     }
 
     /// Un campo de texto con su nombre delante, sin mayúsculas ni correcciones (son nombres de GitHub).

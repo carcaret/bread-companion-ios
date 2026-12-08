@@ -18,6 +18,10 @@ public final class HomeAssistantModel {
     public private(set) var status = HomeAssistantText.notConfigured
     /// Si el estado es un problema (en naranja).
     public private(set) var hasProblem = false
+    /// Lo mismo en corto, para la fila de Ajustes: «26,4 °C», «Sin configurar», «Sin conexión» o «Revisar».
+    public private(set) var summary = HomeAssistantText.notConfigured
+    /// Hay una configuración guardada: entonces los campos van plegados.
+    public private(set) var isConfigured = false
     /// Hay una operación pedida en marcha: el botón espera.
     public private(set) var isWorking = false
 
@@ -36,6 +40,7 @@ public final class HomeAssistantModel {
             alert = connection.alert
         }
         token = savedToken ?? ""
+        isConfigured = connection != nil
         show(await thermostat.temperature())
     }
 
@@ -53,11 +58,14 @@ public final class HomeAssistantModel {
                                                  alert: Self.orDefault(alert, HomeAssistantConnection.defaultAlert))
         isWorking = true
         status = HomeAssistantText.checking
+        summary = HomeAssistantText.checking
         hasProblem = false
         do {
             show(try await thermostat.configure(connection, token: token.trimmingWhitespace()))
+            isConfigured = true
         } catch {
             status = HomeAssistantText.saveFailed
+            summary = HomeAssistantText.checkInside
             hasProblem = true
         }
         url = connection.url
@@ -81,12 +89,15 @@ public final class HomeAssistantModel {
         switch reading {
         case nil:
             status = HomeAssistantText.notConfigured
+            summary = status
             hasProblem = false
         case .success(let celsius)?:
             status = TemperatureText.measured(celsius)
+            summary = status
             hasProblem = false
         case .failure(let error)?:
             status = Self.reason(error)
+            summary = error == .unreachable ? HomeAssistantText.offlineShort : HomeAssistantText.checkInside
             hasProblem = true
         }
     }

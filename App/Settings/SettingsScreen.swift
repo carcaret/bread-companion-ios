@@ -2,104 +2,75 @@ import Presentation
 import SwiftUI
 import ViewModels
 
-/// «Ajustes»: los huecos en que no se puede actuar (añadir, tocar para editar, deslizar para borrar),
-/// la casa por defecto de cada plan, el horno con la luz, el equipo, la copia en GitHub y Home
-/// Assistant (el termómetro del horno con la luz). Cada cambio se guarda al momento.
+/// Las pantallas de Ajustes, para navegar a ellas.
+enum SettingsRoute: Hashable {
+    case gaps, temperatures, equipment, sync, homeAssistant
+}
+
+/// «Ajustes»: una fila por pantalla con su resumen debajo, como los Ajustes del iPhone. La casa (cuándo no
+/// se puede actuar, las temperaturas y el equipo) y las conexiones (la copia en GitHub y Home
+/// Assistant, en naranja si hay algo que mirar). Cada cambio dentro se guarda al momento.
 struct SettingsScreen: View {
     let model: SettingsModel
     let sync: SyncModel
     let homeAssistant: HomeAssistantModel
-    @State private var isAddingGap = false
-    @State private var isConfirmingDownload = false
-
-    private static let celsiusRange = 10.0...35.0
-    private static let ovenLightRange = 15.0...45.0
 
     var body: some View {
         List {
-            Section(SettingsText.gapsSection) {
-                ForEach(model.gaps) { gap in
-                    NavigationLink(value: gap.id) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(gap.name)
-                            Text(gap.detail).font(.footnote).foregroundStyle(.secondary)
-                        }
-                        .frame(minHeight: TouchTarget.minimum, alignment: .leading)
-                    }
-                    .accessibilityIdentifier(AccessibilityID.gapRow(gap.id))
-                    .swipeActions {
-                        Button(SettingsText.delete, systemImage: "trash") {
-                            Task { await model.deleteGap(id: gap.id) }
-                        }
-                        .tint(.red)
-                    }
-                }
-                Button {
-                    isAddingGap = true
-                } label: {
-                    Label(SettingsText.addGap, systemImage: "plus")
-                        .frame(minHeight: TouchTarget.minimum)
-                }
-                .accessibilityIdentifier(AccessibilityID.settingsAddGap)
+            Section(SettingsText.houseSection) {
+                row(.gaps, SettingsText.gapsRow, systemImage: "moon.zzz", value: model.gapsSummary, id: AccessibilityID.settingsGaps)
+                row(.temperatures, SettingsText.temperaturesRow, systemImage: "thermometer.medium", value: model.temperaturesSummary,
+                    id: AccessibilityID.settingsTemperatures)
+                row(.equipment, SettingsText.equipmentSection, systemImage: "frying.pan", value: model.equipmentSummary,
+                    id: AccessibilityID.settingsEquipment)
             }
-            Section {
-                celsiusStepper(SettingsText.homeDay, value: model.home.day, in: Self.celsiusRange) {
-                    await model.setHome(day: $0, night: model.home.night)
-                }
-                celsiusStepper(SettingsText.homeNight, value: model.home.night, in: Self.celsiusRange) {
-                    await model.setHome(day: model.home.day, night: $0)
-                }
-                celsiusStepper(SettingsText.ovenLight, value: model.home.ovenLight, in: Self.ovenLightRange) {
-                    await model.setOvenLight($0)
-                }
-            } header: {
-                Text(SettingsText.homeSection)
-            } footer: {
-                Text(SettingsText.homeFooter)
+            Section(SettingsText.connectionsSection) {
+                row(.sync, SyncText.section, systemImage: "icloud", value: sync.statusText,
+                    warns: sync.hasConflict || sync.statusDetail != nil, id: AccessibilityID.settingsSync)
+                    // Un conflicto espera a que se elija dentro: la fila lo señala, como la pestaña.
+                    .badge(sync.hasConflict ? 1 : 0)
+                row(.homeAssistant, HomeAssistantText.section, systemImage: "house", value: homeAssistant.summary,
+                    warns: homeAssistant.hasProblem, id: AccessibilityID.settingsHomeAssistant)
             }
-            Section(SettingsText.equipmentSection) {
-                Stepper(value: binding(model.loose) { await model.setLoose($0) }, in: 1...6) {
-                    LabeledContent(SettingsText.loose, value: "\(model.loose)")
-                }
-                Stepper(value: binding(model.pots) { await model.setPots($0) }, in: 0...6) {
-                    LabeledContent(SettingsText.pots, value: "\(model.pots)")
-                }
-                Stepper(value: binding(model.moldCount) { await model.setMolds(count: $0, centimeters: model.moldCentimeters) },
-                        in: 0...6) {
-                    LabeledContent(SettingsText.molds,
-                                   value: SettingsText.molds(count: model.moldCount, centimeters: model.moldCentimeters))
-                }
-                if model.moldCount > 0 {
-                    Stepper(value: binding(model.moldCentimeters) { await model.setMolds(count: model.moldCount, centimeters: $0) },
-                            in: 10...40) {
-                        LabeledContent(SettingsText.moldSize, value: SettingsText.centimeters(model.moldCentimeters))
-                    }
-                }
-            }
-            SyncSection(sync: sync, isConfirmingDownload: $isConfirmingDownload)
-            HomeAssistantSection(model: homeAssistant)
         }
-        .syncAlerts(sync, isConfirmingDownload: $isConfirmingDownload)
         .navigationTitle(TabText.settings)
-        .navigationDestination(for: String.self) { id in
-            GapEditor(model: model, gapID: id)
-        }
-        .navigationDestination(isPresented: $isAddingGap) {
-            GapEditor(model: model, gapID: nil)
-        }
-    }
-
-    private func celsiusStepper(_ title: String, value: Double, in range: ClosedRange<Double>,
-                                set: @escaping @MainActor (Double) async -> Void) -> some View {
-        Stepper(value: binding(value, set: set), in: range) {
-            LabeledContent(title, value: SettingsText.celsius(value))
+        .navigationDestination(for: SettingsRoute.self) { route in
+            switch route {
+            case .gaps: GapsScreen(model: model)
+            case .temperatures: TemperaturesScreen(model: model)
+            case .equipment: EquipmentScreen(model: model)
+            case .sync: SyncScreen(sync: sync)
+            case .homeAssistant: HomeAssistantScreen(model: homeAssistant)
+            }
         }
     }
 
-    /// Un valor del modelo que, al cambiarlo, se guarda.
-    private func binding<Value: Sendable>(_ value: Value, set: @escaping @MainActor (Value) async -> Void) -> Binding<Value> {
-        Binding(get: { value }, set: { newValue in
-            MainActor.assumeIsolated { _ = Task { await set(newValue) } }
-        })
+    /// Una fila: su icono, su nombre y, debajo, el resumen (en naranja si hay algo que mirar). Debajo y
+    /// no a la derecha: los resúmenes largos («2 sueltos · 1 olla · 2 moldes de 20 cm») no caben al lado
+    /// del nombre y se partían.
+    private func row(_ route: SettingsRoute, _ title: String, systemImage: String, value: String, warns: Bool = false,
+                     id: String) -> some View {
+        NavigationLink(value: route) {
+            Label {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                    Text(value)
+                        .font(.subheadline)
+                        .foregroundStyle(warns ? .orange : .secondary)
+                }
+            } icon: {
+                Image(systemName: systemImage)
+            }
+            .frame(minHeight: TouchTarget.minimum, alignment: .leading)
+        }
+        .accessibilityIdentifier(id)
     }
+}
+
+/// Un valor del modelo que, al cambiarlo, se guarda (los `Stepper` de Ajustes).
+@MainActor
+func savingBinding<Value: Sendable>(_ value: Value, set: @escaping @MainActor (Value) async -> Void) -> Binding<Value> {
+    Binding(get: { value }, set: { newValue in
+        MainActor.assumeIsolated { _ = Task { await set(newValue) } }
+    })
 }
