@@ -35,8 +35,11 @@ public enum StepText {
     /// Las líneas de detalle, en este orden: ingredientes («300 g de masa madre»), agua («Agua a
     /// 30 °C»), sitio, cómo se mete al horno según el recipiente, horno (una línea por fase: «20 min
     /// a 250 °C con tapa»; en un plan de antes del recipiente, «250 °C → 230 °C») y duración de la espera.
-    /// `outOfOvenAt`: si la masa salió del horno con luz a mitad de la espera, cuándo.
-    public static func lines(_ step: PlannedStep, outOfOvenAt: Instant? = nil) -> [String] {
+    /// `outOfOvenAt`: si la masa salió del horno con luz a mitad de la espera, cuándo;
+    /// `ovenLightCelsius`: a cuántos grados estuvo de media en él, si se midió; `ovenLightNow`: lo que
+    /// marca ahora el termómetro, si sigue dentro (los dos, tras el sitio).
+    public static func lines(_ step: PlannedStep, outOfOvenAt: Instant? = nil, ovenLightCelsius: Double? = nil,
+                             ovenLightNow: Double? = nil) -> [String] {
         var lines: [String] = []
         for ingredient in step.ingredients {
             let grams = Int(ingredient.grams.rounded())
@@ -44,6 +47,8 @@ public enum StepText {
         }
         if let water = step.waterCelsius { lines.append("Agua a \(Int(water.rounded())) °C") }
         if let place = placeLine(step, outOfOvenAt: outOfOvenAt) { lines.append(place) }
+        if let ovenLightCelsius { lines.append(ovenLightMean(ovenLightCelsius)) }
+        if let ovenLightNow { lines.append(self.ovenLightNow(ovenLightNow)) }
         if let load = loadLine(step) { lines.append(load) }
         if step.action == .preheat {
             if let celsius = step.ovenCelsius.first { lines.append("Enciende el horno a \(celsius) °C") }
@@ -59,6 +64,16 @@ public enum StepText {
             lines.append("Espera: \(TimeText.duration(minutes: wait))")
         }
         return lines
+    }
+
+    /// La media que marcó el termómetro en el horno con la luz: «Media en el horno: 26,4 °C».
+    private static func ovenLightMean(_ celsius: Double) -> String {
+        "Media en el horno: \(TemperatureText.measured(celsius))"
+    }
+
+    /// Lo que marca ahora el termómetro, con algo dentro: «Ahora en el horno: 26,8 °C».
+    private static func ovenLightNow(_ celsius: Double) -> String {
+        "Ahora en el horno: \(TemperatureText.measured(celsius))"
     }
 
     /// El porqué del paso, en una o dos frases. Si la espera es en la nevera o en el horno con la

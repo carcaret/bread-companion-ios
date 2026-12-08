@@ -91,6 +91,16 @@ public struct BreadData: Codable, Sendable, Equatable {
         activeBake = nil
     }
 
+    /// Apunta la temperatura media de una espera en el horno con la luz en su horneada, la de curso o
+    /// una del historial. Si la horneada ya no está, no hace nada.
+    public mutating func recordOvenLight(_ measurement: OvenLightMeasurement) {
+        if activeBake?.id == measurement.bakeID {
+            activeBake?.recordOvenLight(measurement.celsius, for: measurement.stepID)
+        } else if let index = history.firstIndex(where: { $0.id == measurement.bakeID }) {
+            history[index].recordOvenLight(measurement.celsius, for: measurement.stepID)
+        }
+    }
+
     /// Cancela la horneada activa: se quita sin pasar al historial ni aprender de ella, y las masas
     /// madre, la levadura y los ajustes se quedan como están. Sin horneada activa, no hace nada.
     public mutating func cancelActiveBake() {

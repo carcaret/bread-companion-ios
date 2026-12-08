@@ -115,7 +115,7 @@ public enum ClaudeText {
     /// «- vie 11:45 Refrescar la masa madre: 5 g de masa madre · 60 g de harina · Agua a 27 °C».
     private static func stepLine(_ step: PlannedStep, in bake: Bake, at time: Instant) -> String {
         var line = "- \(day(time)) \(TimeText.hourMinute(time)) \(StepText.title(step, in: bake.plan))"
-        let details = StepText.lines(step, outOfOvenAt: bake.ovenLightOut[step.id])
+        let details = StepText.lines(step, outOfOvenAt: bake.ovenLightOut[step.id], ovenLightCelsius: bake.ovenLightCelsius[step.id])
         if !details.isEmpty { line += ": " + details.joined(separator: " · ") }
         return line
     }

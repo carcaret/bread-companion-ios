@@ -76,6 +76,14 @@ struct TodayScreen: View {
                 sheet = nil
             }
         }
+        // Con algo en el horno con la luz, lo que marca el termómetro, cada minuto mientras se ve la
+        // pantalla; al cambiar la horneada (un paso marcado), en el momento.
+        .task(id: model.bake) {
+            while !Task.isCancelled {
+                await model.refreshOven()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
         .task(id: copies) {
             guard copies > 0 else { return }
             // Otro «Copiar» cancela esta espera: el aviso sigue hasta 2 s después del último.

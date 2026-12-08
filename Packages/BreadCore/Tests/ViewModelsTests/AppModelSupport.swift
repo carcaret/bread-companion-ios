@@ -8,11 +8,11 @@ extension AppModel {
     /// La app sobre ese almacén, sin GitHub configurado: lo de los tests que no son de la
     /// sincronización.
     convenience init(store: any BreadDataStore, clock: any Clock, reminders: (any Reminders)?, activity: (any BakeActivity)? = nil,
-                     recipes: [Recipe], guide: [GuideEntry]) {
+                     thermostat: OvenThermostat? = nil, recipes: [Recipe], guide: [GuideEntry]) {
         let sync = SyncServices(settings: InMemorySyncSettingsStore(), credentials: InMemoryCredentialStore(), remote: InMemoryRemote(),
                                 background: RecordingBackgroundActivity())
         self.init(repository: BreadRepository(store: store, sync: sync, clock: clock), clock: clock, reminders: reminders, activity: activity,
-                  recipes: recipes, guide: guide)
+                  thermostat: thermostat, recipes: recipes, guide: guide)
     }
 }
 

@@ -75,16 +75,22 @@ public final class TodayModel {
 
     /// Lo que ha cambiado la última respuesta o el último paso marcado; `nil` si nada (o tras «Vale»).
     public private(set) var changes: ChangeSheet?
+    /// Lo que marcaba el termómetro del horno con la luz la última vez que se miró (`refreshOven`),
+    /// con algo dentro; si no, `nil`.
+    public private(set) var ovenCelsius: Double?
 
     private let app: AppModel
     private let clock: any Clock
     /// El portapapeles del iPhone; sin él (la demo, los tests de otras pantallas), copiar no hace nada.
     private let clipboard: (any Clipboard)?
+    /// El termómetro del horno con la luz (Home Assistant); sin él, no se enseña.
+    private let thermostat: OvenThermostat?
 
-    public init(app: AppModel, clock: any Clock, clipboard: (any Clipboard)?) {
+    public init(app: AppModel, clock: any Clock, clipboard: (any Clipboard)?, thermostat: OvenThermostat? = nil) {
         self.app = app
         self.clock = clock
         self.clipboard = clipboard
+        self.thermostat = thermostat
     }
 
     /// La horneada en curso; `nil` si no hay (la pantalla ofrece empezar una).
@@ -141,6 +147,16 @@ public final class TodayModel {
         guard let bake else { return }
         let (next, changes) = BakeEngine.withoutOvenLight(bake, stepID: stepID, wholeBake: wholeBake, at: clock.now())
         await apply(next, changes: changes, to: bake)
+    }
+
+    /// Mira el termómetro del horno con la luz si hay algo dentro; la pantalla lo pide cada minuto
+    /// mientras se ve. Sin nada dentro, o sin respuesta, no hay lectura.
+    public func refreshOven() async {
+        guard let thermostat, BakeEngine.ovenLightTarget(bake) != nil, case .success(let celsius)? = await thermostat.temperature() else {
+            ovenCelsius = nil
+            return
+        }
+        ovenCelsius = celsius
     }
 
     /// «Vale» en «Qué ha cambiado».
@@ -208,9 +224,18 @@ public final class TodayModel {
             }
         }
         return StepRow(id: step.id, time: TimeText.hourMinute(step.start), title: StepText.title(step, in: bake.plan),
-                       lines: step.kind == .control ? step.signals : StepText.lines(step, outOfOvenAt: bake.ovenLightOut[step.id]),
+                       lines: lines(step, in: bake),
                        why: StepText.why(step), guideEntry: StepText.guideEntry(step), state: state, action: action, due: due,
                        canGoWithoutOvenLight: BakeEngine.canGoWithoutOvenLight(bake, stepID: step.id, at: now))
+    }
+
+    /// Las líneas de un paso; en un control, las señales que mirar. Una espera en el horno con la luz
+    /// lleva lo que marcó de media el termómetro, si se midió, o lo que marca ahora, si sigue dentro.
+    private func lines(_ step: PlannedStep, in bake: Bake) -> [String] {
+        if step.kind == .control { return step.signals }
+        let inside = BakeEngine.ovenLightStays(bake).contains { $0.stepID == step.id && $0.until == nil }
+        return StepText.lines(step, outOfOvenAt: bake.ovenLightOut[step.id], ovenLightCelsius: bake.ovenLightCelsius[step.id],
+                              ovenLightNow: inside ? ovenCelsius : nil)
     }
 
     /// Un rato en que no se puede durante el plan, con su texto.

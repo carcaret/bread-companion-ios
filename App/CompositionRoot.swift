@@ -19,6 +19,8 @@ struct CompositionRoot {
     /// La copia en GitHub (la sección de Ajustes y lo que se hace solo al arrancar, al volver a la
     /// app, al volver la red y al salir).
     let sync: SyncModel
+    /// Home Assistant: la sección de Ajustes (el aviso y el termómetro los usan la app y «Hoy»).
+    let homeAssistant: HomeAssistantModel
     /// En la demo, la red no cuenta: no hay GitHub de verdad.
     private let isDemo: Bool
     /// La zona de las fechas y horas de las pantallas (los selectores de «Nuevo plan»): la del
@@ -41,6 +43,8 @@ struct CompositionRoot {
             // En la demo, una copia que nunca sale del iPhone ni toca el Llavero.
             sync: demo.isDemo ? demo.sync(recipes: recipes) : Self.sync(),
             clock: clock)
+        // En la demo, un Home Assistant en memoria que nunca sale del iPhone ni toca el Llavero.
+        let thermostat = demo.isDemo ? DemoHomeAssistant.thermostat() : Self.thermostat()
         model = AppModel(
             repository: repository,
             clock: clock,
@@ -49,6 +53,7 @@ struct CompositionRoot {
             reminders: demo.isDemo ? nil : AlarmReminders(fallback: UserNotificationReminders()),
             // La actividad en directo de la pantalla de bloqueo; en la demo no, como los avisos.
             activity: demo.isDemo ? nil : LiveBakeActivity(),
+            thermostat: thermostat,
             recipes: recipes,
             guide: Self.bundled("la guía", GuideCatalog.all)
         )
@@ -56,12 +61,14 @@ struct CompositionRoot {
         // un fichero, donde lo mira (`LaunchEnvironment.copiedTextFile`).
         let clipboard = PasteboardClipboard()
         today = TodayModel(app: model, clock: clock,
-                           clipboard: demo.copiedTextFile.map { DemoClipboard(system: clipboard, file: $0) } ?? clipboard)
+                           clipboard: demo.copiedTextFile.map { DemoClipboard(system: clipboard, file: $0) } ?? clipboard,
+                           thermostat: thermostat)
         starters = StartersModel(app: model)
         history = HistoryModel(app: model)
         guide = GuideModel(app: model)
         settings = SettingsModel(app: model)
         sync = SyncModel(app: model)
+        homeAssistant = HomeAssistantModel(thermostat: thermostat)
     }
 
     /// Cada vez que vuelve la red (en la demo, nunca).
@@ -100,6 +107,28 @@ struct CompositionRoot {
         }
         return SyncServices(settings: settings, credentials: KeychainCredentialStore(), remote: GitHubBreadDataSource(),
                             background: UIKitBackgroundActivity())
+    }
+
+    /// Home Assistant: `home-assistant.json` al lado de los datos, el token en el Llavero (aparte del
+    /// de GitHub) y su API REST. Si no se sabe dónde va el fichero, sin configurar: el pan no lo necesita.
+    private static func thermostat() -> OvenThermostat {
+        let settings: any HomeAssistantSettingsStore
+        do {
+            settings = try JSONFileHomeAssistantSettingsStore.applicationSupport()
+        } catch {
+            settings = UnavailableHomeAssistantSettings(error: error)
+        }
+        return OvenThermostat(settings: settings, credentials: KeychainCredentialStore(service: "com.carcaret.breadcompanion.homeassistant"),
+                              home: HomeAssistantREST())
+    }
+
+    /// Una configuración de Home Assistant que no se puede usar: leer y guardar fallan con el error de por qué.
+    private struct UnavailableHomeAssistantSettings: HomeAssistantSettingsStore {
+        let error: any Error
+
+        func load() async throws -> HomeAssistantSettings { throw error }
+
+        func save(_ settings: HomeAssistantSettings) async throws { throw error }
     }
 
     /// Una configuración de la copia que no se puede usar: leer y guardar fallan con el error de por qué.

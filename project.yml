@@ -51,6 +51,11 @@ targets:
         # La actividad en directo de la horneada (ActivityKit): pantalla de bloqueo y Dynamic Island.
         NSSupportsLiveActivities: true
         NSAlarmKitUsageDescription: Para que suene una alarma cuando toca hacer algo con el pan, aunque el iPhone esté en silencio.
+        # Home Assistant está en la red de casa, por http (sin certificado): la app le habla para el
+        # termómetro y el aviso del horno con la luz.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: Para leer el termómetro del horno y poner su aviso en Home Assistant, que está en la red de casa.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.carcaret.breadcompanion
