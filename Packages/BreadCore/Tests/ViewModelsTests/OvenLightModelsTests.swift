@@ -60,6 +60,36 @@ struct OvenLightModelsTests {
         #expect(await home.calls.filter { if case .readings = $0 { true } else { false } } == readings)
     }
 
+    // MARK: - Al horno con luz y a la nevera
+
+    @Test("«Hoy»: «Al horno con luz» en una espera fuera la lleva al horno; «A la nevera» en la fermentación final, a la nevera")
+    func todayMovesWaits() async throws {
+        let home = FakeHomeAssistant()
+        // El bloque, quitado del horno antes de empezar: queda fuera y puede volver.
+        let planned = try OvenLightFixtures.bake()
+        let mix = try #require(planned.plan.steps.first { $0.id == .mix })
+        let (outside, _) = BakeEngine.withoutOvenLight(planned, stepID: .bulk, wholeBake: false, at: mix.start)
+        let app = try await app(outside, home: home)
+        let today = TodayModel(app: app, clock: FixedClock(now: mix.start, offsets: UTCOffsets(fixed: OvenLightFixtures.offset)),
+                               clipboard: nil, thermostat: thermostat(home))
+        let bulk = try #require(row(today, .bulk))
+        #expect(bulk.canGoToOvenLight && !bulk.canGoWithoutOvenLight && !bulk.canGoToFridge)
+        let proof = try #require(row(today, .proof))
+        #expect(proof.canGoToFridge && !proof.canGoToOvenLight)
+
+        await today.toOvenLight(.bulk)
+        let moved = try #require(app.data.activeBake)
+        #expect(moved.request.ovenLightForced.contains(.bulk))
+        #expect(moved.plan.steps.first { $0.id == .bulk }?.place == .ovenLight)
+        #expect(try #require(row(today, .bulk)).canGoWithoutOvenLight)
+
+        await today.toFridge(.proof)
+        let fridge = try #require(app.data.activeBake)
+        #expect(fridge.request.fridgeProofForced)
+        #expect(fridge.plan.steps.first { $0.id == .proof }?.place == .fridge)
+        #expect(!(try #require(row(today, .proof)).canGoToFridge))
+    }
+
     // MARK: - Hoy
 
     @Test("«Hoy» enseña lo que marca el termómetro en la espera que está en el horno, y la media en la que ya salió")
@@ -92,6 +122,13 @@ struct OvenLightModelsTests {
         let offline = TodayModel(app: app, clock: FixedClock(now: try bulkOutAt()), clipboard: nil, thermostat: thermostat(home))
         await offline.refreshOven()
         #expect(offline.ovenCelsius == nil)
+    }
+
+    private func row(_ today: TodayModel, _ id: StepID) -> TodayModel.StepRow? {
+        for row in today.rows {
+            if case .step(let step) = row, step.id == id { return step }
+        }
+        return nil
     }
 
     private func lines(_ today: TodayModel, _ id: StepID) -> [String] {

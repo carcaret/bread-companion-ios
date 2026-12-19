@@ -292,4 +292,6 @@ private final class SlowReminders: Reminders {
         running -= 1
         replacements.append(reminders)
     }
+
+    func delivery() async -> ReminderDelivery? { .alarms }
 }

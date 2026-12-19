@@ -52,6 +52,7 @@ extension BakeEngine {
     /// - Un refresco, al marcarlo (se mezcla y se mete).
     /// - El bloque y la fermentación final, al hacer todo lo de antes con manos o control (amasar,
     ///   formar): desde el último que se marcó; si no hay ninguno, desde su hora.
+    /// - Una que entró con la masa ya esperando fuera («Al horno con luz»), desde entonces.
     ///
     /// Sale con «Sin horno» o al hacer cualquier paso de detrás que no sea un pliegue (los pliegues
     /// van dentro del bloque): responder que está lista, formar, sacarla a la encimera para
@@ -75,7 +76,7 @@ extension BakeEngine {
                 return true
             }.compactMap { bake.done[$0.id] }.min()
             let until = [bake.ovenLightOut[step.id], next].compactMap { $0 }.min()
-            return OvenLightStay(stepID: step.id, from: from, until: until)
+            return OvenLightStay(stepID: step.id, from: bake.placeFrom[step.id] ?? from, until: until)
         }
     }
 

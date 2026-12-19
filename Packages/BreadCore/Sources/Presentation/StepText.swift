@@ -112,6 +112,52 @@ public enum StepText {
         }
     }
 
+    /// El porqué del paso (`why(_:)`) y, en una espera de fermentación, de qué salen sus horas
+    /// (`breakdownLines`); en el primer refresco, además, cuántos días lleva la masa madre en la
+    /// nevera y cuántos refrescos hacen falta. Lo que enseña «¿Por qué?».
+    public static func why(_ step: PlannedStep, in plan: Plan) -> String? {
+        let lines = fridgeDaysLine(step, in: plan).map { [$0] } ?? []
+        let breakdown = breakdownLines(step)
+        guard let reason = why(step) else { return nil }
+        let details = (lines + breakdown).map { "· \($0)" }
+        return details.isEmpty ? reason : reason + "\n\n" + details.joined(separator: "\n")
+    }
+
+    /// De qué salen las horas de una espera de fermentación, una línea por cosa y solo las que
+    /// cuentan, sumando lo que dura (redondeos aparte):
+    /// «Refresco 1:10:6 firme a 21 °C: 12 h», «Salir de la nevera tras 35 días: +4 h», «Lo aprendido
+    /// de tu masa madre (×1,2): +2 h», «Levadura de apoyo: −1 h», «Más fría (19 °C de media): +2 h».
+    /// Vacío si no hay desglose (la nevera, lo que falta tras un «Todavía no»).
+    public static func breakdownLines(_ step: PlannedStep) -> [String] {
+        guard let breakdown = step.breakdown else { return [] }
+        var lines = ["\(referenceLabel(step)) a 21 °C: \(TimeText.duration(minutes: breakdown.referenceMinutes))"]
+        if let days = breakdown.coldStartDays, breakdown.coldStartMinutes != 0 {
+            lines.append("Salir de la nevera tras \(daysText(days)): \(signedDuration(breakdown.coldStartMinutes))")
+        }
+        if breakdown.learnedMinutes != 0 {
+            let whose = step.process.map(learnedOwner) ?? "tu masa madre"
+            lines.append("Lo aprendido de \(whose) (×\(decimal(breakdown.factor))): \(signedDuration(breakdown.learnedMinutes))")
+        }
+        if breakdown.boostMinutes != 0 {
+            lines.append("Levadura de apoyo: \(signedDuration(breakdown.boostMinutes))")
+        }
+        if breakdown.temperatureMinutes != 0 {
+            let mean = Int(breakdown.meanCelsius.rounded())
+            let label = breakdown.meanCelsius < 21 ? "Más fría" : "Más templada"
+            lines.append("\(label) (\(mean) °C de media): \(signedDuration(breakdown.temperatureMinutes))")
+        }
+        return lines
+    }
+
+    /// En el primer refresco: «35 días en la nevera: tres refrescos»; `nil` en los demás pasos.
+    public static func fridgeDaysLine(_ step: PlannedStep, in plan: Plan) -> String? {
+        guard step.id == .refresh(1), let days = step.breakdown?.coldStartDays else { return nil }
+        let refreshes = plan.steps.filter { $0.kind == .hands && $0.id.refreshNumber != nil }.count
+        let counts = ["un refresco", "dos refrescos", "tres refrescos", "cuatro refrescos", "cinco refrescos"]
+        let count = counts.indices.contains(refreshes - 1) ? counts[refreshes - 1] : "\(refreshes) refrescos"
+        return "\(daysText(days).prefix(1).uppercased() + daysText(days).dropFirst()) en la nevera: \(count)"
+    }
+
     /// El id de la entrada de la guía que explica el paso, si hay una.
     public static func guideEntry(_ step: PlannedStep) -> String? {
         switch step.action {
@@ -127,6 +173,50 @@ public enum StepText {
     }
 
     // MARK: - Privado
+
+    /// Lo que se fermenta, para la línea de 21 °C: «Refresco 1:10:6 firme», «Primera fermentación».
+    private static func referenceLabel(_ step: PlannedStep) -> String {
+        switch step.action {
+        case .refresh:
+            let source = step.ingredients.first?.grams ?? 0
+            let flour = step.ingredients.first { $0.kind == .flour }?.grams ?? 0
+            let water = step.ingredients.first { $0.kind == .water }?.grams ?? 0
+            guard source > 0, flour > 0 else { return "Refresco" }
+            let ratio = "1:\(proportion(flour / source)):\(proportion(water / source))"
+            return water / flour < 0.8 ? "Refresco \(ratio) firme" : "Refresco \(ratio)"
+        case .preferment: return "El fermento"
+        case .bulk: return "Primera fermentación"
+        case .proof: return "Fermentación final"
+        case .moldProof: return "Fermentación en el molde"
+        default: return "Espera"
+        }
+    }
+
+    /// De quién es lo aprendido: la masa madre o la levadura.
+    private static func learnedOwner(_ process: FermentationProcess) -> String {
+        switch process {
+        case .refresh(let kind), .bulk(let kind), .finalProof(let kind), .moldProof(let kind):
+            kind.isStarter ? "tu masa madre" : "tu levadura"
+        case .yeastPreferment: "tu levadura"
+        }
+    }
+
+    /// «+4 h», «−1 h 15 min».
+    private static func signedDuration(_ minutes: Int) -> String {
+        (minutes < 0 ? "−" : "+") + TimeText.duration(minutes: abs(minutes))
+    }
+
+    /// «1 día», «35 días».
+    private static func daysText(_ days: Int) -> String { days == 1 ? "1 día" : "\(days) días" }
+
+    /// Una parte de la proporción de un refresco: entera si lo es casi, si no con un decimal («2,5»).
+    private static func proportion(_ value: Double) -> String {
+        let tenths = Int((value * 10).rounded())
+        return tenths % 10 == 0 ? "\(tenths / 10)" : "\(tenths / 10),\(tenths % 10)"
+    }
+
+    /// «1,2»: una cifra decimal con coma.
+    private static func decimal(_ value: Double) -> String { proportion(value) }
 
     /// «Primer», «Segundo»… del refresco `number` si el plan tiene más de uno (o `number` > 1);
     /// `nil` con un solo refresco, que es «Refrescar la masa madre».

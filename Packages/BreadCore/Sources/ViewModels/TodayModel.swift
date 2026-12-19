@@ -54,6 +54,11 @@ public final class TodayModel {
         public let due: String?
         /// Una espera en el horno con luz que no ha acabado: lleva «Sin horno» (`BakeEngine.canGoWithoutOvenLight`).
         public let canGoWithoutOvenLight: Bool
+        /// Una espera a temperatura ambiente que puede ir al horno con luz: lleva «Al horno con luz»
+        /// (`BakeEngine.canGoToOvenLight`).
+        public let canGoToOvenLight: Bool
+        /// La fermentación final que puede ir a la nevera: lleva «A la nevera» (`BakeEngine.canGoToFridge`).
+        public let canGoToFridge: Bool
     }
 
     /// Cuántos minutos antes de su hora sale «Hecho» en el paso con manos de ahora.
@@ -149,6 +154,21 @@ public final class TodayModel {
         await apply(next, changes: changes, to: bake)
     }
 
+    /// «Al horno con luz» en una espera a temperatura ambiente: desde ahora va al horno (si la masa
+    /// ya está fuera esperando, entra ahora). Si el plan cambia, deja `changes`.
+    public func toOvenLight(_ stepID: StepID) async {
+        guard let bake else { return }
+        let (next, changes) = BakeEngine.toOvenLight(bake, stepID: stepID, at: clock.now())
+        await apply(next, changes: changes, to: bake)
+    }
+
+    /// «A la nevera» en la fermentación final: desde ahora va a la nevera. Si el plan cambia, deja `changes`.
+    public func toFridge(_ stepID: StepID) async {
+        guard let bake else { return }
+        let (next, changes) = BakeEngine.toFridge(bake, stepID: stepID, at: clock.now())
+        await apply(next, changes: changes, to: bake)
+    }
+
     /// Mira el termómetro del horno con la luz si hay algo dentro; la pantalla lo pide cada minuto
     /// mientras se ve. Sin nada dentro, o sin respuesta, no hay lectura.
     public func refreshOven() async {
@@ -225,8 +245,10 @@ public final class TodayModel {
         }
         return StepRow(id: step.id, time: TimeText.hourMinute(step.start), title: StepText.title(step, in: bake.plan),
                        lines: lines(step, in: bake),
-                       why: StepText.why(step), guideEntry: StepText.guideEntry(step), state: state, action: action, due: due,
-                       canGoWithoutOvenLight: BakeEngine.canGoWithoutOvenLight(bake, stepID: step.id, at: now))
+                       why: StepText.why(step, in: bake.plan), guideEntry: StepText.guideEntry(step), state: state, action: action, due: due,
+                       canGoWithoutOvenLight: BakeEngine.canGoWithoutOvenLight(bake, stepID: step.id, at: now),
+                       canGoToOvenLight: BakeEngine.canGoToOvenLight(bake, stepID: step.id, at: now),
+                       canGoToFridge: BakeEngine.canGoToFridge(bake, stepID: step.id, at: now))
     }
 
     /// Las líneas de un paso; en un control, las señales que mirar. Una espera en el horno con la luz

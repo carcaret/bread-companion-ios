@@ -7,7 +7,8 @@ import ViewModels
 /// el título. Tocar la cabecera lo despliega con sus líneas, «¿Por qué?» plegado y «Ver en la guía».
 /// El paso de ahora lleva su botón a la vista: «Hecho» si es con manos, «Mirar» si es un control.
 /// Si es con manos y aún no toca, en vez de «Hecho» dice a qué hora toca. Una espera en el horno con
-/// luz que no ha acabado lleva además «Sin horno».
+/// luz que no ha acabado lleva además «Sin horno»; una a temperatura ambiente que puede ir al horno,
+/// «Al horno con luz»; la fermentación final que puede ir a la nevera, «A la nevera».
 struct StepRowView: View {
     let row: TodayModel.StepRow
     let isExpanded: Bool
@@ -15,6 +16,8 @@ struct StepRowView: View {
     let markDone: () -> Void
     let look: () -> Void
     let withoutOvenLight: () -> Void
+    let toOvenLight: () -> Void
+    let toFridge: () -> Void
     /// Abre la entrada de la guía del paso; `nil` si no tiene (o no está en la guía).
     let openGuide: (() -> Void)?
     @State private var showsWhy = false
@@ -35,6 +38,14 @@ struct StepRowView: View {
             if let action = row.action { actionButton(action) }
             if let due = row.due { dueLabel(due) }
             if row.canGoWithoutOvenLight { withoutOvenLightButton }
+            if row.canGoToOvenLight {
+                placeButton(TodayText.toOvenLight, systemImage: "oven", identifier: AccessibilityID.todayToOvenLight(row.id.rawValue),
+                            action: toOvenLight)
+            }
+            if row.canGoToFridge {
+                placeButton(TodayText.toFridge, systemImage: "refrigerator", identifier: AccessibilityID.todayToFridge(row.id.rawValue),
+                            action: toFridge)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
@@ -154,6 +165,16 @@ struct StepRowView: View {
             .buttonStyle(.bordered)
             .controlSize(.large)
             .accessibilityIdentifier(AccessibilityID.todayWithoutOvenLight(row.id.rawValue))
+            .padding(.leading, titleInset)
+            .padding(.bottom, 8)
+    }
+
+    /// «Al horno con luz» o «A la nevera»: la espera va ahí desde ahora (sin preguntar: es lo que se toca).
+    private func placeButton(_ title: String, systemImage: String, identifier: String, action: @escaping () -> Void) -> some View {
+        Button(title, systemImage: systemImage, action: action)
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier(identifier)
             .padding(.leading, titleInset)
             .padding(.bottom, 8)
     }

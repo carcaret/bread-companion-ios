@@ -165,6 +165,8 @@ struct TodayScreen: View {
             markDone: { Task { await model.markDone(step.id) } },
             look: { sheet = .control(step) },
             withoutOvenLight: { withoutOvenLightStep = step.id },
+            toOvenLight: { Task { await model.toOvenLight(step.id) } },
+            toFridge: { Task { await model.toFridge(step.id) } },
             openGuide: openGuide
         )
     }

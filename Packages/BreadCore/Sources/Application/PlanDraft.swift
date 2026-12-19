@@ -24,6 +24,10 @@ public struct PlanDraft: Sendable, Equatable {
     public var ovenLightRefused: Set<OvenLightUse> = []
     /// Las encendidas en «Tu plan» aunque la app no las lleve al horno (`PlanRequest.ovenLightForced`).
     public var ovenLightForced: Set<OvenLightUse> = []
+    /// La fermentación final en la nevera, pedida o quitada en «Tu plan» (`PlanRequest.fridgeProofForced`,
+    /// `fridgeProofRefused`); sin tocar, la decide la app.
+    public var fridgeProofForced = false
+    public var fridgeProofRefused = false
     /// Ratos sueltos en que no se puede (además de los huecos de los ajustes).
     public var extraBlocked: [Span]
 
@@ -120,6 +124,6 @@ public struct PlanDraft: Sendable, Equatable {
             home: Home(day: day, night: night, ovenLight: ovenLight), gaps: settings.gaps.map(\.gap),
             extraBlocked: extraBlocked, equipment: settings.equipment, starters: data.starters, yeastFactor: data.yeastFactor,
             utcOffsets: offsets, ovenLightAllowed: canUseOvenLight, ovenLightRefused: ovenLightRefused,
-            ovenLightForced: ovenLightForced)
+            ovenLightForced: ovenLightForced, fridgeProofForced: fridgeProofForced, fridgeProofRefused: fridgeProofRefused)
     }
 }

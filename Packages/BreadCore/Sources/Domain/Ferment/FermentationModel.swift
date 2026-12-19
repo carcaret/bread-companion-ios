@@ -60,7 +60,7 @@ struct FermentationModel: Sendable {
 
     /// Las horas que dura el proceso a 21 °C con ese factor; la firmeza (hidratación < 0,8) solo
     /// ralentiza el refresco de la masa madre. `nil` con un inóculo no finito o ≤ 0.
-    private static func hours(_ process: FermentationProcess, inoculum: Double, hydration: Double, factor: Double) -> Double? {
+    static func hours(_ process: FermentationProcess, inoculum: Double, hydration: Double, factor: Double) -> Double? {
         guard inoculum.isFinite, inoculum > 0 else { return nil }
         var firmness = 1.0
         if case .refresh = process, hydration < 0.8 { firmness = 1.2 }

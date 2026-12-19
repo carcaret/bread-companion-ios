@@ -189,12 +189,28 @@ public final class NewPlanModel {
         return NewPlanText.ovenLightRows(plan, warms: request.ovenLightWarms)
     }
 
+    /// «Tu plan»: la fermentación final en la nevera, encendida si va; `nil` si la receta no la admite.
+    public var fridgeProofRow: NewPlanText.FridgeRow? {
+        guard let request = planRequest, let plan = chosenPlan() else { return nil }
+        return NewPlanText.fridgeProofRow(plan, request: request)
+    }
+
+    /// Lleva la fermentación final a la nevera o la saca de ella y vuelve a pedir el plan: encendida,
+    /// va a la nevera aunque la app no la elija (y no al horno con luz); apagada, no va.
+    public func setFridgeProof(on: Bool) {
+        draft.fridgeProofForced = on
+        draft.fridgeProofRefused = !on
+        if on { draft.ovenLightForced.remove(.proof) }
+        compute()
+    }
+
     /// Enciende o apaga el horno con luz en una fermentación y vuelve a pedir el plan: encendida, va
-    /// al horno aunque la app no la elija; apagada, no va.
+    /// al horno aunque la app no la elija (y la fermentación final, fuera de la nevera); apagada, no va.
     public func setOvenLight(_ use: OvenLightUse, on: Bool) {
         if on {
             draft.ovenLightRefused.remove(use)
             draft.ovenLightForced.insert(use)
+            if use == .proof { draft.fridgeProofForced = false }
         } else {
             draft.ovenLightForced.remove(use)
             draft.ovenLightRefused.insert(use)

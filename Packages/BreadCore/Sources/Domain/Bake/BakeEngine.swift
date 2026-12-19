@@ -43,7 +43,9 @@ public enum BakeEngine {
     /// Apunta la respuesta al control `stepID` y ajusta lo que queda:
     /// - «Sí»: el control queda hecho; si la duración observada (`ControlObservation`: lo
     ///   transcurrido, como mucho lo esperado) se aparta más de un 15 % de lo esperado, se rehace el
-    ///   plan con esa velocidad. Un control retrasado por un hueco no cambia nada.
+    ///   plan con esa velocidad. Contestado más de 10 min antes de la hora del control («ya está»),
+    ///   lo que va detrás empieza ahora aunque no se aparte tanto (con la velocidad de antes). Un
+    ///   control retrasado por un hueco no cambia nada.
     /// - «Todavía no»: la espera sigue abierta; se estima que va por el 70 %, se rehace el plan con
     ///   esa velocidad y el 30 % que falta, y el control vuelve al final. Si no llega a la hora, se
     ///   prueba con levadura de apoyo y, si tampoco, se acepta la hora nueva. En un refresco con
@@ -52,7 +54,11 @@ public enum BakeEngine {
     ///   diluye) y gana el mejor plan: uno que llega a uno que no; entre dos que llegan, el de menor
     ///   `Planner.score`; entre dos que no, el que menos se retrasa. En empate, esperar.
     /// - «Se ha pasado»: el control queda hecho; estaba lista al 85 % de lo transcurrido (como mucho,
-    ///   de lo esperado), y el siguiente paso con agua apunta a una masa 2 °C más fría.
+    ///   de lo esperado), y el siguiente paso con agua apunta a una masa 2 °C más fría. En un refresco
+    ///   con otro detrás, ese lleva como poco inóculo 0,5, como tras un «Todavía no»: pasarse y no
+    ///   arrancar se confunden a la vista, y no diluir sirve en los dos casos. Si no hay masa madre
+    ///   para tanto, lo menos diluido que dé bastante (0,2 y, si no, cualquiera). Lo que quita del horno
+    ///   con la luz, en `ovenLightLimits`.
     ///
     /// Lo esperado es lo previsto (`idealMinutes`) o, tras un «Todavía no» en el mismo control, lo
     /// que este estimó.
@@ -85,9 +91,11 @@ public enum BakeEngine {
         let boost = bake.plan.options.yeastBoost
         switch answer {
         case .ready:
-            guard abs(observed - expected) / expected > readyTolerance else { return (answered, []) }
+            let apart = abs(observed - expected) / expected > readyTolerance
+            let early = bake.plan.steps[controlIndex].start - at > lateMinutes
+            guard apart || early else { return (answered, []) }
             let resume = resumePoint(answered, through: lastDoneIndex(answered), moving: stepID, at: at, remainingFraction: 1,
-                                     factorOverride: learned)
+                                     factorOverride: apart ? learned : bake.factorOverride)
             return replan(answered, resume: resume, boost: [boost])
         case .notYet:
             // a) Esperar lo que falta.
@@ -95,10 +103,7 @@ public enum BakeEngine {
                                       at: at, remainingFraction: notYetRemaining, factorOverride: learned)
             var best = search(answered, resume: waiting, boost: [false, true]).map { (answered, waiting, $0) }
             // b) Seguir ya con el refresco siguiente, más lento.
-            if case .refresh = controlled.action,
-               let next = bake.plan.steps[(controlIndex + 1)...].first(where: { step in
-                   if case .refresh = step.action { bake.done[step.id] == nil } else { false }
-               }) {
+            if let next = nextRefresh(bake, after: controlIndex) {
                 var going = answered
                 going.done[stepID] = at
                 var overrides = bake.factorOverride
@@ -117,8 +122,39 @@ public enum BakeEngine {
             var resume = resumePoint(answered, through: lastDoneIndex(answered), moving: stepID, at: at, remainingFraction: 1,
                                      factorOverride: learned)
             resume.nextWaterTargetOffset = overdoneWaterOffset
-            return replan(answered, resume: resume, boost: [boost])
+            // Lo menos diluido que dé masa madre bastante: 0,5 si se puede; si no, 0,2; si no, lo que haya.
+            let minimums: [Double?] = nextRefresh(bake, after: controlIndex) == nil ? [nil]
+                : Planner.lastRefreshInoculums.filter { $0 <= weakStarterMinimumInoculum }.map { $0 }
+            guard let outcome = minimums.lazy.compactMap({ search(answered, resume: resume, boost: [boost], minimumNextRefreshInoculum: $0) }).first
+            else { return (answered, []) }
+            return apply(outcome.plan, to: answered, resume: resume)
         }
+    }
+
+    /// El refresco no hecho que va detrás del control `controlIndex` si ese control es el de un
+    /// refresco; `nil` si no.
+    private static func nextRefresh(_ bake: Bake, after controlIndex: Int) -> PlannedStep? {
+        guard case .control(let controlledID) = bake.plan.steps[controlIndex].action, controlledID.refreshNumber != nil else { return nil }
+        return bake.plan.steps[(controlIndex + 1)...].first { step in
+            if case .refresh = step.action { bake.done[step.id] == nil } else { false }
+        }
+    }
+
+    /// Lo que quita del horno con la luz un «Se ha pasado»: solo lo de esa misma masa que queda por
+    /// hacer. En un refresco, los refrescos siguientes (la masa madre va rápida), pero no la masa
+    /// final: que se pase la masa madre no dice nada de cómo irá la masa. En el bloque, la
+    /// fermentación final (es la misma masa). En la fermentación final ya no queda nada. Lo que
+    /// enciende el usuario en «Tu plan» manda sobre esto (`PlanRequest.ovenLightForced`).
+    static func ovenLightLimits(_ bake: Bake) -> Set<OvenLightUse> {
+        var limits: Set<OvenLightUse> = []
+        for control in bake.controls where control.answer == .overdone {
+            switch control.process {
+            case .refresh: limits.insert(.refresh)
+            case .bulk: limits.insert(.proof)
+            default: break
+            }
+        }
+        return limits
     }
 
     // MARK: - Sin horno
@@ -130,7 +166,12 @@ public enum BakeEngine {
         guard bake.ovenLightOut[stepID] == nil, let index = bake.plan.steps.firstIndex(where: { $0.id == stepID }) else { return false }
         let step = bake.plan.steps[index]
         guard OvenLightUse(step.action) != nil, step.place == .ovenLight else { return false }
-        return !bake.plan.steps[(index + 1)...].contains { later in
+        return !hasEnded(bake, at: index)
+    }
+
+    /// Si la espera `index` ya ha acabado: algo hecho detrás, salvo los pliegues (van dentro del bloque).
+    private static func hasEnded(_ bake: Bake, at index: Int) -> Bool {
+        bake.plan.steps[(index + 1)...].contains { later in
             if case .fold = later.action { return false }
             return bake.done[later.id] != nil
         }
@@ -149,7 +190,7 @@ public enum BakeEngine {
         let refused: Set<OvenLightUse> = wholeBake ? Set(OvenLightUse.allCases) : [use]
         next.request.ovenLightRefused.formUnion(refused)
         next.request.ovenLightForced.subtract(refused)
-        var through = lastDoneIndex(bake)
+        var through = Swift.max(lastDoneIndex(bake), startedWaitIndex(bake, before: index, at: at))
         if isInside(bake, at: index, now: at) {
             next.ovenLightOut[stepID] = at
             through = Swift.max(through, index)
@@ -157,6 +198,88 @@ public enum BakeEngine {
         let resume = resumePoint(next, through: through, moving: stepID, at: at, remainingFraction: nil,
                                  factorOverride: next.factorOverride)
         return replan(next, resume: resume, boost: [bake.plan.options.yeastBoost])
+    }
+
+    // MARK: - Al horno con luz, a la nevera
+
+    /// Si se puede decir «Al horno con luz» en `stepID` a la hora `at`: una espera a temperatura
+    /// ambiente que la receta admite en el horno (un refresco del día, no el de víspera; el bloque; la
+    /// fermentación final), con el horno calentando más que la casa, que no ha acabado, no salió ya
+    /// del horno ni cambió ya de sitio.
+    public static func canGoToOvenLight(_ bake: Bake, stepID: StepID, at: Instant) -> Bool {
+        guard bake.request.ovenLightWarms, bake.ovenLightOut[stepID] == nil, bake.placeFrom[stepID] == nil,
+              let index = bake.plan.steps.firstIndex(where: { $0.id == stepID }) else { return false }
+        let step = bake.plan.steps[index]
+        guard OvenLightUse(step.action) != nil, step.place == .ambient, step.id != .refresh(1) else { return false }
+        if step.kind == .hands, step.id.refreshNumber == nil { return false }
+        return !hasEnded(bake, at: index)
+    }
+
+    /// «Al horno con luz» en `stepID`: desde ahora esa espera (y las de su tipo que queden) va al
+    /// horno con la luz, como si se hubiera encendido en «Tu plan» (`PlanRequest.ovenLightForced`), y
+    /// se rehace lo que queda desde `at`. Si la masa ya está fuera esperando, entra en `at`
+    /// (`Bake.placeFrom`): lo que lleva fuera cuenta y lo que falta se templa poco a poco en el horno.
+    /// Si no se puede (`canGoToOvenLight`), nada cambia.
+    public static func toOvenLight(_ bake: Bake, stepID: StepID, at: Instant) -> (Bake, [PlanChange]) {
+        guard canGoToOvenLight(bake, stepID: stepID, at: at),
+              let index = bake.plan.steps.firstIndex(where: { $0.id == stepID }),
+              let use = OvenLightUse(bake.plan.steps[index].action)
+        else { return (bake, []) }
+        var next = bake
+        next.request.ovenLightRefused.remove(use)
+        next.request.ovenLightForced.insert(use)
+        if use == .proof { next.request.fridgeProofForced = false }
+        return move(next, from: bake, index: index, at: at)
+    }
+
+    /// Si se puede decir «A la nevera» en `stepID` a la hora `at`: la fermentación final (o en el
+    /// molde) de una receta que la admite en la nevera, que no va ya a la nevera, no ha acabado ni
+    /// cambió ya de sitio; con la masa ya fermentando, solo si está fuera (no desde el horno con la luz).
+    public static func canGoToFridge(_ bake: Bake, stepID: StepID, at: Instant) -> Bool {
+        guard bake.request.allowsFridgeProof, bake.placeFrom[stepID] == nil,
+              let index = bake.plan.steps.firstIndex(where: { $0.id == stepID }) else { return false }
+        let step = bake.plan.steps[index]
+        guard step.action == .proof || step.action == .moldProof, step.kind == .wait, step.place != .fridge else { return false }
+        if isInside(bake, at: index, now: at), step.place != .ambient || bake.ovenLightOut[stepID] != nil { return false }
+        return !hasEnded(bake, at: index)
+    }
+
+    /// «A la nevera» en `stepID`: la fermentación final va a la nevera
+    /// (`PlanRequest.fridgeProofForced`) y se rehace lo que queda desde `at`: la app elige cuántas
+    /// horas (dentro de las de la receta) y la hora del horno, que se precalienta con el pan en la
+    /// nevera. Si la masa ya está fermentando fuera, entra en `at` (`Bake.placeFrom`). Si no se puede
+    /// (`canGoToFridge`), nada cambia.
+    public static func toFridge(_ bake: Bake, stepID: StepID, at: Instant) -> (Bake, [PlanChange]) {
+        guard canGoToFridge(bake, stepID: stepID, at: at), let index = bake.plan.steps.firstIndex(where: { $0.id == stepID })
+        else { return (bake, []) }
+        var next = bake
+        next.request.fridgeProofForced = true
+        next.request.fridgeProofRefused = false
+        return move(next, from: bake, index: index, at: at)
+    }
+
+    /// Rehace el plan con la espera `index` en su sitio nuevo (lo que ya dice `next.request`); si la
+    /// masa ya está dentro, entra en `at`.
+    private static func move(_ next: Bake, from bake: Bake, index: Int, at: Instant) -> (Bake, [PlanChange]) {
+        var next = next
+        var through = Swift.max(lastDoneIndex(bake), startedWaitIndex(bake, before: index, at: at))
+        if isInside(bake, at: index, now: at) {
+            next.placeFrom[bake.plan.steps[index].id] = at
+            through = Swift.max(through, index)
+        }
+        let resume = resumePoint(next, through: through, moving: bake.plan.steps[index].id, at: at, remainingFraction: nil,
+                                 factorOverride: next.factorOverride)
+        return replan(next, resume: resume, boost: [bake.plan.options.yeastBoost])
+    }
+
+    /// La última espera de antes de `index` que ya ha empezado a la hora `at` (−1 si ninguna): al
+    /// cambiar de sitio una espera de más adelante, la que está en marcha cuenta como hecha y no
+    /// vuelve a empezar en `at`.
+    private static func startedWaitIndex(_ bake: Bake, before index: Int, at: Instant) -> Int {
+        bake.plan.steps[..<index].indices.last { i in
+            let step = bake.plan.steps[i]
+            return (step.kind == .wait || step.id.refreshNumber != nil) && isInside(bake, at: i, now: at)
+        } ?? -1
     }
 
     /// Si la masa de la espera `index` ya está dentro: un refresco, desde que se marca; el bloque y la
@@ -196,10 +319,11 @@ public enum BakeEngine {
     }
 
     /// Prueba el planificador con cada valor de `allowYeastBoost` hasta que uno encaja; si ninguno,
-    /// se queda con el más cercano del último intento que lo tenga (`nil` si ninguno). Tras un «Se
-    /// ha pasado» en la horneada, sin horno con luz; `minimumNextRefreshInoculum` va a `Planner.Limits`.
+    /// se queda con el más cercano del último intento que lo tenga (`nil` si ninguno). Sin el horno
+    /// con la luz que quitan los «Se ha pasado» (`ovenLightLimits`); `minimumNextRefreshInoculum` va a
+    /// `Planner.Limits`.
     private static func search(_ bake: Bake, resume: ResumePoint, boost: [Bool], minimumNextRefreshInoculum: Double? = nil) -> Outcome? {
-        let limits = Planner.Limits(noOvenLight: bake.overdone, minimumNextRefreshInoculum: minimumNextRefreshInoculum)
+        let limits = Planner.Limits(noOvenLight: ovenLightLimits(bake), minimumNextRefreshInoculum: minimumNextRefreshInoculum)
         return ladder(boost: boost) {
             Planner.plan(bake.request, resume: resume, pinned: bake.plan.options, allowYeastBoost: $0, limits: limits)
         }
@@ -244,6 +368,7 @@ public enum BakeEngine {
         var resume = ResumePoint(done: doneSteps(bake, through: last, moving: id), at: at, remainingFraction: remainingFraction,
                                  factorOverride: factorOverride)
         resume.ovenLightOut = bake.ovenLightOut
+        resume.placeFrom = bake.placeFrom
         return resume
     }
 

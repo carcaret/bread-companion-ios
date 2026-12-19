@@ -23,22 +23,60 @@ struct ReminderPlannerTests {
 
         let reminders = ReminderPlanner.reminders(for: bake, now: now)
 
-        let expected = attended.filter { bake.done[$0.id] == nil && $0.start >= now.adding(minutes: ReminderPlanner.leadMinutes) }
+        let quietUntil = try #require(bake.lastActed).adding(minutes: ReminderPlanner.leadMinutes)
+        let expected = attended.filter { bake.done[$0.id] == nil && $0.start > now && $0.start >= quietUntil }
         #expect(reminders.map(\.id) == expected.map { "pan-\(bake.id)-\($0.id)" })
         #expect(reminders.map(\.at) == expected.map(\.start))
         #expect(!reminders.contains { $0.id == "pan-\(bake.id)-\(attended[2].id)" })
     }
 
-    @Test("un paso que empieza en menos de 10 min no avisa (quien acaba de empezar está delante de la app); a los 10 min, sí")
-    func noReminderForImminentStep() throws {
-        let bake = try sampleBake()
-        let attended = bake.plan.steps.filter { ($0.kind == .hands || $0.kind == .control) && bake.done[$0.id] == nil }
-        let next = try #require(attended.first)
-        let id = "pan-\(bake.id)-\(next.id)"
+    /// Dos pliegues a las 16:21 y a las 16:51, con la mezcla marcada a `marked`.
+    private func folds(marked: Instant) throws -> (bake: Bake, first: Instant) {
+        let first = try #require(Instant(LocalDate(year: 2026, month: 12, day: 18)!, hour: 16, minute: 21, utcOffsetSeconds: 3600))
+        let steps = [
+            PlannedStep(id: "mix", action: .mix, kind: .hands, start: first.adding(minutes: -60), minutes: 20),
+            PlannedStep(id: .fold(1), action: .fold(1), kind: .hands, start: first, minutes: 5),
+            PlannedStep(id: .fold(2), action: .fold(2), kind: .hands, start: first.adding(minutes: 30), minutes: 5),
+        ]
+        let plan = Plan(options: PlanOptions(fermentRatio: 0.2, lastRefreshInoculum: nil, bulkPlace: .ambient, proofPlace: .ambient,
+                                             yeastBoost: false),
+                        steps: steps, doughCelsius: 24)
+        var bake = Bake(id: "b", request: try sampleBake().request, plan: plan)
+        bake.done["mix"] = marked
+        return (bake, first)
+    }
+
+    @Test("un paso que empieza menos de 10 min después de lo último hecho no avisa (quien lo ha hecho está delante de la app); a los 10 min, sí")
+    func noReminderRightAfterActing() throws {
+        let first = try #require(Instant(LocalDate(year: 2026, month: 12, day: 18)!, hour: 16, minute: 21, utcOffsetSeconds: 3600))
         #expect(ReminderPlanner.leadMinutes == 10)
-        #expect(!ReminderPlanner.reminders(for: bake, now: next.start.adding(minutes: -5)).contains { $0.id == id })
-        #expect(!ReminderPlanner.reminders(for: bake, now: next.start.adding(minutes: -9)).contains { $0.id == id })
-        #expect(ReminderPlanner.reminders(for: bake, now: next.start.adding(minutes: -10)).contains { $0.id == id })
+        for (minutesBefore, reminds) in [(5, false), (9, false), (10, true)] {
+            let (bake, _) = try folds(marked: first.adding(minutes: -minutesBefore))
+            let ids = ReminderPlanner.reminders(for: bake, now: first.adding(minutes: -minutesBefore)).map(\.id)
+            #expect(ids.contains("pan-b-fold-1") == reminds, "marcada \(minutesBefore) min antes")
+            #expect(ids.contains("pan-b-fold-2"))
+        }
+    }
+
+    @Test("reprogramar los avisos poco antes de un paso (al abrir la app, al sincronizar) no le quita el suyo")
+    func reschedulingKeepsAnImminentStep() throws {
+        // La mezcla, marcada a las 15:26; a las 16:16 se abre la app y se reprograma todo.
+        let (bake, first) = try folds(marked: try #require(Instant(LocalDate(year: 2026, month: 12, day: 18)!, hour: 15, minute: 26,
+                                                                    utcOffsetSeconds: 3600)))
+        let reminders = ReminderPlanner.reminders(for: bake, now: first.adding(minutes: -5))
+        #expect(reminders.map(\.id) == ["pan-b-fold-1", "pan-b-fold-2"])
+        #expect(reminders.first?.at == first)
+        // A su hora ya no es futuro: no se programa una alarma para un momento que ya ha pasado.
+        #expect(ReminderPlanner.reminders(for: bake, now: first).map(\.id) == ["pan-b-fold-2"])
+    }
+
+    @Test("sin nada hecho todavía, avisa todo lo futuro")
+    func nothingDoneRemindsEverythingAhead() throws {
+        let (marked, first) = try folds(marked: Instant(secondsSinceEpoch: 0, utcOffsetSeconds: 3600))
+        let bake = Bake(id: "b", request: marked.request, plan: marked.plan)
+        #expect(bake.lastActed == nil)
+        // La mezcla ya ha pasado; los dos pliegues, no, aunque el primero toque en 2 min.
+        #expect(ReminderPlanner.reminders(for: bake, now: first.adding(minutes: -2)).map(\.id) == ["pan-b-fold-1", "pan-b-fold-2"])
     }
 
     @Test("un paso hecho no avisa aunque su hora sea futura")

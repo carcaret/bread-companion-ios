@@ -131,23 +131,22 @@ struct Search {
         var bulkPlaces: [Place] = hasBulk && coldForDough ? [.ambient, .ovenLight] : [.ambient]
         var refreshPlaces: [Place] = coldForRefresh && wakeUpStepID() != nil ? [.ambient, .ovenLight] : [.ambient]
         var proofs: [(Place, Int?)] = coldForDough ? [(.ambient, nil), (.ovenLight, nil)] : [(.ambient, nil)]
-        if let hours = recipe.rules.fridgeProofHours {
-            let low = Int((hours.lowerBound * 60).rounded(.up))
-            let high = Int((hours.upperBound * 60).rounded(.down))
-            if low <= high {
-                for minutes in stride(from: low, through: high, by: Planner.fridgeProofStepMinutes) { proofs.append((.fridge, minutes)) }
-            }
-        }
+        let fridgeProofs = fridgeProofOptions()
+        proofs += fridgeProofs
         var boosts = allowYeastBoost ? [false, true] : [false]
 
-        // Las que enciende el usuario («Tu plan»): solo al horno, si calienta y si existen.
+        // Las que enciende el usuario («Tu plan»): solo al horno, si calienta y si existen. La
+        // fermentación final encendida no pierde la nevera: el horno es para cuando espera fuera, y
+        // la nevera, para cuando no cabe antes de un hueco.
         let forced = request.ovenLightWarms ? request.ovenLightForced : []
         if forced.contains(.bulk), hasBulk { bulkPlaces = [.ovenLight] }
         if forced.contains(.refresh), wakeUpStepID() != nil { refreshPlaces = [.ovenLight] }
-        if forced.contains(.proof) { proofs = [(.ovenLight, nil)] }
-        if limits.noOvenLight || !request.ovenLightWarms {
-            bulkPlaces = [.ambient]
-            refreshPlaces = [.ambient]
+        if forced.contains(.proof) { proofs = [(.ovenLight, nil)] + fridgeProofs }
+        // Lo que quita un «Se ha pasado», salvo lo que haya encendido el usuario.
+        let limited = request.ovenLightWarms ? limits.noOvenLight.subtracting(forced) : Set(OvenLightUse.allCases)
+        if limited.contains(.bulk) { bulkPlaces = [.ambient] }
+        if limited.contains(.refresh) { refreshPlaces = [.ambient] }
+        if limited.contains(.proof) {
             proofs.removeAll { $0.0 == .ovenLight }
             if proofs.isEmpty { proofs = [(.ambient, nil)] }
         }
@@ -159,10 +158,17 @@ struct Search {
             proofs.removeAll { $0.0 == .ovenLight }
             if proofs.isEmpty { proofs = [(.ambient, nil)] }
         }
+        // La nevera que elige el usuario para la fermentación final («Tu plan», «A la nevera»).
+        if request.fridgeProofForced, !fridgeProofs.isEmpty {
+            proofs = fridgeProofs
+        } else if request.fridgeProofRefused {
+            proofs.removeAll { $0.0 == .fridge }
+            if proofs.isEmpty { proofs = [(.ambient, nil)] }
+        }
         if let minimum = limits.minimumNextRefreshInoculum {
-            // El siguiente refresco no hecho es el de arranque si no está hecho; si no, el último.
+            // El siguiente refresco no hecho es uno de arranque si queda alguno; si no, el último.
             let done = Set(resume?.done.map(\.id) ?? [])
-            if let wakeUp = wakeUpStepID(), !done.contains(wakeUp) {
+            if wakeUpStepIDs().contains(where: { !done.contains($0) }) {
                 firstInoculums.removeAll { ($0 ?? 0) < minimum }
             } else {
                 inoculums.removeAll { ($0 ?? 0) < minimum }
@@ -177,6 +183,17 @@ struct Search {
             if pins.bulk { bulkPlaces = [pinned.bulkPlace] }
             if pins.refresh { refreshPlaces = [pinned.refreshPlace] }
             if pins.proof { proofs = [(pinned.proofPlace, pinned.fridgeProofMinutes)] }
+        }
+        // Los refrescos del día que quedan, al horno si lo pide el usuario aunque alguno ya se hiciera
+        // fuera (el hecho se queda donde estuvo: `PlanBuilder` mira su sitio).
+        if forced.contains(.refresh), wakeUpStepID() != nil, !limited.contains(.refresh) { refreshPlaces = [.ovenLight] }
+        // Una espera que cambió de sitio con la masa dentro («Al horno con luz», «A la nevera») sigue
+        // donde está ahora.
+        let moved = resume?.placeFrom ?? [:]
+        if moved[.bulk] != nil { bulkPlaces = [.ovenLight] }
+        if moved.keys.contains(where: { $0.refreshNumber != nil }) { refreshPlaces = [.ovenLight] }
+        if moved[.proof] != nil || moved[.moldProof] != nil {
+            proofs = request.fridgeProofForced && !fridgeProofs.isEmpty ? fridgeProofs : [(.ovenLight, nil)]
         }
 
         var combinations: [PlanOptions] = []
@@ -201,11 +218,24 @@ struct Search {
         return combinations
     }
 
-    /// El id del refresco de arranque si la masa madre lleva más de 3 días en la nevera el día del
-    /// arranque más tardío posible: entonces se prueba su inóculo. (Un arranque anterior con 3
+    /// La fermentación final en la nevera, de hora en hora dentro de `rules.fridgeProofHours` (ninguna
+    /// si la receta no la admite).
+    func fridgeProofOptions() -> [(Place, Int?)] {
+        guard let hours = request.recipe.rules.fridgeProofHours else { return [] }
+        let low = Int((hours.lowerBound * 60).rounded(.up))
+        let high = Int((hours.upperBound * 60).rounded(.down))
+        guard low <= high else { return [] }
+        return stride(from: low, through: high, by: Planner.fridgeProofStepMinutes).map { (.fridge, $0) }
+    }
+
+    /// El primer refresco de arranque, si lo hay (`wakeUpStepIDs`).
+    func wakeUpStepID() -> StepID? { wakeUpStepIDs().first }
+
+    /// Los ids de los refrescos de arranque si la masa madre lleva más de 3 días en la nevera el día
+    /// del arranque más tardío posible: entonces se prueba su inóculo. (Un arranque anterior con 3
     /// días o menos no lo lleva y el constructor no mira esa opción.)
-    func wakeUpStepID() -> StepID? {
-        guard let jar = request.jar else { return nil }
+    func wakeUpStepIDs() -> [StepID] {
+        guard let jar = request.jar else { return [] }
         let latestStart: Instant
         if let fixedStart {
             latestStart = fixedStart
@@ -216,15 +246,16 @@ struct Search {
                 latestStart = target.secondsSinceEpoch > request.earliestStart.secondsSinceEpoch ? target : request.earliestStart
             }
         }
-        return StarterRefreshes.wakeUpStepID(jar: jar, daysInFridge: jar.lastRefreshed.days(until: latestStart.localDate))
+        return StarterRefreshes.wakeUpStepIDs(jar: jar, daysInFridge: jar.lastRefreshed.days(until: latestStart.localDate))
     }
 
     /// Qué opciones no cambian porque su primer paso ya está hecho: el fermento y el inóculo del
     /// último refresco con ese refresco (el último), el fermento de víspera o la mezcla hechos (los
     /// refrescos de antes no dependen de la cantidad de fermento); la levadura de apoyo (va en la
-    /// mezcla) con la mezcla hecha; el inóculo del refresco de arranque con ese refresco hecho; el
-    /// sitio del bloque con el reposo hecho; la fermentación final con el formado hecho; el sitio de
-    /// los refrescos del mismo día con el segundo refresco hecho.
+    /// mezcla) con la mezcla hecha; el inóculo de los refrescos de arranque con el último de ellos hecho; el
+    /// sitio del bloque con el reposo hecho; la fermentación final con ella ya empezada (entre los pasos
+    /// hechos: no al marcar el formado, que es cuando empieza y aún puede ir a la nevera si fuera se
+    /// pasaría en un hueco); el sitio de los refrescos del mismo día con el segundo refresco hecho.
     func pinnedFields() -> (ferment: Bool, yeastBoost: Bool, firstInoculum: Bool, inoculum: Bool, bulk: Bool, proof: Bool, refresh: Bool) {
         guard let pinned, let resume else { return (false, false, false, false, false, false, false) }
         let done = Set(resume.done.map(\.id))
@@ -235,8 +266,10 @@ struct Search {
             lastRefresh = done.contains(last.id)
         }
         let ferment = lastRefresh || done.contains(.preferment)
-        let firstInoculum = done.contains(.mix) || wakeUpStepID().map(done.contains) == true
-        return (ferment, done.contains(.mix), firstInoculum, lastRefresh, done.contains(.rest), done.contains(.shape),
+        // Los de arranque comparten inóculo: queda fijado con el último de ellos hecho.
+        let firstInoculum = done.contains(.mix) || wakeUpStepIDs().last.map(done.contains) == true
+        let proofStarted = done.contains(.proof) || done.contains(.moldProof)
+        return (ferment, done.contains(.mix), firstInoculum, lastRefresh, done.contains(.rest), proofStarted,
                 done.contains(.refresh(2)) || done.contains(.mix) || done.contains(.preferment))
     }
 

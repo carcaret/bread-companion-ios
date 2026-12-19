@@ -111,6 +111,10 @@ public struct PlannedStep: Sendable, Equatable, Codable {
     public internal(set) var factor: Double?
     public internal(set) var vessel: Vessel?
     public internal(set) var ovenStages: [OvenStage]?
+    /// En una espera de fermentación entera calculada con el modelo, de qué salen sus
+    /// `idealMinutes` (`WaitBreakdown`); `nil` en las demás (la nevera, lo que falta tras un
+    /// «Todavía no») y en un plan guardado antes de tenerlo.
+    public internal(set) var breakdown: WaitBreakdown?
 
     init(id: StepID, action: StepAction, kind: StepKind, start: Instant, minutes: Int, place: Place? = nil,
                 ingredients: [Ingredient] = [], waterCelsius: Double? = nil, ovenCelsius: [Int] = [],
@@ -189,6 +193,8 @@ struct ResumePoint: Sendable {
     var nextWaterTargetOffset: Double = 0
     /// Las esperas cuya masa salió del horno con la luz, y cuándo (`Bake.ovenLightOut`).
     var ovenLightOut: [StepID: Instant] = [:]
+    /// Las esperas cuya masa cambió de sitio con ella dentro, y cuándo (`Bake.placeFrom`).
+    var placeFrom: [StepID: Instant] = [:]
 
     init(done: [PlannedStep], at: Instant, remainingFraction: Double?, factorOverride: [FermentationProcess: Double]) {
         self.done = done

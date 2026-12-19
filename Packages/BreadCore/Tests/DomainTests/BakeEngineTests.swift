@@ -111,6 +111,17 @@ struct BakeEngineTests {
         #expect(BakeEngine.markDone(bake, stepID: first.id, at: first.start).0.hasStarted)
     }
 
+    @Test("lo último hecho en la horneada: el paso marcado o el control respondido más reciente; sin nada, nil")
+    func lastActed() throws {
+        #expect(try plannedBake(try october3()).lastActed == nil)
+        let bake = try october3WithFirstRefresh()
+        let refreshDone = try #require(bake.done["refresh-1"])
+        #expect(bake.lastActed == refreshDone)
+        let answeredAt = try at("2026-10-02", 22, 55)
+        let (after, _) = BakeEngine.answer(bake, stepID: "control-refresh-1", .notYet, at: answeredAt)
+        #expect(after.lastActed == answeredAt)
+    }
+
     @Test("marcar un paso 5 min tarde no cambia nada; 40 min tarde mueve las horas siguientes 40 min")
     func markDoneLate() throws {
         let request = try october3()
@@ -255,25 +266,99 @@ struct BakeEngineTests {
         #expect(abs((try #require(try step(after.plan, "mix").waterCelsius)) - (try #require(try step(bake.plan, "mix").waterCelsius))) < 3)
     }
 
-    @Test("'se ha pasado' en el refresco 2: el replan no pone el bloque en el horno con luz")
-    func overdoneKeepsBulkOutOfOvenLight() throws {
-        var bake = try plannedBake(try october3())
-        func onTime(_ id: StepID) throws -> Instant {
-            let step = try step(bake.plan, id)
-            return step.start.adding(minutes: step.attendedMinutes)
+    /// La horneada del 3 de octubre con la casa fría (19 °C de día): la app lleva el bloque al horno
+    /// con la luz. Con el refresco 1 marcado a su hora.
+    private func coldOctober3WithFirstRefresh(forced: Set<OvenLightUse> = []) throws -> Bake {
+        var request = try october3(readyBy: try at("2026-10-03", 20), home: Home(day: 19, night: 17, ovenLight: 27))
+        request.ovenLightForced = forced
+        let bake = try plannedBake(request)
+        #expect(bake.plan.options.bulkPlace == .ovenLight)
+        let refresh = try step(bake.plan, "refresh-1")
+        return BakeEngine.markDone(bake, stepID: "refresh-1", at: refresh.start.adding(minutes: 10)).0
+    }
+
+    /// Hace a su hora todo lo que hay hasta `id` (sin él): marca los pasos con manos al acabar sus
+    /// manos y contesta «Sí» a los controles.
+    private func followed(_ bake: Bake, until id: StepID) throws -> Bake {
+        var bake = bake
+        for planned in bake.plan.steps {
+            if planned.id == id { break }
+            let step = try step(bake.plan, planned.id)
+            guard bake.done[step.id] == nil else { continue }
+            if step.kind == .hands {
+                bake = BakeEngine.markDone(bake, stepID: step.id, at: step.start.adding(minutes: step.attendedMinutes)).0
+            } else if step.kind == .control {
+                bake = BakeEngine.answer(bake, stepID: step.id, .ready, at: step.start).0
+            }
         }
-        (bake, _) = BakeEngine.markDone(bake, stepID: "refresh-1", at: try onTime("refresh-1"))
-        (bake, _) = BakeEngine.answer(bake, stepID: "control-refresh-1", .ready, at: try onTime("control-refresh-1"))
-        (bake, _) = BakeEngine.markDone(bake, stepID: "refresh-2", at: try onTime("refresh-2"))
-        let (after, changes) = BakeEngine.answer(bake, stepID: "control-refresh-2", .overdone, at: try onTime("control-refresh-2"))
+        return bake
+    }
+
+    @Test("'se ha pasado' en un refresco con la casa fría: la primera fermentación sigue en el horno con luz")
+    func overdoneRefreshKeepsDoughInOvenLight() throws {
+        let bake = try coldOctober3WithFirstRefresh()
+        let control = try step(bake.plan, "control-refresh-1")
+        let (after, changes) = BakeEngine.answer(bake, stepID: "control-refresh-1", .overdone, at: control.start)
 
         #expect(!changes.isEmpty)
         #expect(after.overdone)
-        #expect(after.plan.options.bulkPlace == .ambient)
-        #expect(after.plan.options.proofPlace != .ovenLight)
-        // Lo que se replanifique después tampoco.
-        let (marked, _) = BakeEngine.markDone(after, stepID: "mix", at: (try step(after.plan, "mix")).start.adding(minutes: 60))
-        #expect(marked.plan.options.bulkPlace == .ambient)
+        #expect(after.plan.options.bulkPlace == .ovenLight)
+        #expect(BakeEngine.ovenLightLimits(after) == [.refresh])
+        // Lo que se replanifique después tampoco lo quita.
+        let mix = try step(after.plan, "mix")
+        let (marked, _) = BakeEngine.markDone(after, stepID: "mix", at: mix.start.adding(minutes: 60))
+        #expect(marked.plan.options.bulkPlace == .ovenLight)
+    }
+
+    @Test("'se ha pasado' en el bloque con la casa fría: la fermentación final no va al horno con luz, salvo si la encendió el usuario")
+    func overdoneBulkLimitsOnlyTheProof() throws {
+        for forced in [Set<OvenLightUse>(), [.proof]] {
+            let bake = try followed(try coldOctober3WithFirstRefresh(forced: forced), until: "control-bulk")
+            let control = try step(bake.plan, "control-bulk")
+            let (after, _) = BakeEngine.answer(bake, stepID: "control-bulk", .overdone, at: control.start)
+
+            #expect(BakeEngine.ovenLightLimits(after) == [.proof])
+            let proof = try step(after.plan, "proof")
+            if forced.isEmpty {
+                #expect(proof.place != .ovenLight)
+            } else {
+                #expect(proof.place == .ovenLight, "la encendida en «Tu plan» sigue en el horno")
+            }
+        }
+    }
+
+    /// La horneada del 3 de octubre con el refresco de arranque `first` (0,1: 5 g + 50 + 30, da 85 g;
+    /// 0,5: 5 + 10 + 10, da 25 g), marcado a su hora.
+    private func october3WithWakeUp(_ first: Double) throws -> Bake {
+        let request = try october3()
+        let start = try at("2026-10-02", 11, 30)
+        let options = PlanOptions(fermentRatio: 0.25, lastRefreshInoculum: 0.1, bulkPlace: .ambient, proofPlace: .ambient,
+                                  yeastBoost: false, firstRefreshInoculum: first)
+        let plan = try #require(PlanBuilder.build(request, options: options, start: start, resume: nil))
+        let refresh = try step(plan, "refresh-1")
+        return BakeEngine.markDone(Bake(id: "horneada", request: request, plan: plan), stepID: "refresh-1",
+                                   at: refresh.start.adding(minutes: 10)).0
+    }
+
+    @Test("'se ha pasado' en el refresco de arranque: el siguiente refresco no se diluye (inóculo 0,5 o más)")
+    func overdoneRefreshDoesNotDilute() throws {
+        let bake = try october3WithWakeUp(0.1)
+        let control = try step(bake.plan, "control-refresh-1")
+        let (after, _) = BakeEngine.answer(bake, stepID: "control-refresh-1", .overdone, at: control.start)
+
+        #expect(try #require(after.plan.options.lastRefreshInoculum) >= 0.5)
+        let refresh = try step(after.plan, "refresh-2")
+        #expect(grams(refresh, .refresh(1)) / grams(refresh, .flour) >= 0.5 - 1e-9)
+    }
+
+    @Test("'se ha pasado' en un arranque 1:2:2 (25 g): no da para 1:2 y va lo menos diluido que llega, 1:5")
+    func overdoneRefreshDilutesAsLittleAsPossible() throws {
+        let bake = try october3WithWakeUp(0.5)
+        let control = try step(bake.plan, "control-refresh-1")
+        let (after, changes) = BakeEngine.answer(bake, stepID: "control-refresh-1", .overdone, at: control.start)
+
+        #expect(!changes.isEmpty)
+        #expect(after.plan.options.lastRefreshInoculum == 0.2)
     }
 
     @Test("'sí' a la hora prevista: ningún cambio")
@@ -420,6 +505,62 @@ struct BakeEngineTests {
         // El control está hecho: el refresco 2 es una espera nueva y entera.
         #expect(try #require(try step(adjusted.plan, "refresh-2").idealMinutes) > 60)
         #expect(changes.contains(PlanChange(stepID: "refresh-2", field: .start(old: try step(bake.plan, "refresh-2").start, new: outside))))
+    }
+
+    @Test("'sí' una hora antes del control que dejó un 'todavía no': formar pasa a ser el paso de ahora")
+    func readyEarlyAfterNotYet() throws {
+        let bake = try followed(try plannedBake(try october3()), until: "control-bulk")
+        let control = try step(bake.plan, "control-bulk")
+        let (waiting, _) = BakeEngine.answer(bake, stepID: "control-bulk", .notYet, at: control.start)
+        let moved = try step(waiting.plan, "control-bulk").start
+        let now = moved.adding(minutes: -60)
+        #expect(now > control.start)
+
+        let (after, changes) = BakeEngine.answer(waiting, stepID: "control-bulk", .ready, at: now)
+        #expect(after.done["control-bulk"] == now)
+        #expect(try step(after.plan, "shape").start == now)
+        #expect(startChange(changes, "shape") == [clock(try step(waiting.plan, "shape").start), clock(now)])
+    }
+
+    @Test("'sí' 20 min antes de la hora, dentro del 15 %: lo que va detrás empieza ya, con la velocidad de antes")
+    func readyEarlyWithinTolerance() throws {
+        let bake = try followed(try plannedBake(try october3()), until: "control-bulk")
+        let bulk = try step(bake.plan, "bulk")
+        let control = try step(bake.plan, "control-bulk")
+        let now = control.start.adding(minutes: -20)
+        #expect(Double(20) / Double(try #require(bulk.idealMinutes)) < 0.15)
+
+        let (after, changes) = BakeEngine.answer(bake, stepID: "control-bulk", .ready, at: now)
+        #expect(try step(after.plan, "shape").start == now)
+        #expect(!changes.isEmpty)
+        #expect(after.factorOverride == bake.factorOverride)
+    }
+
+    @Test("formar a las 21:30 con el sueño a las 23:30: ninguna espera fuera de la nevera cruza la noche; la final va a la nevera y se hornea al despertar")
+    func shapeLateGoesToFridge() throws {
+        // Masa madre de un día (un solo refresco), casa a 21 °C, pan para el sábado a las 12:00. El
+        // plan, con la fermentación final fuera, formaba a media tarde; se forma a las 21:30.
+        let home = Home(day: 21, night: 19, ovenLight: 27)
+        let request = PlanRequest(
+            recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 700, vessel: .loose,
+            anchor: .readyBy(try at("2026-10-03", 12)), earliestStart: try at("2026-10-02", 8), home: home, gaps: [sleep],
+            extraBlocked: [], equipment: Equipment(pots: 1, molds: []),
+            starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: 50, hydration: 1, lastRefreshed: "2026-10-01", factor: 1)],
+            yeastFactor: 1, utcOffsets: UTCOffsets(fixed: offset), ovenLightAllowed: false)
+        let options = PlanOptions(fermentRatio: 0.2, lastRefreshInoculum: 0.5, bulkPlace: .ambient, proofPlace: .ambient,
+                                  yeastBoost: false)
+        let plan = try #require(PlanBuilder.build(request, options: options, start: try at("2026-10-02", 8), resume: nil))
+        let bake = try followed(Bake(id: "horneada", request: request, plan: plan), until: "shape")
+        let shapedAt = try at("2026-10-02", 21, 30)
+        #expect(try step(bake.plan, "shape").start < shapedAt)
+
+        let (after, _) = BakeEngine.markDone(bake, stepID: "shape", at: shapedAt)
+        let night = Span(start: try at("2026-10-02", 23, 30), end: try at("2026-10-03", 7, 30))
+        for wait in after.plan.steps where wait.process != nil && wait.place != .fridge && after.done[wait.id] == nil {
+            #expect(!night.overlaps(Span(start: wait.start, end: wait.start.adding(minutes: wait.minutes))), "\(wait.id) cruza la noche")
+        }
+        #expect(try step(after.plan, "proof").place == .fridge)
+        #expect(try step(after.plan, "bake-1").start >= night.end)
     }
 
     @Test("un control de horno solo se apunta, sin proceso")

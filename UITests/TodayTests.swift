@@ -61,7 +61,26 @@ final class TodayTests: XCTestCase {
         XCTAssertTrue(withoutOven.waitForNonExistence(timeout: 10), app.debugDescription)
     }
 
-    /// Tras «Sí» en el control, el paso de ahora es con manos: «Hecho» lo marca.
+    /// La fermentación final de la demo puede ir a la nevera: «A la nevera» rehace el plan, enseña qué
+    /// ha cambiado y el botón desaparece.
+    @MainActor
+    func testALaNeveraEnLaFermentacionFinal() {
+        let app = XCUIApplication.launchDemo()
+        let toFridge = app.buttons[AccessibilityID.todayToFridge("proof")]
+        XCTAssertTrue(app.buttons[AccessibilityID.todayStep("control-refresh-1")].appears(timeout: 20), app.debugDescription)
+        app.scrollTo(toFridge, swipes: 16)
+        XCTAssertTrue(toFridge.isHittable, app.debugDescription)
+        XCTAssertEqual(toFridge.label, "A la nevera")
+        toFridge.tap()
+        let ok = app.buttons[AccessibilityID.changesOK]
+        XCTAssertTrue(ok.appears(timeout: 10), app.debugDescription)
+        capture(app, "13b-a-la-nevera")
+        ok.tap()
+        XCTAssertTrue(toFridge.waitForNonExistence(timeout: 10), app.debugDescription)
+    }
+
+    /// «Sí» en el control antes de su hora adelanta el plan (enseña qué ha cambiado) y el paso de
+    /// ahora es con manos: «Hecho» lo marca.
     @MainActor
     func testHechoMarcaElPasoConManos() {
         let app = XCUIApplication.launchDemo()
@@ -72,6 +91,10 @@ final class TodayTests: XCTestCase {
         XCTAssertTrue(ready.appears(timeout: 10))
         ready.tap()
         XCTAssertTrue(ready.waitForNonExistence(timeout: 10))
+        let ok = app.buttons[AccessibilityID.changesOK]
+        XCTAssertTrue(ok.appears(timeout: 10), app.debugDescription)
+        ok.tap()
+        XCTAssertTrue(ok.waitForNonExistence(timeout: 10))
 
         let markDone = app.buttons[AccessibilityID.todayMarkDone]
         XCTAssertTrue(markDone.appears(timeout: 10), app.debugDescription)

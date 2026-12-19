@@ -58,6 +58,9 @@ public enum TodayText {
     public static let withoutOvenLightTitle = "¿Sin horno?"
     public static let withoutOvenLightThisStep = "Este paso"
     public static let withoutOvenLightWholeBake = "Todo el pan"
+    /// Lo contrario: una espera a temperatura ambiente al horno con luz, y la fermentación final a la nevera.
+    public static let toOvenLight = "Al horno con luz"
+    public static let toFridge = "A la nevera"
     public static let finishTitle = "Terminar la horneada"
     public static let notePlaceholder = "Nota (opcional): cómo ha salido"
     public static let save = "Guardar"

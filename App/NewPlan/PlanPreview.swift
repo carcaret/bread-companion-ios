@@ -4,7 +4,8 @@ import SwiftUI
 import ViewModels
 
 /// «Tu plan»: la barra de tiempo, la lista de los pasos (con cuánto dura y dónde va cada fermentación)
-/// y las fermentaciones que pueden ir al horno con luz, cada una con su interruptor. Si no encaja,
+/// y las fermentaciones que pueden ir al horno con luz, cada una con su interruptor, y la final a la
+/// nevera, si la receta la admite. Si no encaja,
 /// arriba por qué y, si hay un plan cercano, «Empezar con este plan». «Empezar» vuelve a «Hoy».
 struct PlanPreview: View {
     let model: NewPlanModel
@@ -56,6 +57,13 @@ struct PlanPreview: View {
                                 .frame(minHeight: TouchTarget.minimum)
                                 .accessibilityIdentifier(AccessibilityID.newPlanOvenLight(row.use.rawValue))
                         }
+                    }
+                }
+                if let fridge = model.fridgeProofRow {
+                    Section(NewPlanText.fridgeSection) {
+                        Toggle(fridge.title, isOn: Binding(get: { fridge.isOn }, set: { model.setFridgeProof(on: $0) }))
+                            .frame(minHeight: TouchTarget.minimum)
+                            .accessibilityIdentifier(AccessibilityID.newPlanFridgeProof)
                     }
                 }
             }

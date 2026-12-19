@@ -54,15 +54,15 @@ struct DemoSeedTests {
         #expect(!changes.isEmpty)
     }
 
-    @Test("en la demo, tras «Sí» en el control, el paso de ahora es con manos, ya toca (sale «Hecho»: faltan 30 min o menos) y marcarlo no cambia el plan")
+    @Test("en la demo, «Sí» 20 min antes del control adelanta el plan: el paso de ahora es con manos, toca ya (sale «Hecho») y marcarlo no cambia el plan")
     func readyLeavesAHandsStep() throws {
         let bake = try #require(try data().activeBake)
         let now = try now()
         let (answered, readyChanges) = BakeEngine.answer(bake, stepID: "control-refresh-1", .ready, at: now)
-        #expect(readyChanges.isEmpty)
+        #expect(!readyChanges.isEmpty)
         let current = try #require(StepState.current(in: answered, now: now))
         #expect(current.kind == .hands)
-        #expect(current.start <= now.adding(minutes: 30))
+        #expect(current.start == now)
         let (_, doneChanges) = BakeEngine.markDone(answered, stepID: current.id, at: now)
         #expect(doneChanges.isEmpty)
     }
@@ -77,6 +77,17 @@ struct DemoSeedTests {
         let (after, changes) = BakeEngine.withoutOvenLight(bake, stepID: "bulk", wholeBake: false, at: now)
         #expect(!changes.isEmpty)
         #expect(!BakeEngine.canGoWithoutOvenLight(after, stepID: "bulk", at: now))
+    }
+
+    @Test("en la demo, la fermentación final puede ir a la nevera y se rehace el plan")
+    func proofToFridge() throws {
+        let bake = try #require(try data().activeBake)
+        let now = try now()
+        #expect(BakeEngine.canGoToFridge(bake, stepID: "proof", at: now))
+        let (after, changes) = BakeEngine.toFridge(bake, stepID: "proof", at: now)
+        #expect(!changes.isEmpty)
+        #expect(try #require(after.plan.steps.first { $0.id == "proof" }).place == .fridge)
+        #expect(!BakeEngine.canGoToFridge(after, stepID: "proof", at: now))
     }
 
     @Test("en el historial, una horneada con la nota «Se aplanó al sacarla»")
