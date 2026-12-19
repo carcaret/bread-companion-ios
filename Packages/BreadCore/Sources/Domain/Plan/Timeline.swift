@@ -346,11 +346,14 @@ struct Timeline {
                 let whole = try fermentation.minutes(start: step.start, home: home, offsets: offsets, fraction: 1, coldStart: true)
                 wait.end = later(step.start.adding(minutes: whole), resume.at)
             }
-            // Si la masa sale ahora del horno con la luz, lo previsto para la espera pasa a ser lo que
-            // ya lleva más lo que le falta fuera (es con lo que se compara al responder su control).
-            if resume.ovenLightOut[step.id] == resume.at {
+            // Si la masa sale ahora del horno con la luz o cambia ahora de sitio, lo previsto para la
+            // espera pasa a ser lo que ya lleva más lo que le falta donde va (es con lo que se compara
+            // al responder su control, y con lo que se aprende), y su sitio, el nuevo.
+            let moved = resume.placeFrom[step.id] == resume.at
+            if resume.ovenLightOut[step.id] == resume.at || moved {
                 step.idealMinutes = wait.end - step.start
                 step.breakdown = step.breakdown?.adjusted(toTotal: wait.end - step.start)
+                if moved { step.place = fermentation.place }
                 steps[wait.index] = step
             }
         }

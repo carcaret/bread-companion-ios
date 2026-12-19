@@ -231,6 +231,30 @@ final class NewPlanTests: XCTestCase {
         XCTAssertEqual(proof.label.contains("en el horno con luz"), !wasOn, proof.label)
     }
 
+    /// «Tu plan» deja mandar la fermentación final a la nevera con su interruptor, y la lista lo dice.
+    @MainActor
+    func testLaNeveraEnTuPlan() {
+        let app = openNewPlan()
+        next(app, from: "bread", to: "Pan de trigo")
+        app.buttons[AccessibilityID.newPlanFerment("freshYeast")].tap()
+        next(app, from: "ferment", to: "¿Cuándo?")
+        next(app, from: "when", to: "Tu plan")
+
+        let toggle = app.switches[AccessibilityID.newPlanFridgeProof]
+        app.scrollTo(toggle)
+        XCTAssertTrue(toggle.exists, app.debugDescription)
+        let wasOn = toggle.value as? String == "1"
+        toggle.switches.firstMatch.tap()
+        app.scrollTo(toggle)
+        let expected = wasOn ? "0" : "1"
+        XCTAssertTrue(toggle.hasValue(prefix: expected, timeout: 10), "\(String(describing: toggle.value)): \(app.debugDescription)")
+        capture(app, "23c-plan-nevera")
+        let proof = app.descendants(matching: .any)[AccessibilityID.newPlanStep("proof")]
+        for _ in 0..<8 where !proof.isHittable { app.swipeDown() }
+        XCTAssertTrue(proof.exists, app.debugDescription)
+        XCTAssertEqual(proof.label.contains("en la nevera"), !wasOn, proof.label)
+    }
+
     // MARK: - Ayudas
 
     /// La etiqueta y el valor de un elemento, juntos (un `Stepper` lleva el número en uno u otro).

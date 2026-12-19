@@ -60,6 +60,8 @@ public enum NewPlanText {
     /// la sección de las esperas que van a él.
     public static let ovenLightSection = PlaceText.ovenLight
     public static let useOvenLight = "Usar"
+    /// En «Tu plan», la sección de la fermentación final en la nevera.
+    public static let fridgeSection = PlaceText.fridge
     public static let ovenLightTemperature = "Temperatura"
     public static let gapsSection = "No puedo actuar"
     public static let fromSettings = "De ajustes"
@@ -218,6 +220,25 @@ public enum NewPlanText {
             guard let first = waits.first else { return nil }
             let inOven = waits.first { $0.place == .ovenLight }
             return OvenLightRow(use: use, title: StepText.title(inOven ?? first, in: plan), isOn: inOven != nil)
+        }
+    }
+
+    /// La fermentación final en la nevera en «Tu plan», encendida si va: su nombre y si va. `nil` si la
+    /// receta no la admite (`PlanRequest.allowsFridgeProof`) o el plan no tiene fermentación final.
+    public static func fridgeProofRow(_ plan: Plan, request: PlanRequest) -> FridgeRow? {
+        guard request.allowsFridgeProof,
+              let proof = plan.steps.first(where: { ($0.action == .proof || $0.action == .moldProof) && $0.kind == .wait })
+        else { return nil }
+        return FridgeRow(title: StepText.title(proof, in: plan), isOn: proof.place == .fridge)
+    }
+
+    public struct FridgeRow: Equatable, Sendable {
+        public let title: String
+        public let isOn: Bool
+
+        public init(title: String, isOn: Bool) {
+            self.title = title
+            self.isOn = isOn
         }
     }
 

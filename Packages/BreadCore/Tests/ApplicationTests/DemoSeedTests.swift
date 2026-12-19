@@ -79,6 +79,17 @@ struct DemoSeedTests {
         #expect(!BakeEngine.canGoWithoutOvenLight(after, stepID: "bulk", at: now))
     }
 
+    @Test("en la demo, la fermentación final puede ir a la nevera y se rehace el plan")
+    func proofToFridge() throws {
+        let bake = try #require(try data().activeBake)
+        let now = try now()
+        #expect(BakeEngine.canGoToFridge(bake, stepID: "proof", at: now))
+        let (after, changes) = BakeEngine.toFridge(bake, stepID: "proof", at: now)
+        #expect(!changes.isEmpty)
+        #expect(try #require(after.plan.steps.first { $0.id == "proof" }).place == .fridge)
+        #expect(!BakeEngine.canGoToFridge(after, stepID: "proof", at: now))
+    }
+
     @Test("en el historial, una horneada con la nota «Se aplanó al sacarla»")
     func historyWithNote() throws {
         let history = try data().history

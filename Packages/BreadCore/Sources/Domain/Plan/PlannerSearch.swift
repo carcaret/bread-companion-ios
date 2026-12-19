@@ -158,6 +158,13 @@ struct Search {
             proofs.removeAll { $0.0 == .ovenLight }
             if proofs.isEmpty { proofs = [(.ambient, nil)] }
         }
+        // La nevera que elige el usuario para la fermentación final («Tu plan», «A la nevera»).
+        if request.fridgeProofForced, !fridgeProofs.isEmpty {
+            proofs = fridgeProofs
+        } else if request.fridgeProofRefused {
+            proofs.removeAll { $0.0 == .fridge }
+            if proofs.isEmpty { proofs = [(.ambient, nil)] }
+        }
         if let minimum = limits.minimumNextRefreshInoculum {
             // El siguiente refresco no hecho es uno de arranque si queda alguno; si no, el último.
             let done = Set(resume?.done.map(\.id) ?? [])
@@ -176,6 +183,17 @@ struct Search {
             if pins.bulk { bulkPlaces = [pinned.bulkPlace] }
             if pins.refresh { refreshPlaces = [pinned.refreshPlace] }
             if pins.proof { proofs = [(pinned.proofPlace, pinned.fridgeProofMinutes)] }
+        }
+        // Los refrescos del día que quedan, al horno si lo pide el usuario aunque alguno ya se hiciera
+        // fuera (el hecho se queda donde estuvo: `PlanBuilder` mira su sitio).
+        if forced.contains(.refresh), wakeUpStepID() != nil, !limited.contains(.refresh) { refreshPlaces = [.ovenLight] }
+        // Una espera que cambió de sitio con la masa dentro («Al horno con luz», «A la nevera») sigue
+        // donde está ahora.
+        let moved = resume?.placeFrom ?? [:]
+        if moved[.bulk] != nil { bulkPlaces = [.ovenLight] }
+        if moved.keys.contains(where: { $0.refreshNumber != nil }) { refreshPlaces = [.ovenLight] }
+        if moved[.proof] != nil || moved[.moldProof] != nil {
+            proofs = request.fridgeProofForced && !fridgeProofs.isEmpty ? fridgeProofs : [(.ovenLight, nil)]
         }
 
         var combinations: [PlanOptions] = []

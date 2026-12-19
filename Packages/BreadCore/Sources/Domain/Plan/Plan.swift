@@ -193,6 +193,8 @@ struct ResumePoint: Sendable {
     var nextWaterTargetOffset: Double = 0
     /// Las esperas cuya masa salió del horno con la luz, y cuándo (`Bake.ovenLightOut`).
     var ovenLightOut: [StepID: Instant] = [:]
+    /// Las esperas cuya masa cambió de sitio con ella dentro, y cuándo (`Bake.placeFrom`).
+    var placeFrom: [StepID: Instant] = [:]
 
     init(done: [PlannedStep], at: Instant, remainingFraction: Double?, factorOverride: [FermentationProcess: Double]) {
         self.done = done

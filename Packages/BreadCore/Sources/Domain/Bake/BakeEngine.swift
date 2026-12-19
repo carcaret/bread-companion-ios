@@ -166,7 +166,12 @@ public enum BakeEngine {
         guard bake.ovenLightOut[stepID] == nil, let index = bake.plan.steps.firstIndex(where: { $0.id == stepID }) else { return false }
         let step = bake.plan.steps[index]
         guard OvenLightUse(step.action) != nil, step.place == .ovenLight else { return false }
-        return !bake.plan.steps[(index + 1)...].contains { later in
+        return !hasEnded(bake, at: index)
+    }
+
+    /// Si la espera `index` ya ha acabado: algo hecho detrás, salvo los pliegues (van dentro del bloque).
+    private static func hasEnded(_ bake: Bake, at index: Int) -> Bool {
+        bake.plan.steps[(index + 1)...].contains { later in
             if case .fold = later.action { return false }
             return bake.done[later.id] != nil
         }
@@ -185,7 +190,7 @@ public enum BakeEngine {
         let refused: Set<OvenLightUse> = wholeBake ? Set(OvenLightUse.allCases) : [use]
         next.request.ovenLightRefused.formUnion(refused)
         next.request.ovenLightForced.subtract(refused)
-        var through = lastDoneIndex(bake)
+        var through = Swift.max(lastDoneIndex(bake), startedWaitIndex(bake, before: index, at: at))
         if isInside(bake, at: index, now: at) {
             next.ovenLightOut[stepID] = at
             through = Swift.max(through, index)
@@ -193,6 +198,88 @@ public enum BakeEngine {
         let resume = resumePoint(next, through: through, moving: stepID, at: at, remainingFraction: nil,
                                  factorOverride: next.factorOverride)
         return replan(next, resume: resume, boost: [bake.plan.options.yeastBoost])
+    }
+
+    // MARK: - Al horno con luz, a la nevera
+
+    /// Si se puede decir «Al horno con luz» en `stepID` a la hora `at`: una espera a temperatura
+    /// ambiente que la receta admite en el horno (un refresco del día, no el de víspera; el bloque; la
+    /// fermentación final), con el horno calentando más que la casa, que no ha acabado, no salió ya
+    /// del horno ni cambió ya de sitio.
+    public static func canGoToOvenLight(_ bake: Bake, stepID: StepID, at: Instant) -> Bool {
+        guard bake.request.ovenLightWarms, bake.ovenLightOut[stepID] == nil, bake.placeFrom[stepID] == nil,
+              let index = bake.plan.steps.firstIndex(where: { $0.id == stepID }) else { return false }
+        let step = bake.plan.steps[index]
+        guard OvenLightUse(step.action) != nil, step.place == .ambient, step.id != .refresh(1) else { return false }
+        if step.kind == .hands, step.id.refreshNumber == nil { return false }
+        return !hasEnded(bake, at: index)
+    }
+
+    /// «Al horno con luz» en `stepID`: desde ahora esa espera (y las de su tipo que queden) va al
+    /// horno con la luz, como si se hubiera encendido en «Tu plan» (`PlanRequest.ovenLightForced`), y
+    /// se rehace lo que queda desde `at`. Si la masa ya está fuera esperando, entra en `at`
+    /// (`Bake.placeFrom`): lo que lleva fuera cuenta y lo que falta se templa poco a poco en el horno.
+    /// Si no se puede (`canGoToOvenLight`), nada cambia.
+    public static func toOvenLight(_ bake: Bake, stepID: StepID, at: Instant) -> (Bake, [PlanChange]) {
+        guard canGoToOvenLight(bake, stepID: stepID, at: at),
+              let index = bake.plan.steps.firstIndex(where: { $0.id == stepID }),
+              let use = OvenLightUse(bake.plan.steps[index].action)
+        else { return (bake, []) }
+        var next = bake
+        next.request.ovenLightRefused.remove(use)
+        next.request.ovenLightForced.insert(use)
+        if use == .proof { next.request.fridgeProofForced = false }
+        return move(next, from: bake, index: index, at: at)
+    }
+
+    /// Si se puede decir «A la nevera» en `stepID` a la hora `at`: la fermentación final (o en el
+    /// molde) de una receta que la admite en la nevera, que no va ya a la nevera, no ha acabado ni
+    /// cambió ya de sitio; con la masa ya fermentando, solo si está fuera (no desde el horno con la luz).
+    public static func canGoToFridge(_ bake: Bake, stepID: StepID, at: Instant) -> Bool {
+        guard bake.request.allowsFridgeProof, bake.placeFrom[stepID] == nil,
+              let index = bake.plan.steps.firstIndex(where: { $0.id == stepID }) else { return false }
+        let step = bake.plan.steps[index]
+        guard step.action == .proof || step.action == .moldProof, step.kind == .wait, step.place != .fridge else { return false }
+        if isInside(bake, at: index, now: at), step.place != .ambient || bake.ovenLightOut[stepID] != nil { return false }
+        return !hasEnded(bake, at: index)
+    }
+
+    /// «A la nevera» en `stepID`: la fermentación final va a la nevera
+    /// (`PlanRequest.fridgeProofForced`) y se rehace lo que queda desde `at`: la app elige cuántas
+    /// horas (dentro de las de la receta) y la hora del horno, que se precalienta con el pan en la
+    /// nevera. Si la masa ya está fermentando fuera, entra en `at` (`Bake.placeFrom`). Si no se puede
+    /// (`canGoToFridge`), nada cambia.
+    public static func toFridge(_ bake: Bake, stepID: StepID, at: Instant) -> (Bake, [PlanChange]) {
+        guard canGoToFridge(bake, stepID: stepID, at: at), let index = bake.plan.steps.firstIndex(where: { $0.id == stepID })
+        else { return (bake, []) }
+        var next = bake
+        next.request.fridgeProofForced = true
+        next.request.fridgeProofRefused = false
+        return move(next, from: bake, index: index, at: at)
+    }
+
+    /// Rehace el plan con la espera `index` en su sitio nuevo (lo que ya dice `next.request`); si la
+    /// masa ya está dentro, entra en `at`.
+    private static func move(_ next: Bake, from bake: Bake, index: Int, at: Instant) -> (Bake, [PlanChange]) {
+        var next = next
+        var through = Swift.max(lastDoneIndex(bake), startedWaitIndex(bake, before: index, at: at))
+        if isInside(bake, at: index, now: at) {
+            next.placeFrom[bake.plan.steps[index].id] = at
+            through = Swift.max(through, index)
+        }
+        let resume = resumePoint(next, through: through, moving: bake.plan.steps[index].id, at: at, remainingFraction: nil,
+                                 factorOverride: next.factorOverride)
+        return replan(next, resume: resume, boost: [bake.plan.options.yeastBoost])
+    }
+
+    /// La última espera de antes de `index` que ya ha empezado a la hora `at` (−1 si ninguna): al
+    /// cambiar de sitio una espera de más adelante, la que está en marcha cuenta como hecha y no
+    /// vuelve a empezar en `at`.
+    private static func startedWaitIndex(_ bake: Bake, before index: Int, at: Instant) -> Int {
+        bake.plan.steps[..<index].indices.last { i in
+            let step = bake.plan.steps[i]
+            return (step.kind == .wait || step.id.refreshNumber != nil) && isInside(bake, at: i, now: at)
+        } ?? -1
     }
 
     /// Si la masa de la espera `index` ya está dentro: un refresco, desde que se marca; el bloque y la
@@ -281,6 +368,7 @@ public enum BakeEngine {
         var resume = ResumePoint(done: doneSteps(bake, through: last, moving: id), at: at, remainingFraction: remainingFraction,
                                  factorOverride: factorOverride)
         resume.ovenLightOut = bake.ovenLightOut
+        resume.placeFrom = bake.placeFrom
         return resume
     }
 

@@ -468,4 +468,39 @@ struct NewPlanModelTests {
         #expect(model.draft.ovenLightRefused == [.proof])
         #expect(!(try #require(model.ovenLightRows.first { $0.use == .proof }).isOn))
     }
+    @Test("«Tu plan»: la fermentación final en la nevera a elección; encendida va a la nevera, apagada no, y el centeno no la ofrece")
+    func fridgeProofToggle() async throws {
+        var data = try october3()
+        data.settings.home = Home(day: 19, night: 17, ovenLight: 27)
+        let store = InMemoryBreadDataStore()
+        try await store.save(data)
+        let app = AppModel(store: store, clock: try clock(), reminders: nil, recipes: try RecipeCatalog.all(), guide: [])
+        await app.start()
+        let model = NewPlanModel(app: app, clock: try clock())
+        model.draft.anchor = .readyBy(try at("2026-10-03", 20))
+        model.compute()
+        let row = try #require(model.fridgeProofRow)
+        #expect(row.title == "Fermentación final")
+        #expect(!row.isOn)
+
+        model.setFridgeProof(on: true)
+        #expect(model.draft.fridgeProofForced)
+        #expect(model.planRequest?.fridgeProofForced == true)
+        #expect(try #require(model.fridgeProofRow).isOn)
+        #expect(!(model.ovenLightRows.first { $0.use == .proof }?.isOn ?? false))
+
+        // Encender el horno con luz en la fermentación final la saca de la nevera.
+        model.setOvenLight(.proof, on: true)
+        #expect(!model.draft.fridgeProofForced)
+        #expect(!(try #require(model.fridgeProofRow).isOn))
+
+        model.setFridgeProof(on: false)
+        #expect(model.draft.fridgeProofRefused)
+        #expect(model.planRequest?.fridgeProofRefused == true)
+        #expect(!(try #require(model.fridgeProofRow).isOn))
+
+        model.choose(recipeID: "rye")
+        model.compute()
+        #expect(model.fridgeProofRow == nil)
+    }
 }

@@ -24,6 +24,9 @@ enum AccessibilityID {
     static func todayWithoutOvenLight(_ id: String) -> String { "today-without-oven-light-\(id)" }
     static let withoutOvenLightThisStep = "without-oven-light-this-step"
     static let withoutOvenLightWholeBake = "without-oven-light-whole-bake"
+    /// «Al horno con luz» y «A la nevera» de una espera (su id).
+    static func todayToOvenLight(_ id: String) -> String { "today-to-oven-light-\(id)" }
+    static func todayToFridge(_ id: String) -> String { "today-to-fridge-\(id)" }
 
     // Hojas de Hoy
     /// Una respuesta a un control: «ready», «notYet» u «overdone» (`ControlAnswer.rawValue`).
@@ -57,6 +60,8 @@ enum AccessibilityID {
     static let newPlanStepPrefix = "new-plan-step-"
     /// El interruptor de una fermentación en «Horno con luz» de «Tu plan» (`OvenLightUse.rawValue`).
     static func newPlanOvenLight(_ use: String) -> String { "new-plan-oven-light-\(use)" }
+    /// El interruptor de la fermentación final en la nevera, en «Tu plan».
+    static let newPlanFridgeProof = "new-plan-fridge-proof"
     static let newPlanBegin = "new-plan-begin"
 
     // Masas madre

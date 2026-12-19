@@ -50,6 +50,9 @@ public struct Bake: Codable, Sendable, Equatable {
     /// Cuándo salió del horno con la luz la masa de una espera que estaba dentro («Sin horno»): desde
     /// entonces, lo que le falta va a temperatura ambiente.
     public internal(set) var ovenLightOut: [StepID: Instant]
+    /// Cuándo pasó la masa de una espera que estaba a temperatura ambiente al sitio que tiene ahora en
+    /// el plan («Al horno con luz», «A la nevera»): hasta entonces estuvo fuera.
+    public internal(set) var placeFrom: [StepID: Instant]
     /// La temperatura media que midió el termómetro del horno con la luz en cada espera que estuvo
     /// en él (`OvenLightStay`), cuando se ha podido medir.
     public internal(set) var ovenLightCelsius: [StepID: Double]
@@ -66,6 +69,7 @@ public struct Bake: Codable, Sendable, Equatable {
         factorOverride = [:]
         overdone = false
         ovenLightOut = [:]
+        placeFrom = [:]
         ovenLightCelsius = [:]
     }
 
@@ -79,11 +83,12 @@ public struct Bake: Codable, Sendable, Equatable {
     public var hasStarted: Bool { !done.isEmpty }
 
     private enum CodingKeys: String, CodingKey {
-        case id, request, plan, firstReady, done, controls, note, factorOverride, overdone, ovenLightOut, ovenLightCelsius
+        case id, request, plan, firstReady, done, controls, note, factorOverride, overdone, ovenLightOut, placeFrom, ovenLightCelsius
     }
 
     /// Una horneada guardada sin `firstReady` (de antes de añadirlo) usa la hora de listo de su plan;
-    /// sin `ovenLightOut`, ninguna masa ha salido del horno; sin `ovenLightCelsius`, no se midió nada.
+    /// sin `ovenLightOut`, ninguna masa ha salido del horno; sin `placeFrom`, ninguna ha cambiado de sitio;
+    /// sin `ovenLightCelsius`, no se midió nada.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
@@ -96,6 +101,7 @@ public struct Bake: Codable, Sendable, Equatable {
         factorOverride = try container.decode([FermentationProcess: Double].self, forKey: .factorOverride)
         overdone = try container.decode(Bool.self, forKey: .overdone)
         ovenLightOut = try container.decodeIfPresent([StepID: Instant].self, forKey: .ovenLightOut) ?? [:]
+        placeFrom = try container.decodeIfPresent([StepID: Instant].self, forKey: .placeFrom) ?? [:]
         ovenLightCelsius = try container.decodeIfPresent([StepID: Double].self, forKey: .ovenLightCelsius) ?? [:]
     }
 }

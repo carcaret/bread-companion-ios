@@ -185,6 +185,11 @@ public struct PlanRequest: Codable, Sendable, Equatable {
     /// elija, si el horno calienta (`ovenLightWarms`) y si cabe (el segundo refresco, solo si lo hay).
     /// Una quitada (`ovenLightRefused`) manda sobre una encendida.
     public internal(set) var ovenLightForced: Set<OvenLightUse>
+    /// La fermentación final en la nevera porque lo pide el usuario («Tu plan» o «A la nevera»), si la
+    /// receta la admite (`rules.fridgeProofHours`). Manda sobre el horno con la luz encendido.
+    public internal(set) var fridgeProofForced: Bool
+    /// La fermentación final fuera de la nevera porque lo pide el usuario («Tu plan»).
+    public internal(set) var fridgeProofRefused: Bool
 
     public init(
         recipe: Recipe,
@@ -203,7 +208,9 @@ public struct PlanRequest: Codable, Sendable, Equatable {
         utcOffsets: UTCOffsets,
         ovenLightAllowed: Bool = true,
         ovenLightRefused: Set<OvenLightUse> = [],
-        ovenLightForced: Set<OvenLightUse> = []
+        ovenLightForced: Set<OvenLightUse> = [],
+        fridgeProofForced: Bool = false,
+        fridgeProofRefused: Bool = false
     ) {
         self.recipe = recipe
         self.ferment = ferment
@@ -222,6 +229,14 @@ public struct PlanRequest: Codable, Sendable, Equatable {
         self.ovenLightAllowed = ovenLightAllowed
         self.ovenLightRefused = ovenLightRefused
         self.ovenLightForced = ovenLightForced
+        self.fridgeProofForced = fridgeProofForced
+        self.fridgeProofRefused = fridgeProofRefused
+    }
+
+    /// Si la receta admite la fermentación final en la nevera.
+    public var allowsFridgeProof: Bool {
+        guard let hours = recipe.rules.fridgeProofHours else { return false }
+        return Int((hours.lowerBound * 60).rounded(.up)) <= Int((hours.upperBound * 60).rounded(.down))
     }
 
     /// Si el horno con la luz sirve en este plan: se puede usar y calienta más que la casa de día.
@@ -234,7 +249,7 @@ public struct PlanRequest: Codable, Sendable, Equatable {
 extension PlanRequest {
     /// Una petición guardada antes de poder elegir el recipiente no lo trae: es el de su receta
     /// (la olla del trigo, el molde del centeno). Tampoco trae el interruptor del horno con la luz: se
-    /// podía usar; ni las esperas sin horno: ninguna.
+    /// podía usar; ni las esperas sin horno: ninguna; ni la nevera elegida: la decide la app.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let recipe = try c.decode(Recipe.self, forKey: .recipe)
@@ -255,6 +270,8 @@ extension PlanRequest {
             utcOffsets: try c.decode(UTCOffsets.self, forKey: .utcOffsets),
             ovenLightAllowed: try c.decodeIfPresent(Bool.self, forKey: .ovenLightAllowed) ?? true,
             ovenLightRefused: try c.decodeIfPresent(Set<OvenLightUse>.self, forKey: .ovenLightRefused) ?? [],
-            ovenLightForced: try c.decodeIfPresent(Set<OvenLightUse>.self, forKey: .ovenLightForced) ?? [])
+            ovenLightForced: try c.decodeIfPresent(Set<OvenLightUse>.self, forKey: .ovenLightForced) ?? [],
+            fridgeProofForced: try c.decodeIfPresent(Bool.self, forKey: .fridgeProofForced) ?? false,
+            fridgeProofRefused: try c.decodeIfPresent(Bool.self, forKey: .fridgeProofRefused) ?? false)
     }
 }
