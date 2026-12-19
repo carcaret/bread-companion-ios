@@ -44,8 +44,8 @@ public struct Bake: Codable, Sendable, Equatable {
     /// Lo que esta horneada ha aprendido de la velocidad de cada proceso: el factor que usan los
     /// siguientes replanes en lugar del de la masa madre o la levadura.
     public internal(set) var factorOverride: [FermentationProcess: Double]
-    /// Si se respondió «Se ha pasado» en algún control: desde entonces, los replanes no ponen el
-    /// bloque ni la fermentación final en el horno con luz.
+    /// Si se respondió «Se ha pasado» en algún control. Lo que eso quita del horno con la luz sale de
+    /// los controles (`BakeEngine.ovenLightLimits`), no de aquí.
     public internal(set) var overdone: Bool
     /// Cuándo salió del horno con la luz la masa de una espera que estaba dentro («Sin horno»): desde
     /// entonces, lo que le falta va a temperatura ambiente.

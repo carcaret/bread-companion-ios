@@ -79,8 +79,9 @@ public enum Planner {
 
     /// Lo que una horneada en curso prohíbe al rehacer el plan.
     struct Limits {
-        /// Tras un «se ha pasado»: nada en el horno con luz (ni refrescos, ni bloque, ni fermentación final).
-        var noOvenLight = false
+        /// Las esperas que no van al horno con la luz tras un «Se ha pasado» (`BakeEngine.ovenLightLimits`),
+        /// salvo las que encienda el usuario (`PlanRequest.ovenLightForced`).
+        var noOvenLight: Set<OvenLightUse> = []
         /// El siguiente refresco no hecho lleva como poco este inóculo: una masa madre que no ha
         /// arrancado no se diluye, se refresca a proporción baja (spec §7.3).
         var minimumNextRefreshInoculum: Double?

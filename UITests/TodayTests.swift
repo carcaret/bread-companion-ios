@@ -61,7 +61,8 @@ final class TodayTests: XCTestCase {
         XCTAssertTrue(withoutOven.waitForNonExistence(timeout: 10), app.debugDescription)
     }
 
-    /// Tras «Sí» en el control, el paso de ahora es con manos: «Hecho» lo marca.
+    /// «Sí» en el control antes de su hora adelanta el plan (enseña qué ha cambiado) y el paso de
+    /// ahora es con manos: «Hecho» lo marca.
     @MainActor
     func testHechoMarcaElPasoConManos() {
         let app = XCUIApplication.launchDemo()
@@ -72,6 +73,10 @@ final class TodayTests: XCTestCase {
         XCTAssertTrue(ready.appears(timeout: 10))
         ready.tap()
         XCTAssertTrue(ready.waitForNonExistence(timeout: 10))
+        let ok = app.buttons[AccessibilityID.changesOK]
+        XCTAssertTrue(ok.appears(timeout: 10), app.debugDescription)
+        ok.tap()
+        XCTAssertTrue(ok.waitForNonExistence(timeout: 10))
 
         let markDone = app.buttons[AccessibilityID.todayMarkDone]
         XCTAssertTrue(markDone.appears(timeout: 10), app.debugDescription)
