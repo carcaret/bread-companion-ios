@@ -32,6 +32,13 @@ public enum SettingsText {
         return parts.joined(separator: " · ")
     }
 
+    /// Cómo llegan los avisos de la horneada, en su fila. Si no es como alarma, la fila lleva a los
+    /// Ajustes del iPhone para dar el permiso.
+    public static let remindersRow = "Avisos"
+    public static let remindersAsAlarms = "Alarmas: suenan también en silencio"
+    public static let remindersAsNotifications = "Notificaciones: con el iPhone en silencio no suenan. Toca para permitir las alarmas"
+    public static let remindersOff = "Sin permiso: no avisan. Toca para permitirlos"
+
     // Las pantallas
     public static let gapsSection = "Cuándo no puedo actuar"
     public static let addGap = "Añadir hueco"

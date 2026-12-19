@@ -14,6 +14,8 @@ struct SettingsScreen: View {
     let model: SettingsModel
     let sync: SyncModel
     let homeAssistant: HomeAssistantModel
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         List {
@@ -31,9 +33,15 @@ struct SettingsScreen: View {
                     .badge(sync.hasConflict ? 1 : 0)
                 row(.homeAssistant, HomeAssistantText.section, systemImage: "house", value: homeAssistant.summary,
                     warns: homeAssistant.hasProblem, id: AccessibilityID.settingsHomeAssistant)
+                if let summary = model.remindersSummary { remindersRow(summary) }
             }
         }
         .navigationTitle(TabText.settings)
+        // Al abrir Ajustes y al volver a la app: el permiso de las alarmas se cambia fuera.
+        .task { await model.refreshReminders() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await model.refreshReminders() } }
+        }
         .navigationDestination(for: SettingsRoute.self) { route in
             switch route {
             case .gaps: GapsScreen(model: model)
@@ -64,6 +72,34 @@ struct SettingsScreen: View {
             .frame(minHeight: TouchTarget.minimum, alignment: .leading)
         }
         .accessibilityIdentifier(id)
+    }
+
+    /// Cómo llegan los avisos. Si pueden no sonar (en naranja), tocarla abre los Ajustes del iPhone
+    /// de la app, donde se da el permiso; si suenan, no lleva a ningún sitio.
+    @ViewBuilder
+    private func remindersRow(_ summary: String) -> some View {
+        let label = Label {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(SettingsText.remindersRow)
+                    .foregroundStyle(.primary)
+                Text(summary)
+                    .font(.subheadline)
+                    .foregroundStyle(model.remindersWarn ? .orange : .secondary)
+            }
+        } icon: {
+            Image(systemName: "alarm")
+        }
+        .frame(minHeight: TouchTarget.minimum, alignment: .leading)
+        if model.remindersWarn {
+            Button {
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            } label: { label }
+                .accessibilityIdentifier(AccessibilityID.settingsReminders)
+        } else {
+            label
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(AccessibilityID.settingsReminders)
+        }
     }
 }
 

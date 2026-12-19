@@ -89,6 +89,11 @@ public final class AppModel {
         }
     }
 
+    /// Cómo llegan los avisos de la horneada; `nil` si no hay avisos (la demo) o aún no se sabe.
+    public func reminderDelivery() async -> ReminderDelivery? {
+        await reminders?.delivery()
+    }
+
     /// Al volver a la app: el aviso del horno con la luz y las medias que falten, por si antes no
     /// había conexión con Home Assistant. Espera a que acabe.
     public func refreshOven() async {

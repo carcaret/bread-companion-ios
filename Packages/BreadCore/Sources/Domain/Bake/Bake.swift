@@ -82,6 +82,12 @@ public struct Bake: Codable, Sendable, Equatable {
     /// planificada.
     public var hasStarted: Bool { !done.isEmpty }
 
+    /// Lo último que hizo el usuario en la horneada: marcar un paso o responder un control. `nil` si
+    /// todavía nada.
+    public var lastActed: Instant? {
+        (Array(done.values) + controls.map(\.at)).max()
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id, request, plan, firstReady, done, controls, note, factorOverride, overdone, ovenLightOut, placeFrom, ovenLightCelsius
     }

@@ -111,6 +111,17 @@ struct BakeEngineTests {
         #expect(BakeEngine.markDone(bake, stepID: first.id, at: first.start).0.hasStarted)
     }
 
+    @Test("lo último hecho en la horneada: el paso marcado o el control respondido más reciente; sin nada, nil")
+    func lastActed() throws {
+        #expect(try plannedBake(try october3()).lastActed == nil)
+        let bake = try october3WithFirstRefresh()
+        let refreshDone = try #require(bake.done["refresh-1"])
+        #expect(bake.lastActed == refreshDone)
+        let answeredAt = try at("2026-10-02", 22, 55)
+        let (after, _) = BakeEngine.answer(bake, stepID: "control-refresh-1", .notYet, at: answeredAt)
+        #expect(after.lastActed == answeredAt)
+    }
+
     @Test("marcar un paso 5 min tarde no cambia nada; 40 min tarde mueve las horas siguientes 40 min")
     func markDoneLate() throws {
         let request = try october3()

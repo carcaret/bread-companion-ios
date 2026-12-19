@@ -36,6 +36,15 @@ public final class UserNotificationReminders: Reminders {
         }
     }
 
+    public func delivery() async -> ReminderDelivery? {
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized, .provisional, .ephemeral: .notifications
+        case .denied: .off
+        case .notDetermined: nil
+        @unknown default: nil
+        }
+    }
+
     private func isAuthorized() async -> Bool {
         if let authorized { return authorized }
         let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false

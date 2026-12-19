@@ -88,6 +88,7 @@ enum AccessibilityID {
     static let settingsEquipment = "settings-equipment"
     static let settingsSync = "settings-sync"
     static let settingsHomeAssistant = "settings-home-assistant"
+    static let settingsReminders = "settings-reminders"
     static let settingsAddGap = "settings-add-gap"
     /// Un hueco de la lista (su id).
     static func gapRow(_ id: String) -> String { "gap-row-\(id)" }

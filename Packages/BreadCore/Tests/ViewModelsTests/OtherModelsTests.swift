@@ -8,11 +8,12 @@ import ViewModels
 
 /// La app con esos datos ya cargados, con el reloj del viernes 2 de octubre a las 11:00.
 @MainActor
-private func app(_ data: BreadData, store: InMemoryBreadDataStore? = nil, guide: [GuideEntry] = []) async throws -> (AppModel, InMemoryBreadDataStore) {
+private func app(_ data: BreadData, store: InMemoryBreadDataStore? = nil, guide: [GuideEntry] = [],
+                 reminders: (any Reminders)? = nil) async throws -> (AppModel, InMemoryBreadDataStore) {
     let store = store ?? InMemoryBreadDataStore(storage: .init(data))
     let date = try #require(LocalDate(iso: "2026-10-02"))
     let now = try #require(Instant(date, hour: 11, minute: 0, utcOffsetSeconds: 7200))
-    let app = AppModel(store: store, clock: FixedClock(now: now), reminders: nil, recipes: try RecipeCatalog.all(), guide: guide)
+    let app = AppModel(store: store, clock: FixedClock(now: now), reminders: reminders, recipes: try RecipeCatalog.all(), guide: guide)
     await app.start()
     return (app, store)
 }
@@ -118,6 +119,37 @@ struct SettingsModelTests {
         let (app, _) = try await app(.initial)
         let model = SettingsModel(app: app)
         #expect(model.gaps == [SettingsModel.GapRow(id: "sleep", name: "Dormir", detail: "Todos los días · 23:30 → 07:30")])
+    }
+
+    @Test("la fila de los avisos dice cómo llegan; en naranja si pueden no sonar (notificaciones o sin permiso); sin avisos, no sale")
+    func reminders() async throws {
+        let reminders = RecordingReminders(delivery: .alarms)
+        let (withReminders, _) = try await app(.initial, reminders: reminders)
+        let model = SettingsModel(app: withReminders)
+        #expect(model.remindersSummary == nil)
+        await model.refreshReminders()
+        #expect(model.remindersSummary == "Alarmas: suenan también en silencio")
+        #expect(!model.remindersWarn)
+
+        reminders.currentDelivery = .notifications
+        await model.refreshReminders()
+        #expect(model.remindersSummary == "Notificaciones: con el iPhone en silencio no suenan. Toca para permitir las alarmas")
+        #expect(model.remindersWarn)
+
+        reminders.currentDelivery = .off
+        await model.refreshReminders()
+        #expect(model.remindersSummary == "Sin permiso: no avisan. Toca para permitirlos")
+        #expect(model.remindersWarn)
+
+        reminders.currentDelivery = nil
+        await model.refreshReminders()
+        #expect(model.remindersSummary == nil)
+        #expect(!model.remindersWarn)
+
+        let (demo, _) = try await app(.initial)
+        let demoModel = SettingsModel(app: demo)
+        await demoModel.refreshReminders()
+        #expect(demoModel.remindersSummary == nil)
     }
 
     @Test("la pantalla principal resume cada pantalla en su fila, y cambia con lo que se guarda")

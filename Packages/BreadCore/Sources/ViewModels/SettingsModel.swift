@@ -45,6 +45,31 @@ public final class SettingsModel {
         SettingsText.equipmentSummary(loose: loose, pots: pots, molds: moldCount, centimeters: moldCentimeters)
     }
 
+    // MARK: - Avisos
+
+    /// Cómo llegan los avisos de la horneada; `nil` si aún no se sabe o no hay avisos (la demo). Se
+    /// pregunta al abrir «Ajustes» (`refreshReminders`): el permiso se cambia en los Ajustes del iPhone.
+    public private(set) var reminderDelivery: ReminderDelivery?
+
+    public func refreshReminders() async {
+        reminderDelivery = await app.reminderDelivery()
+    }
+
+    /// Lo que dice la fila de los avisos; `nil` (sin fila) si aún no se sabe.
+    public var remindersSummary: String? {
+        switch reminderDelivery {
+        case .alarms: SettingsText.remindersAsAlarms
+        case .notifications: SettingsText.remindersAsNotifications
+        case .off: SettingsText.remindersOff
+        case nil: nil
+        }
+    }
+
+    /// Si los avisos pueden no sonar: la fila en naranja, y tocarla lleva a dar el permiso.
+    public var remindersWarn: Bool {
+        reminderDelivery == .notifications || reminderDelivery == .off
+    }
+
     // MARK: - Huecos
 
     public var gaps: [GapRow] {
