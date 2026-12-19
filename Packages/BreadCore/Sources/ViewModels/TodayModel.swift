@@ -225,7 +225,7 @@ public final class TodayModel {
         }
         return StepRow(id: step.id, time: TimeText.hourMinute(step.start), title: StepText.title(step, in: bake.plan),
                        lines: lines(step, in: bake),
-                       why: StepText.why(step), guideEntry: StepText.guideEntry(step), state: state, action: action, due: due,
+                       why: StepText.why(step, in: bake.plan), guideEntry: StepText.guideEntry(step), state: state, action: action, due: due,
                        canGoWithoutOvenLight: BakeEngine.canGoWithoutOvenLight(bake, stepID: step.id, at: now))
     }
 

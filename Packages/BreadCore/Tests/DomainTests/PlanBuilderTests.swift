@@ -93,7 +93,7 @@ struct PlanBuilderTests {
 
     /// Masa madre del último refresco: (fermento + 10 g) × 1,05 con el inóculo dado.
     private func lastRefreshStarter(flour: Double, ratio: Double = 0.2, inoculum: Double = 0.2) -> Double {
-        (ratio * flour + 10) * 1.05 / (1 + 2 / inoculum)
+        (ratio * flour + 20) * 1.05 / (1 + 2 / inoculum)
     }
 
     // MARK: - Los ocho del plan
@@ -141,6 +141,42 @@ struct PlanBuilderTests {
         let recent = try #require(try wheatPlan(starter: wheatStarter(lastRefreshed: "2026-12-02")))
         #expect(recent.steps.filter { $0.id.refreshNumber != nil }.map(\.id) == ["refresh-1"])
         #expect(isClose(try grams(try step(recent, "refresh-1"), .starter), starter))
+    }
+
+    @Test("refrescos según los días en la nevera (Ibán Yarza): 3 días, 1; 4 y 30, 2; 31, 3", arguments: [(3, 1), (4, 2), (30, 2), (31, 3)])
+    func refreshCountByDays(days: Int, refreshes: Int) throws {
+        #expect(StarterRefreshes.count(daysInFridge: days, jarGrams: 15) == refreshes)
+        let lastRefreshed = try at("2026-12-04", 8).localDate.adding(days: -days)
+        let plan = try #require(try wheatPlan(starter: wheatStarter(lastRefreshed: lastRefreshed)))
+        #expect(plan.steps.filter { $0.kind == .hands && $0.id.refreshNumber != nil }.count == refreshes)
+    }
+
+    @Test("más de 30 días: dos refrescos de arranque, cada uno desde 5 g, y el último")
+    func twoWakeUpsAfterAMonth() throws {
+        let plan = try #require(try wheatPlan(starter: wheatStarter(lastRefreshed: "2026-10-30")))
+        #expect(try step(plan, "refresh-1").ingredients == [
+            Ingredient(.starter, grams: 5), Ingredient(.flour, grams: 50), Ingredient(.water, grams: 30),
+        ])
+        #expect(try step(plan, "refresh-2").ingredients == [
+            Ingredient(.refresh(1), grams: 5), Ingredient(.flour, grams: 50), Ingredient(.water, grams: 30),
+        ])
+        #expect(isClose(try grams(try step(plan, "refresh-3"), .refresh(2)), lastRefreshStarter(flour: wheatFlour())))
+        #expect(try step(plan, "refresh-2").start == end(try step(plan, "refresh-1")))
+    }
+
+    @Test("31 días y 3 g en el tarro: el 1:5 con todo, dos de arranque y el último")
+    func littleStarterAfterAMonth() throws {
+        #expect(StarterRefreshes.count(daysInFridge: 31, jarGrams: 3) == 4)
+        let plan = try #require(try wheatPlan(starter: wheatStarter(grams: 3, lastRefreshed: "2026-11-03")))
+        #expect(plan.steps.filter { $0.kind == .hands && $0.id.refreshNumber != nil }.map(\.id)
+            == ["refresh-1", "refresh-2", "refresh-3", "refresh-4"])
+        #expect(try step(plan, "refresh-1").ingredients == [
+            Ingredient(.starter, grams: 3), Ingredient(.flour, grams: 15), Ingredient(.water, grams: 15),
+        ])
+        for id: StepID in ["refresh-2", "refresh-3"] {
+            #expect(try grams(try step(plan, id), .flour) == 50)
+            #expect(try step(plan, id).ingredients.first?.grams == 5)
+        }
     }
 
     @Test("refresco de arranque 1:10 al 60 %: 5 g + 50 g de harina + 30 g de agua", arguments: [0.1, nil])

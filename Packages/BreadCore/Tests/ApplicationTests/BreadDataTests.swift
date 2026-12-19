@@ -71,8 +71,10 @@ struct BreadDataTests {
 
         data.finishActiveBake(note: nil)
 
+        // Lo que se guardó del último refresco (20 g) y su fecha; lo que quedaba del tarro viejo, fuera.
         let after = try #require(data.starters.first { $0.id == jar.id })
-        #expect(after.grams != jar.grams)
+        #expect(after.grams == 20)
+        #expect(after.lastRefreshed == refreshes.map(\.start).max { $0.secondsSinceEpoch < $1.secondsSinceEpoch }?.localDate)
         #expect(after.lastRefreshed != jar.lastRefreshed)
     }
 
@@ -106,9 +108,10 @@ struct BreadDataTests {
         #expect(data.starters[index].grams == 77)
     }
 
-    @Test("al terminar una horneada que aprendió de la levadura, guarda el factor aprendido")
+    @Test("al terminar una horneada que aprendió de la levadura, guarda el factor aprendido y no toca ningún tarro")
     func finishStoresLearnedYeastFactor() throws {
         var data = BreadDataStoreContract.sample
+        let starters = data.starters
         let past = try #require(data.history.first)
         var bake = Bake(id: "levadura", request: past.request, plan: past.plan)
         let control = try #require(bake.plan.steps.first { $0.kind == .control })
@@ -120,6 +123,7 @@ struct BreadDataTests {
         data.finishActiveBake(note: nil)
 
         #expect(data.yeastFactor == learned)
+        #expect(data.starters == starters)
     }
 
     @Test("terminar sin horneada activa no cambia nada")

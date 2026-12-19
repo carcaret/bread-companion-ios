@@ -111,7 +111,7 @@ struct TodayModelTests {
         for (row, step) in zip(rows, bake.plan.steps) {
             #expect(row.time == TimeText.hourMinute(step.start))
             #expect(row.title == StepText.title(step, in: bake.plan))
-            #expect(row.why == StepText.why(step))
+            #expect(row.why == StepText.why(step, in: bake.plan))
             #expect(row.guideEntry == StepText.guideEntry(step))
             #expect(row.lines == (step.kind == .control ? step.signals : StepText.lines(step)))
         }
@@ -390,7 +390,7 @@ struct TodayModelTests {
         #expect(f.app.data.history.first?.id == bake.id)
         #expect(f.app.data.history.first?.note == "Muy bueno")
         let starter = try #require(f.app.data.starters.first { $0.id == "trigo" })
-        #expect(starter.grams == 10)
+        #expect(starter.grams == 20)
         #expect(starter.lastRefreshed == lastRefresh.localDate)
         #expect(await f.store.storage.data?.history.first?.id == bake.id)
         #expect(f.reminders.replacements.last == [])

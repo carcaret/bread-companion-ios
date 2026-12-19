@@ -117,6 +117,24 @@ struct Fermentation {
         return Int((Double(minutes) * scale).rounded(.up))
     }
 
+    /// De qué salen los `minutes` minutos que da el modelo para esta espera empezando en `start`
+    /// (`WaitBreakdown`); `nil` con una duración elegida (la nevera) o con entrada inválida.
+    func breakdown(minutes: Int, start: Instant, coldStart: Bool, home: Home, offsets: UTCOffsets) -> WaitBreakdown? {
+        guard fixedMinutes == nil, factor.isFinite, factor > 0,
+              let hours = FermentationModel.hours(process, inoculum: inoculum, hydration: hydration, factor: 1) else { return nil }
+        // De 15 en 15 min, como el modelo: lo que no cuadra va a la temperatura.
+        let step = Double(FermentationModel.stepMinutes)
+        let reference = Int((hours * 60 / step).rounded()) * FermentationModel.stepMinutes
+        let learned = Int((hours * 60 * factor / step).rounded()) * FermentationModel.stepMinutes - reference
+        let days = coldStart ? coldStartDays : nil
+        let cold = days.map(FermentationModel.coldStartMinutes(days:)) ?? 0
+        let boost = scale == 1 ? 0 : minutes - Int((Double(minutes) / scale).rounded())
+        return WaitBreakdown(
+            referenceMinutes: reference, factor: factor, learnedMinutes: learned, coldStartDays: days, coldStartMinutes: cold,
+            boostMinutes: boost, temperatureMinutes: minutes - reference - learned - cold - boost,
+            meanCelsius: meanCelsius(start: start, minutes: minutes, home: home, offsets: offsets))
+    }
+
     /// Media de la temperatura de la masa en pasos de 15 min sobre `minutes` minutos desde `start`.
     func meanCelsius(start: Instant, minutes: Int, home: Home, offsets: UTCOffsets) -> Double {
         let surroundings = surroundings(home: home, offsets: offsets)

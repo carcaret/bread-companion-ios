@@ -77,7 +77,7 @@ struct SpeedLearningTests {
         #expect(slow.yeastFactor == 1.1 && fast.yeastFactor == 1.1)
     }
 
-    @Test("al terminar, la masa madre queda con 10 g y la fecha del último refresco")
+    @Test("al terminar, la masa madre queda con los 20 g que se guardan y la fecha del último refresco; una horneada sin refrescos no la toca")
     func starterEndsWithReserveAndLastRefreshDate() throws {
         let request = try request()
         var (bake, _, _) = try bakeWithBulk(request)
@@ -87,7 +87,7 @@ struct SpeedLearningTests {
         bake.done["refresh-3"] = try at("2026-10-03", 0, 30)
 
         let learned = SpeedLearning.learn(from: bake)
-        #expect(learned.starters[0].grams == 10)
+        #expect(learned.starters[0].grams == 20)
         #expect(learned.starters[0].lastRefreshed == "2026-10-03")
 
         let untouched = SpeedLearning.learn(from: Bake(id: "x", request: request, plan: bake.plan))

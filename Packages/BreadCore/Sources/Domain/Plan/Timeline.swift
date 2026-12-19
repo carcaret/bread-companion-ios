@@ -103,6 +103,9 @@ struct Timeline {
         step.meanCelsius = fermentation.meanCelsius(start: start, minutes: ideal, home: home, offsets: offsets)
         step.process = fermentation.process
         step.factor = fermentation.factor
+        if fraction >= 1 {
+            step.breakdown = fermentation.breakdown(minutes: ideal, start: start, coldStart: true, home: home, offsets: offsets)
+        }
         openWait(step, fermentation: fermentation)
         cursor = start.adding(minutes: PlannedStep.mixingMinutes)
         return step
@@ -134,6 +137,9 @@ struct Timeline {
             step.meanCelsius = fermentation.meanCelsius(start: start, minutes: ideal, home: home, offsets: offsets)
             step.process = fermentation.process
             step.factor = fermentation.factor
+            if fraction >= 1 {
+                step.breakdown = fermentation.breakdown(minutes: ideal, start: start, coldStart: true, home: home, offsets: offsets)
+            }
         }
         openWait(step, fermentation: fermentation)
         cursor = start
@@ -344,6 +350,7 @@ struct Timeline {
             // ya lleva más lo que le falta fuera (es con lo que se compara al responder su control).
             if resume.ovenLightOut[step.id] == resume.at {
                 step.idealMinutes = wait.end - step.start
+                step.breakdown = step.breakdown?.adjusted(toTotal: wait.end - step.start)
                 steps[wait.index] = step
             }
         }

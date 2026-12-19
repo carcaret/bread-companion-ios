@@ -159,9 +159,9 @@ struct Search {
             if proofs.isEmpty { proofs = [(.ambient, nil)] }
         }
         if let minimum = limits.minimumNextRefreshInoculum {
-            // El siguiente refresco no hecho es el de arranque si no está hecho; si no, el último.
+            // El siguiente refresco no hecho es uno de arranque si queda alguno; si no, el último.
             let done = Set(resume?.done.map(\.id) ?? [])
-            if let wakeUp = wakeUpStepID(), !done.contains(wakeUp) {
+            if wakeUpStepIDs().contains(where: { !done.contains($0) }) {
                 firstInoculums.removeAll { ($0 ?? 0) < minimum }
             } else {
                 inoculums.removeAll { ($0 ?? 0) < minimum }
@@ -210,11 +210,14 @@ struct Search {
         return stride(from: low, through: high, by: Planner.fridgeProofStepMinutes).map { (.fridge, $0) }
     }
 
-    /// El id del refresco de arranque si la masa madre lleva más de 3 días en la nevera el día del
-    /// arranque más tardío posible: entonces se prueba su inóculo. (Un arranque anterior con 3
+    /// El primer refresco de arranque, si lo hay (`wakeUpStepIDs`).
+    func wakeUpStepID() -> StepID? { wakeUpStepIDs().first }
+
+    /// Los ids de los refrescos de arranque si la masa madre lleva más de 3 días en la nevera el día
+    /// del arranque más tardío posible: entonces se prueba su inóculo. (Un arranque anterior con 3
     /// días o menos no lo lleva y el constructor no mira esa opción.)
-    func wakeUpStepID() -> StepID? {
-        guard let jar = request.jar else { return nil }
+    func wakeUpStepIDs() -> [StepID] {
+        guard let jar = request.jar else { return [] }
         let latestStart: Instant
         if let fixedStart {
             latestStart = fixedStart
@@ -225,13 +228,13 @@ struct Search {
                 latestStart = target.secondsSinceEpoch > request.earliestStart.secondsSinceEpoch ? target : request.earliestStart
             }
         }
-        return StarterRefreshes.wakeUpStepID(jar: jar, daysInFridge: jar.lastRefreshed.days(until: latestStart.localDate))
+        return StarterRefreshes.wakeUpStepIDs(jar: jar, daysInFridge: jar.lastRefreshed.days(until: latestStart.localDate))
     }
 
     /// Qué opciones no cambian porque su primer paso ya está hecho: el fermento y el inóculo del
     /// último refresco con ese refresco (el último), el fermento de víspera o la mezcla hechos (los
     /// refrescos de antes no dependen de la cantidad de fermento); la levadura de apoyo (va en la
-    /// mezcla) con la mezcla hecha; el inóculo del refresco de arranque con ese refresco hecho; el
+    /// mezcla) con la mezcla hecha; el inóculo de los refrescos de arranque con el último de ellos hecho; el
     /// sitio del bloque con el reposo hecho; la fermentación final con ella ya empezada (entre los pasos
     /// hechos: no al marcar el formado, que es cuando empieza y aún puede ir a la nevera si fuera se
     /// pasaría en un hueco); el sitio de los refrescos del mismo día con el segundo refresco hecho.
@@ -245,7 +248,8 @@ struct Search {
             lastRefresh = done.contains(last.id)
         }
         let ferment = lastRefresh || done.contains(.preferment)
-        let firstInoculum = done.contains(.mix) || wakeUpStepID().map(done.contains) == true
+        // Los de arranque comparten inóculo: queda fijado con el último de ellos hecho.
+        let firstInoculum = done.contains(.mix) || wakeUpStepIDs().last.map(done.contains) == true
         let proofStarted = done.contains(.proof) || done.contains(.moldProof)
         return (ferment, done.contains(.mix), firstInoculum, lastRefresh, done.contains(.rest), proofStarted,
                 done.contains(.refresh(2)) || done.contains(.mix) || done.contains(.preferment))
