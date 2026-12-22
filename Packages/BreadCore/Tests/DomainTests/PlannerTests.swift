@@ -96,8 +96,8 @@ struct PlannerTests {
 
     @Test("pan con levadura para el sábado a las 7:00 con el sueño hasta las 7:30: hay plan, que empieza el viernes")
     func yeastReadyBeforeWakingUp() throws {
-        // El pan se hace el viernes y se enfría de noche: listo mucho antes de las 7:00 (lo que
-        // penaliza 1 punto por hora), pero ningún paso con manos cae en el sueño.
+        // El pan se hace el viernes y se enfría de noche: listo mucho antes de las 7:00 (no hay
+        // otra forma, y por eso vale aunque llegar antes penalice mucho), pero ningún paso con manos cae en el sueño.
         let base = try october3(anchor: .readyBy(try at("2026-10-03", 7)), earliest: try at("2026-10-02", 8))
         let request = PlanRequest(
             recipe: base.recipe, ferment: .freshYeast, pieces: base.pieces, pieceWeight: base.pieceWeight, vessel: base.vessel, anchor: base.anchor,
@@ -585,5 +585,48 @@ struct PlannerTests {
         }
         #expect(!marked.isEmpty)
         #expect(marked == overfermented(plan, request))
+    }
+
+    // MARK: - Listo a la hora pedida (mar 22 dic 2026, hora de invierno, +1 h)
+
+    /// Trigo con masa madre, 2 × 700 g sueltos, pudiendo empezar el martes a las 20:00, con la casa a
+    /// 20 °C de día y 19 °C de noche, dormir de 23:30 a 8:00 y la masa madre refrescada el día 18.
+    private func december22(readyBy: Instant, forced: Set<OvenLightUse> = []) throws -> PlanRequest {
+        PlanRequest(
+            recipe: try recipe("wheat"), ferment: .wheatStarter, pieces: 2, pieceWeight: 700, vessel: .loose,
+            anchor: .readyBy(readyBy), earliestStart: try instant("2026-12-22", 20, offset: 3600),
+            home: Home(day: 20, night: 19, ovenLight: 27),
+            gaps: [Gap(weekdays: everyDay, start: TimeOfDay(hour: 23, minute: 30), end: TimeOfDay(hour: 8, minute: 0))],
+            extraBlocked: [], equipment: Equipment(pots: 1, molds: [20, 20]),
+            starters: [StarterState(id: "trigo", kind: .wheatStarter, grams: 15, hydration: 1, lastRefreshed: "2026-12-18", factor: 1)],
+            yeastFactor: 1, utcOffsets: UTCOffsets(fixed: 3600), ovenLightForced: forced)
+    }
+
+    // El plan que salió para el jueves a las 14:00 acababa a las 00:10, casi 14 h antes, por no usar la nevera.
+    @Test("22 dic, listo el jueves o el domingo a las 14:00: el pan está a esa hora, no la noche de antes, con la fermentación final en la nevera",
+          arguments: ["2026-12-24", "2026-12-27"] as [LocalDate])
+    func readyAtTheRequestedTime(day: LocalDate) throws {
+        let ready = try instant(day, 14, offset: 3600)
+        let request = try december22(readyBy: ready)
+        let plan = try chosen(Planner.plan(request))
+        #expect(plan.ready <= ready)
+        #expect(ready - plan.ready <= 30, "listo \(ready - plan.ready) min antes")
+        #expect(plan.options.proofPlace == .fridge)
+        try expectHandsOutsideGaps(plan, request)
+    }
+
+    @Test("la fermentación final encendida en el horno con luz va al horno aunque con la nevera se clave la hora")
+    func forcedProofBeatsReadyTime() throws {
+        let request = try december22(readyBy: try instant("2026-12-24", 14, offset: 3600), forced: [.proof])
+        let plan = try chosen(Planner.plan(request))
+        #expect(plan.options.proofPlace == .ovenLight)
+    }
+
+    @Test("listo a las 9:00 durmiendo hasta las 8:00: no hay otra forma, así que el pan se hace la víspera")
+    func readyEarlyMorningBakesTheEveningBefore() throws {
+        let ready = try instant("2026-12-24", 9, offset: 3600)
+        let plan = try chosen(Planner.plan(try december22(readyBy: ready)))
+        #expect(plan.ready < ready)
+        #expect(try #require(plan.steps.first { $0.id == "bake-1" }).start.localDate == "2026-12-23")
     }
 }

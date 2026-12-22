@@ -244,6 +244,12 @@ public struct PlanRequest: Codable, Sendable, Equatable {
     public var ovenLightWarms: Bool {
         ovenLightAllowed && home.day < home.ovenLight
     }
+
+    /// Si el usuario ha pedido la fermentación final en el horno con la luz (y calienta): la nevera queda
+    /// solo para cuando no cabe.
+    var prefersOvenLightProof: Bool {
+        ovenLightWarms && ovenLightForced.contains(.proof) && !ovenLightRefused.contains(.proof) && !fridgeProofForced
+    }
 }
 
 extension PlanRequest {
