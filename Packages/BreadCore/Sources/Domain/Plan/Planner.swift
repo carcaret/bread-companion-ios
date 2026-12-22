@@ -64,13 +64,18 @@ public enum Planner {
     /// final): para no usarlo sin necesidad.
     static let ovenLightPenalty = 2.0
     /// Una espera que se alarga más de esta fracción sobre lo ideal penaliza 60 × el exceso: «muchos»
-    /// puntos (spec §7.5), más que estar listo horas antes.
+    /// puntos (spec §7.5).
     static let stretchAllowance = 0.25
     static let stretchPenalty = 60.0
     /// Fermentación final fuera de la nevera con la casa de día a `fridgeProofAbove` o más.
     static let warmProofPenalty = 3.0
-    /// Por cada hora que el pan está listo antes de la hora pedida.
-    static let earlyPenaltyPerHour = 1.0
+    /// Por cada hora que el pan está listo antes de la hora pedida. Pesa mucho a propósito: el pan se
+    /// quiere a esa hora, así que se empieza más tarde o se usa la nevera antes que acabar horas antes por
+    /// unos puntos. Solo se adelanta mucho si no hay otra forma (listo antes de poder hornear por la mañana).
+    static let earlyPenaltyPerHour = 20.0
+    /// La fermentación final en la nevera cuando el usuario la ha pedido en el horno con la luz: más que
+    /// cualquier otra cosa, también que la hora de listo. Solo sale si en el horno no cabe.
+    static let unrequestedFridgePenalty = 10_000.0
 
     /// Elige el plan de una horneada nueva.
     public static func plan(_ request: PlanRequest) -> PlanResult {
@@ -135,8 +140,8 @@ public enum Planner {
     }
 
     /// La parte de la puntuación que solo depende de las opciones: fermento fuera del rango
-    /// preferido, cada espera en el horno con la luz y fermentación final fuera con calor. Ningún
-    /// plan con esas opciones puntúa menos.
+    /// preferido, cada espera en el horno con la luz, fermentación final fuera con calor y nevera
+    /// habiendo pedido el horno. Ningún plan con esas opciones puntúa menos.
     static func optionsPenalty(_ options: PlanOptions, request: PlanRequest) -> Double {
         let rules = request.recipe.rules
         var score = 0.0
@@ -150,6 +155,7 @@ public enum Planner {
            request.recipe.steps.contains(where: { $0 == .proof || $0 == .moldProof }) {
             score += warmProofPenalty
         }
+        if options.proofPlace == .fridge, request.prefersOvenLightProof { score += unrequestedFridgePenalty }
         return score
     }
 

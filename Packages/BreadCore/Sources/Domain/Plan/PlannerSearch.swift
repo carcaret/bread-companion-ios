@@ -291,8 +291,8 @@ struct Search {
 
     /// El arranque más tardío (rejilla de 15 min desde `earliestStart`) que acaba a tiempo, por
     /// búsqueda binaria; los 12 anteriores de 15 en 15 min y, después, hacia atrás de 60 en 60 min
-    /// hasta `earliestStart` (como mucho 24 más). Vale cualquiera que llegue a tiempo: estar listo
-    /// antes solo penaliza (`earlyPenaltyPerHour`).
+    /// hasta `earliestStart` (como mucho 24 más). Vale cualquiera que llegue a tiempo, pero
+    /// estar listo antes penaliza mucho (`earlyPenaltyPerHour`).
     mutating func exploreReadyBy(_ options: PlanOptions, target: Instant) {
         let earliest = request.earliestStart
         let lastIndex = (target - earliest) / Planner.startStepMinutes
