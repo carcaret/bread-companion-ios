@@ -45,7 +45,8 @@ public protocol RemoteBreadDataSource: Sendable {
     func fetch(_ location: SyncLocation, token: String) async throws(RemoteError) -> RemoteSnapshot
 
     /// Sube los datos encima de `version` (`nil` = el fichero aún no existe) y devuelve la nueva.
-    /// `day`: cuándo se sube (en GitHub, va en el mensaje del commit).
+    /// `day`: cuándo se sube (en GitHub, va en el mensaje del commit). `announce`: la versión que
+    /// tendrá lo subido, antes de enviarlo: si la respuesta se pierde, se sabe reconocer después.
     func push(_ data: BreadData, to location: SyncLocation, token: String, replacing version: RemoteVersion?,
-              on day: LocalDate) async throws(RemoteError) -> RemoteVersion
+              on day: LocalDate, announcing announce: @Sendable (RemoteVersion) async -> Void) async throws(RemoteError) -> RemoteVersion
 }

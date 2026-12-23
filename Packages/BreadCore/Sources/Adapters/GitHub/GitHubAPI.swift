@@ -39,14 +39,16 @@ struct GitHubAPI: Sendable {
         return body
     }
 
-    /// Sube `content` encima de `version` (`nil` = crearlo) y devuelve la nueva.
+    /// Sube `content` encima de `version` (`nil` = crearlo) y devuelve la nueva, que se anuncia antes
+    /// de enviarlo: es el `sha` de git de esos mismos bytes.
     func push(_ content: Data, to location: SyncLocation, token: String, replacing version: RemoteVersion?,
-              message: String) async throws(RemoteError) -> RemoteVersion {
+              message: String, announcing announce: @Sendable (RemoteVersion) async -> Void) async throws(RemoteError) -> RemoteVersion {
         var request = request(try contentsURL(location), token: token)
         request.httpMethod = "PUT"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let payload = GitHubContents.payload(for: content, sha: version?.rawValue, branch: location.branch, message: message)
         request.httpBody = try? JSONEncoder().encode(payload)
+        await announce(RemoteVersion(GitBlob.sha(of: content)))
         let (body, status) = try await send(request)
         guard (200..<300).contains(status) else { throw Self.error(status: status) }
         struct Response: Decodable {

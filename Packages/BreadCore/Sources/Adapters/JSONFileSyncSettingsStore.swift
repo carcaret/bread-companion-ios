@@ -18,6 +18,8 @@ public struct JSONFileSyncSettingsStore: SyncSettingsStore {
         /// Lo que se añadió después: un `sync.json` sin ellos se lee sin versión ni conflicto.
         var version: String?
         var hasConflict: Bool?
+        /// Desde el 2026-12-23; sin ellas, ninguna.
+        var sentVersions: [String]?
     }
 
     private let file: URL
@@ -36,7 +38,7 @@ public struct JSONFileSyncSettingsStore: SyncSettingsStore {
         let stored = try JSONDecoder().decode(Stored.self, from: contents)
         let location = stored.location.map { SyncLocation(repository: $0.repository, branch: $0.branch, path: $0.path) }
         return SyncSettings(location: location, hasPendingUpload: stored.hasPendingUpload, version: stored.version.map(RemoteVersion.init),
-                            hasConflict: stored.hasConflict ?? false)
+                            hasConflict: stored.hasConflict ?? false, sentVersions: (stored.sentVersions ?? []).map(RemoteVersion.init))
     }
 
     public func save(_ settings: SyncSettings) async throws {
@@ -44,7 +46,7 @@ public struct JSONFileSyncSettingsStore: SyncSettingsStore {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         let location = settings.location.map { Stored.Location(repository: $0.repository, branch: $0.branch, path: $0.path) }
         let stored = Stored(location: location, hasPendingUpload: settings.hasPendingUpload, version: settings.version?.rawValue,
-                            hasConflict: settings.hasConflict)
+                            hasConflict: settings.hasConflict, sentVersions: settings.sentVersions.map(\.rawValue))
         try JSONFile.write(encoder.encode(stored), to: file)
     }
 }

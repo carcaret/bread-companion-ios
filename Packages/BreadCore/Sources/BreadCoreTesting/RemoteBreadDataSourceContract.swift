@@ -10,6 +10,7 @@ public enum RemoteBreadDataSourceContract: String, CaseIterable, Sendable, Custo
     case replacesCurrent = "subir encima de la versión actual la sustituye"
     case staleIsConflict = "subir encima de una versión vieja es un conflicto"
     case missingVersionIsConflict = "subir sin versión encima de un fichero que existe es un conflicto"
+    case announcesVersion = "antes de subir anuncia la versión que tendrá lo subido, también si acaba en conflicto"
     case largeFile = "un fichero de más de 1 MB se lee igual y se sustituye encima de su versión"
 
     public var testDescription: String { rawValue }
@@ -41,6 +42,14 @@ public enum RemoteBreadDataSourceContract: String, CaseIterable, Sendable, Custo
             await #expect(throws: RemoteError.conflict) {
                 try await source.push(.initial, to: location, token: token, replacing: nil, on: day)
             }
+        case .announcesVersion:
+            let announced = AnnouncedVersions()
+            let first = try await source.push(sample, to: location, token: token, replacing: nil, on: day) { await announced.append($0) }
+            #expect(await announced.all == [first])
+            await #expect(throws: RemoteError.conflict) {
+                try await source.push(.initial, to: location, token: token, replacing: nil, on: day) { await announced.append($0) }
+            }
+            #expect(await announced.all.count == 2)
         case .largeFile:
             let version = try await source.push(Self.large, to: location, token: token, replacing: nil, on: day)
             #expect(try await source.fetch(location, token: token) == RemoteSnapshot(data: Self.large, version: version))
