@@ -10,12 +10,37 @@ public struct SyncSettings: Hashable, Sendable {
     public var version: RemoteVersion?
     /// Hay un conflicto abierto: no se sube nada hasta que el usuario elija, aunque la app se cierre.
     public var hasConflict: Bool
+    /// Las versiones que se han enviado sin que volviera la confirmación, de la más vieja a la más
+    /// nueva: alguna puede haber llegado, y entonces lo que hay en GitHub es de este iPhone.
+    public private(set) var sentVersions: [RemoteVersion]
 
-    public init(location: SyncLocation? = nil, hasPendingUpload: Bool = false, version: RemoteVersion? = nil, hasConflict: Bool = false) {
+    /// Cuántas se recuerdan: sin red, cada intento apunta otra.
+    static let sentVersionsLimit = 100
+
+    public init(location: SyncLocation? = nil, hasPendingUpload: Bool = false, version: RemoteVersion? = nil, hasConflict: Bool = false,
+                sentVersions: [RemoteVersion] = []) {
         self.location = location
         self.hasPendingUpload = hasPendingUpload
         self.version = version
         self.hasConflict = hasConflict
+        self.sentVersions = sentVersions
+    }
+
+    /// Se va a enviar esta versión.
+    public mutating func noteSent(_ sent: RemoteVersion) {
+        sentVersions = (sentVersions.filter { $0 != sent } + [sent]).suffix(Self.sentVersionsLimit)
+    }
+
+    /// Lo que hay en GitHub es esta versión (`nil` = no hay fichero, o aún no se sabe): lo enviado
+    /// antes ya no importa.
+    public mutating func confirm(_ version: RemoteVersion?) {
+        self.version = version
+        sentVersions = []
+    }
+
+    /// Esa versión es la última conocida o la envió este iPhone: subir encima no pisa nada de otro.
+    public func isOwn(_ version: RemoteVersion) -> Bool {
+        version == self.version || sentVersions.contains(version)
     }
 }
 

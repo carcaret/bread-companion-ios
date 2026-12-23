@@ -15,13 +15,12 @@ actor FakeGitHubServer: HTTPTransport {
 
     private var files: [String: (content: Data, sha: String)] = [:]
     private var blobs: [String: Data] = [:]
-    private var counter = 0
     private(set) var requests: [URLRequest] = []
 
     func store(_ content: Data, at path: String) {
-        counter += 1
-        files[path] = (content, "sha\(counter)")
-        blobs["sha\(counter)"] = content
+        let sha = GitBlob.sha(of: content)
+        files[path] = (content, sha)
+        blobs[sha] = content
     }
 
     func content(at path: String) -> Data? {

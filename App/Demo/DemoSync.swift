@@ -58,12 +58,14 @@ private actor DemoRemote: RemoteBreadDataSource {
     }
 
     func push(_ new: BreadData, to location: SyncLocation, token: String, replacing current: RemoteVersion?,
-              on day: LocalDate) async throws(RemoteError) -> RemoteVersion {
+              on day: LocalDate, announcing announce: @Sendable (RemoteVersion) async -> Void) async throws(RemoteError) -> RemoteVersion {
         guard data != nil else { throw .unreachable }
-        guard current == version else { throw .conflict }
         pushes += 1
+        let next = RemoteVersion("demo-\(pushes)")
+        await announce(next)
+        guard current == version else { throw .conflict }
         data = new
-        version = RemoteVersion("demo-\(pushes)")
+        version = next
         return version
     }
 }

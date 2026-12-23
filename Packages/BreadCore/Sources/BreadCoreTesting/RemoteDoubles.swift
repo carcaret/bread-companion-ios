@@ -22,6 +22,8 @@ public struct InMemoryRemote: RemoteBreadDataSource {
         public private(set) var pushAttempts = 0
         private var fetchFailure: RemoteError?
         private var pushFailure: RemoteError?
+        private var nextPushFailure: RemoteError?
+        private var losesNextPushResponse = false
         private var counter = 0
         private let fetchGate = Gate()
         private let pushGate = Gate()
@@ -37,6 +39,16 @@ public struct InMemoryRemote: RemoteBreadDataSource {
             pushFailure = push
         }
 
+        /// Solo falla la siguiente subida.
+        public func failNextPush(_ error: RemoteError) {
+            nextPushFailure = error
+        }
+
+        /// La siguiente subida llega, pero su respuesta se pierde (`.unreachable`).
+        public func loseNextPushResponse() {
+            losesNextPushResponse = true
+        }
+
         /// Alguien cambia el fichero por su cuenta.
         public func replace(with data: BreadData, version: String) {
             self.data = data
@@ -50,6 +62,9 @@ public struct InMemoryRemote: RemoteBreadDataSource {
         public func waitForHeldPush() async { await pushGate.waitForArrival() }
         public func releasePushes() async { await pushGate.release() }
 
+        /// La versión que tendrá la siguiente subida.
+        var nextVersion: RemoteVersion { RemoteVersion("sha_\(counter + 1)") }
+
         func fetch() async throws(RemoteError) -> RemoteSnapshot {
             await fetchGate.pass()
             fetches += 1
@@ -62,11 +77,19 @@ public struct InMemoryRemote: RemoteBreadDataSource {
             await pushGate.pass()
             pushAttempts += 1
             if let pushFailure { throw pushFailure }
+            if let error = nextPushFailure {
+                nextPushFailure = nil
+                throw error
+            }
             guard replacing == (data == nil ? nil : version) else { throw .conflict }
-            counter += 1
             data = new
-            version = RemoteVersion("sha_\(counter)")
+            version = nextVersion
+            counter += 1
             pushes.append(Push(data: new, replacing: replacing, day: day))
+            if losesNextPushResponse {
+                losesNextPushResponse = false
+                throw .unreachable
+            }
             return version
         }
     }
@@ -82,9 +105,26 @@ public struct InMemoryRemote: RemoteBreadDataSource {
     }
 
     public func push(_ data: BreadData, to location: SyncLocation, token: String, replacing version: RemoteVersion?,
-                     on day: LocalDate) async throws(RemoteError) -> RemoteVersion {
-        try await storage.push(data, replacing: version, day: day)
+                     on day: LocalDate, announcing announce: @Sendable (RemoteVersion) async -> Void)
+        async throws(RemoteError) -> RemoteVersion {
+        await announce(await storage.nextVersion)
+        return try await storage.push(data, replacing: version, day: day)
     }
+}
+
+extension RemoteBreadDataSource {
+    /// Subir sin que importe la versión que se anuncia, para los tests que miran otra cosa.
+    public func push(_ data: BreadData, to location: SyncLocation, token: String, replacing version: RemoteVersion?,
+                     on day: LocalDate) async throws(RemoteError) -> RemoteVersion {
+        try await push(data, to: location, token: token, replacing: version, on: day, announcing: { _ in })
+    }
+}
+
+/// Las versiones que se han anunciado, en orden.
+actor AnnouncedVersions {
+    private(set) var all: [RemoteVersion] = []
+
+    func append(_ version: RemoteVersion) { all.append(version) }
 }
 
 /// Barrera para retener peticiones: mientras está echada, quien pasa espera a que se abra.

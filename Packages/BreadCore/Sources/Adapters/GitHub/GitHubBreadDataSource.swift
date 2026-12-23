@@ -19,8 +19,10 @@ public struct GitHubBreadDataSource: RemoteBreadDataSource {
     }
 
     public func push(_ data: BreadData, to location: SyncLocation, token: String, replacing version: RemoteVersion?,
-                     on day: LocalDate) async throws(RemoteError) -> RemoteVersion {
+                     on day: LocalDate, announcing announce: @Sendable (RemoteVersion) async -> Void)
+        async throws(RemoteError) -> RemoteVersion {
         guard let content = try? StoredBreadData.encode(data) else { throw .invalidContent }
-        return try await api.push(content, to: location, token: token, replacing: version, message: "Copia de la app del pan, \(day.iso)")
+        return try await api.push(content, to: location, token: token, replacing: version,
+                                  message: "Copia de la app del pan, \(day.iso)", announcing: announce)
     }
 }

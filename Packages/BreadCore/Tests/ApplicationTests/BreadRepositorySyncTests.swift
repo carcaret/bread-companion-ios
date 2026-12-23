@@ -466,6 +466,129 @@ struct BreadRepositorySynchronizeTests {
     }
 }
 
+// El 23 dic 2026 la app pidió elegir versión sin que nadie más hubiera tocado GitHub (en gym había
+// pasado el día antes): un 409 solo es un conflicto si lo que hay allí no lo subió este iPhone.
+@Suite("Falsos conflictos: un 409 sin que nadie más haya cambiado GitHub", .timeLimit(.minutes(1)))
+struct FalseConflictTests {
+    /// Un arranque que sube `change` y pierde la respuesta, aunque la subida llega.
+    private func lostResponse(_ change: BreadData, in harness: SyncHarness) async throws -> BreadRepository {
+        await harness.remote.loseNextPushResponse()
+        let repository = harness.repositoryWithoutTimer()
+        _ = try await repository.start()
+        try await repository.update(change)
+        await repository.flush()
+        #expect(await repository.status == SyncStatus(state: .pending, failure: .unreachable))
+        #expect(await harness.remote.data == change)
+        return repository
+    }
+
+    @Test("la subida llegó pero se perdió la respuesta: a la siguiente se ve que GitHub ya lo tiene, sin preguntar")
+    func acceptsWhatAlreadyArrived() async throws {
+        let harness = SyncHarness()
+        let repository = try await lostResponse(F.yeast(1.3), in: harness)
+        #expect(await repository.synchronize() == .uploaded)
+        #expect(await repository.status == SyncStatus(state: .ok))
+        #expect(await harness.remote.pushes.count == 1)
+        #expect(await harness.settings.settings == SyncSettings(location: F.location, version: await harness.remote.version))
+    }
+
+    @Test("se perdió la respuesta y hubo otro cambio después: lo nuevo se sube encima, sin preguntar")
+    func changeAfterLostResponse() async throws {
+        let harness = SyncHarness()
+        let repository = try await lostResponse(F.yeast(1.3), in: harness)
+        try await repository.update(F.yeast(1.4))
+        await repository.flush()
+        #expect(await repository.status == SyncStatus(state: .ok))
+        #expect(await harness.remote.data == F.yeast(1.4))
+        #expect(await harness.settings.settings == SyncSettings(location: F.location, version: await harness.remote.version))
+    }
+
+    @Test("lo mismo si la app se cierra entre medias: lo enviado se recuerda")
+    func changeAfterLostResponseAndRestart() async throws {
+        let harness = SyncHarness()
+        _ = try await lostResponse(F.yeast(1.3), in: harness)
+        let second = harness.repositoryWithoutTimer()
+        _ = try await second.start()
+        try await second.update(F.yeast(1.4))
+        await second.flush()
+        #expect(await second.status == SyncStatus(state: .ok))
+        #expect(await harness.remote.data == F.yeast(1.4))
+    }
+
+    @Test("la respuesta perdida era la de crear el fichero: el cambio siguiente se sube encima, sin preguntar")
+    func changeAfterLostCreation() async throws {
+        let harness = SyncHarness(remote: nil)
+        let repository = try await lostResponse(F.yeast(1.3), in: harness)
+        try await repository.update(F.yeast(1.4))
+        await repository.flush()
+        #expect(await repository.status == SyncStatus(state: .ok))
+        #expect(await harness.remote.data == F.yeast(1.4))
+    }
+
+    @Test("se perdió la respuesta y después alguien cambió GitHub: conflicto, y no se sube nada encima")
+    func otherChangeAfterLostResponse() async throws {
+        let harness = SyncHarness()
+        let repository = try await lostResponse(F.yeast(1.3), in: harness)
+        await harness.remote.replace(with: F.adding(starter: "a-mano"), version: "sha_a_mano")
+        try await repository.update(F.yeast(1.4))
+        await repository.flush()
+        #expect(await repository.status == SyncStatus(state: .pending, conflict: true))
+        #expect(await harness.remote.data == F.adding(starter: "a-mano"))
+    }
+
+    @Test("409 con GitHub sin tocar: se vuelve a subir, sin preguntar")
+    func retriesWhenUnchanged() async throws {
+        let harness = SyncHarness(local: F.yeast(1.3), pending: true)
+        await harness.remote.failNextPush(.conflict)
+        let repository = harness.repository()
+        _ = try await repository.start()
+        #expect(await repository.synchronize() == .uploaded)
+        #expect(await harness.remote.pushAttempts == 2)
+        #expect(await repository.status == SyncStatus(state: .ok))
+    }
+
+    @Test("409 y sin red al mirar si ha cambiado: queda pendiente, sin conflicto")
+    func unreachableWhileChecking() async throws {
+        let harness = SyncHarness(pending: true)
+        await harness.remote.fail(fetch: .unreachable, push: .conflict)
+        let repository = harness.repository()
+        _ = try await repository.start()
+        #expect(await repository.synchronize() == .failed)
+        #expect(await repository.status == SyncStatus(state: .pending, failure: .unreachable))
+    }
+
+    @Test("sin sha conocido, un cambio mientras se mira GitHub no es un conflicto: se sube encima de lo que había antes")
+    func changeWhileComparing() async throws {
+        let harness = SyncHarness(pending: true, synced: false)
+        let repository = harness.repositoryWithoutTimer()
+        _ = try await repository.start()
+        await harness.remote.holdFetches()
+        let upload = Task { await repository.synchronize() }
+        await harness.remote.waitForHeldFetch()
+        try await repository.update(F.yeast(1.3))
+        await harness.remote.releaseFetches()
+        #expect(await upload.value == .uploaded)
+        #expect(await harness.remote.data == F.yeast(1.3))
+        #expect(await repository.status == SyncStatus(state: .ok))
+    }
+
+    @Test("bajar de GitHub mientras una subida choca: gana lo elegido, no se sube lo de antes encima")
+    func downloadWhileConflicting() async throws {
+        let harness = SyncHarness()
+        let repository = harness.repositoryWithoutTimer()
+        _ = try await repository.start()
+        try await repository.update(F.yeast(1.3))
+        await harness.remote.replace(with: F.adding(starter: "a-mano"), version: "sha_a_mano")
+        await harness.remote.holdPushes()
+        let upload = Task { await repository.flush() }
+        await harness.remote.waitForHeldPush()
+        #expect(await repository.download() == .applied(F.adding(starter: "a-mano")))
+        await harness.remote.releasePushes()
+        await upload.value
+        #expect(await harness.remote.data == F.adding(starter: "a-mano"))
+    }
+}
+
 @Suite("Conflicto y bajar de GitHub", .timeLimit(.minutes(1)))
 struct BreadRepositoryConflictTests {
     /// Un arranque con un cambio que choca con GitHub al subirlo.
