@@ -61,10 +61,10 @@ Si el Mac tiene Xcode, se puede iterar en local antes de subir para ahorrar runs
 `.github/workflows/build.yml`, en cada PR y en `master`:
 
 - `core-linux`: los tests del paquete con la misma imagen que `test.sh`. Si cambia la versión de Swift, cambiarla en `test.sh` y en `build.yml`.
-- `gate`: en `master`, si el commit es una PR fusionada con el mismo árbol que pasó su run, no se repiten los tests y se publica en cuanto compila la release (`scripts/ci-gate.sh`, de gym).
+- `gate`: en `master`, si el commit es una PR fusionada con el mismo árbol que pasó su run, no se repiten los tests ni se espera a recompilar: se publica la `.ipa` de la PR (`scripts/ci-gate.sh`, igual que en gym).
 - `app (1|2|3)` (`macos-26`, tres máquinas a la vez): los tests de interfaz repartidos por clases (`PART_1` y `PART_2` en `build.yml`, la 3 corre las demás; `scripts/ci-ui-selection.sh`). Si una parte tarda mucho más, se mueve una clase. Cada una: XcodeGen (`scripts/ci-xcodegen.sh`), el simulador del iPhone Air, el del usuario (o el primer iPhone si el runner no lo tiene, con un aviso en el log; de la caché si ya está migrado, `scripts/ci-simulator.sh`), `build-for-testing` y `test-without-building` (un test que falla se repite una vez). Las capturas de los tests (`capture(app, "nombre")` en `UITests`) de las tres partes van juntas en el artefacto `capturas`.
 - `release-build`: la app en Release sin firmar, `BreadCompanion.ipa` y su `.sha256`.
-- `publish`: solo en `push` a `master` y con todo lo anterior en verde, la release `latest` («Build N»), que firma e instala el NAS; `publish-tested`, lo mismo sin esperar a los tests cuando el `gate` dice que ya pasaron en la PR.
+- `publish`: solo en `push` a `master` y con todo lo anterior en verde, la release `latest` («Build N»), que firma e instala el NAS; `publish-from-pr`, lo normal al fusionar: la `.ipa` del run de la PR, con su número; `publish-tested`, si los tests ya pasaron en la PR pero GitHub ya no guarda su `.ipa` (7 días): se compila y se publica sin esperar a los tests.
 
 ### Arranques de demo
 

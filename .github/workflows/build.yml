@@ -15,7 +15,7 @@
 # repetirse, y el .xcresult guarda el vídeo del primer intento.
 #
 # En master no se repiten los tests de lo que ya pasó en su PR con el mismo árbol (job gate,
-# scripts/ci-gate.sh): se publica en cuanto compila la release. Los jobs de la app siguen
+# scripts/ci-gate.sh) ni se espera a recompilar: se publica la .ipa de la PR. Los jobs de la app siguen
 # corriendo, sin tests, para dejar en master las cachés que usan las PR.
 name: build
 
@@ -39,6 +39,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tested: ${{ steps.gate.outputs.tested }}
+      ipa_run: ${{ steps.gate.outputs.ipa_run }}
+      ipa_build: ${{ steps.gate.outputs.ipa_build }}
     steps:
       - uses: actions/checkout@v4
       - id: gate
@@ -167,7 +169,8 @@ jobs:
 
   release-build:
     # La release se compila a la vez que corren los tests (también en las PR: así se sabe que
-    # compila en Release) y solo se publica, en el job publish, si todo pasa en master.
+    # compila en Release). En master solo se publica si no vale la .ipa de la PR (job gate); si vale,
+    # compila igual, para dejar la caché que usan las PR.
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
@@ -227,12 +230,14 @@ jobs:
       - name: Publicar release
         env:
           GH_TOKEN: ${{ github.token }}
+          BUILD_NUMBER: ${{ github.run_number }}
         run: scripts/ci-publish.sh
 
-  # Lo mismo, sin esperar a los jobs de tests, cuando el gate dice que ya pasaron en la PR.
+  # Lo mismo, sin esperar a los jobs de tests, cuando el gate dice que ya pasaron en la PR pero su
+  # .ipa ya no está.
   publish-tested:
     needs: [gate, release-build]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.gate.outputs.tested == 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.gate.outputs.tested == 'true' && needs.gate.outputs.ipa_run == ''
     runs-on: ubuntu-latest
     permissions:
       contents: write   # crear la release
@@ -244,4 +249,28 @@ jobs:
       - name: Publicar release
         env:
           GH_TOKEN: ${{ github.token }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: scripts/ci-publish.sh
+
+  # La .ipa que ya compiló la PR, sin esperar a ninguna máquina macOS (decisión del usuario,
+  # 2026-12-25). Lleva el número del run de la PR, que siempre sube: para llegar aquí, la PR tenía
+  # que estar al día con master.
+  publish-from-pr:
+    needs: gate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.gate.outputs.ipa_run != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read     # la .ipa del run de la PR
+      contents: write   # crear la release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ipa
+          run-id: ${{ needs.gate.outputs.ipa_run }}
+          github-token: ${{ github.token }}
+      - name: Publicar release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_NUMBER: ${{ needs.gate.outputs.ipa_build }}
         run: scripts/ci-publish.sh
